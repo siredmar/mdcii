@@ -1,0 +1,772 @@
+package main
+
+import (
+	"fmt"
+	"image/color"
+	"log"
+	"math"
+	"time"
+
+	"citybuilder/internal/core"
+	"citybuilder/internal/ecs"
+	"citybuilder/internal/game"
+	"citybuilder/internal/gfx"
+	"citybuilder/internal/iso"
+	"citybuilder/internal/mapgen"
+	"citybuilder/internal/ui"
+
+	"github.com/hajimehoshi/ebiten/v2"
+	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
+	"github.com/hajimehoshi/ebiten/v2/inpututil"
+	"github.com/hajimehoshi/ebiten/v2/vector"
+)
+
+const (
+	screenW = 1280
+	screenH = 720
+	mapSize = 100
+)
+
+type Game struct {
+	state   *game.GameState
+	atlas   *gfx.SpriteAtlas
+	minimap *ui.Minimap
+	infoBar *ui.InfoBar
+	tooltip *ui.Tooltip
+	panel   *ui.Panel
+
+	camX, camY float64
+	zoom       float64
+	lastTime   time.Time
+
+	// Drag state
+	dragging   bool
+	dragStartX int
+	dragStartY int
+	dragCamX   float64
+	dragCamY   float64
+
+	minimapDirty bool
+}
+
+func NewGame() *Game {
+	seed := time.Now().UnixNano()
+	gm := mapgen.GenerateMap(mapSize, mapSize, seed)
+	state := game.NewGameState(gm)
+
+	atlas := gfx.NewSpriteAtlas()
+
+	// Find water tile to place starting ship
+	shipX, shipY := findStartingWater(gm)
+	sx, sy := iso.TileToScreen(shipX, shipY, 0)
+	state.CreateShip(sx, sy)
+
+	g := &Game{
+		state:        state,
+		atlas:        atlas,
+		minimap:      ui.NewMinimap(float64(screenW-160-10), 10, 160, 160),
+		infoBar:      &ui.InfoBar{},
+		tooltip:      &ui.Tooltip{},
+		zoom:         1.0,
+		lastTime:     time.Now(),
+		minimapDirty: true,
+	}
+
+	// Center camera on map center
+	cx, cy := iso.TileToScreen(mapSize/2, mapSize/2, 0)
+	g.camX = cx - float64(screenW)/2
+	g.camY = cy - float64(screenH)/2
+
+	g.buildPanel()
+	return g
+}
+
+func (g *Game) buildPanel() {
+	panelW := 160.0
+	panelH := 400.0
+	px := 10.0
+	py := float64(screenH) - panelH - 10
+
+	p := &ui.Panel{X: px, Y: py, W: panelW, H: panelH}
+
+	type btnDef struct {
+		label string
+		mode  game.GameMode
+		btype core.BuildingType
+	}
+	defs := []btnDef{
+		{"Harbor", game.ModeBuild, core.Harbor},
+		{"Marketplace", game.ModeBuild, core.Marketplace},
+		{"House", game.ModeBuild, core.House},
+		{"Fisher Hut", game.ModeBuild, core.FisherHut},
+		{"Woodcutter", game.ModeBuild, core.Woodcutter},
+		{"Road", game.ModeRoad, core.Road},
+		{"Delete", game.ModeDelete, core.Road},
+	}
+
+	for i, d := range defs {
+		dd := d
+		btn := &ui.Button{
+			X:     px + 5,
+			Y:     py + 5 + float64(i)*30,
+			W:     panelW - 10,
+			H:     25,
+			Label: dd.label,
+			OnClick: func() {
+				if dd.mode == game.ModeDelete {
+					g.state.Mode = game.ModeDelete
+				} else if dd.mode == game.ModeRoad {
+					g.state.Mode = game.ModeRoad
+				} else {
+					g.state.Mode = game.ModeBuild
+					g.state.SelectedBuildingType = dd.btype
+				}
+				g.updateButtonStates()
+			},
+		}
+		p.Buttons = append(p.Buttons, btn)
+	}
+
+	// Normal mode button
+	normalBtn := &ui.Button{
+		X:     px + 5,
+		Y:     py + 5 + float64(len(defs))*30,
+		W:     panelW - 10,
+		H:     25,
+		Label: "Select",
+		OnClick: func() {
+			g.state.Mode = game.ModeNormal
+			g.updateButtonStates()
+		},
+	}
+	p.Buttons = append(p.Buttons, normalBtn)
+
+	// Rotate buttons
+	rotL := &ui.Button{
+		X: px + 5, Y: py + 5 + float64(len(defs)+1)*30,
+		W: (panelW - 15) / 2, H: 25,
+		Label: "Rot L",
+		OnClick: func() {
+			g.state.Rotation = (g.state.Rotation + 3) % 4
+			g.minimapDirty = true
+		},
+	}
+	rotR := &ui.Button{
+		X: px + 10 + (panelW-15)/2, Y: py + 5 + float64(len(defs)+1)*30,
+		W: (panelW - 15) / 2, H: 25,
+		Label: "Rot R",
+		OnClick: func() {
+			g.state.Rotation = (g.state.Rotation + 1) % 4
+			g.minimapDirty = true
+		},
+	}
+	p.Buttons = append(p.Buttons, rotL, rotR)
+
+	// Save/Load
+	saveBtn := &ui.Button{
+		X: px + 5, Y: py + 5 + float64(len(defs)+2)*30,
+		W: (panelW - 15) / 2, H: 25,
+		Label: "Save",
+		OnClick: func() {
+			if err := g.state.SaveGame("saves/game.json"); err != nil {
+				log.Printf("Save error: %v", err)
+			}
+		},
+	}
+	loadBtn := &ui.Button{
+		X: px + 10 + (panelW-15)/2, Y: py + 5 + float64(len(defs)+2)*30,
+		W: (panelW - 15) / 2, H: 25,
+		Label: "Load",
+		OnClick: func() {
+			gs, err := game.LoadGame("saves/game.json")
+			if err != nil {
+				log.Printf("Load error: %v", err)
+				return
+			}
+			g.state = gs
+			g.minimapDirty = true
+		},
+	}
+	p.Buttons = append(p.Buttons, saveBtn, loadBtn)
+
+	g.panel = p
+	g.updateButtonStates()
+}
+
+func (g *Game) updateButtonStates() {
+	for _, b := range g.panel.Buttons {
+		b.Active = false
+	}
+	// Simple: activate based on current mode
+	switch g.state.Mode {
+	case game.ModeBuild:
+		for _, b := range g.panel.Buttons {
+			def, ok := core.BuildingDefs[g.state.SelectedBuildingType]
+			if ok && b.Label == def.Name {
+				b.Active = true
+			}
+		}
+	case game.ModeRoad:
+		for _, b := range g.panel.Buttons {
+			if b.Label == "Road" {
+				b.Active = true
+			}
+		}
+	case game.ModeDelete:
+		for _, b := range g.panel.Buttons {
+			if b.Label == "Delete" {
+				b.Active = true
+			}
+		}
+	case game.ModeNormal:
+		for _, b := range g.panel.Buttons {
+			if b.Label == "Select" {
+				b.Active = true
+			}
+		}
+	}
+}
+
+func (g *Game) Update() error {
+	now := time.Now()
+	dt := now.Sub(g.lastTime).Seconds()
+	g.lastTime = now
+	if dt > 0.1 {
+		dt = 0.1
+	}
+
+	// Zoom
+	_, wy := ebiten.Wheel()
+	if wy > 0 {
+		g.zoom *= 1.1
+		if g.zoom > 4.0 {
+			g.zoom = 4.0
+		}
+	} else if wy < 0 {
+		g.zoom /= 1.1
+		if g.zoom < 0.25 {
+			g.zoom = 0.25
+		}
+	}
+
+	// Camera drag with middle mouse / right mouse
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonMiddle) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
+		g.dragging = true
+		g.dragStartX, g.dragStartY = ebiten.CursorPosition()
+		g.dragCamX = g.camX
+		g.dragCamY = g.camY
+	}
+	if g.dragging {
+		if ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight) {
+			mx, my := ebiten.CursorPosition()
+			g.camX = g.dragCamX - float64(mx-g.dragStartX)/g.zoom
+			g.camY = g.dragCamY - float64(my-g.dragStartY)/g.zoom
+		} else {
+			g.dragging = false
+		}
+	}
+
+	// Keyboard camera
+	speed := 300.0 / g.zoom * dt
+	if ebiten.IsKeyPressed(ebiten.KeyW) || ebiten.IsKeyPressed(ebiten.KeyUp) {
+		g.camY -= speed
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyS) || ebiten.IsKeyPressed(ebiten.KeyDown) {
+		g.camY += speed
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyA) || ebiten.IsKeyPressed(ebiten.KeyLeft) {
+		g.camX -= speed
+	}
+	if ebiten.IsKeyPressed(ebiten.KeyD) || ebiten.IsKeyPressed(ebiten.KeyRight) {
+		g.camX += speed
+	}
+
+	// Rotation with Q/E
+	if inpututil.IsKeyJustPressed(ebiten.KeyQ) {
+		g.state.Rotation = (g.state.Rotation + 3) % 4
+		g.minimapDirty = true
+	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyE) {
+		g.state.Rotation = (g.state.Rotation + 1) % 4
+		g.minimapDirty = true
+	}
+
+	// Escape to normal mode
+	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
+		g.state.Mode = game.ModeNormal
+		g.updateButtonStates()
+	}
+
+	// UI updates
+	g.panel.Update()
+
+	// Mouse click on world
+	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && !g.isMouseOnUI() {
+		g.handleWorldClick()
+	}
+
+	// Game systems
+	g.state.UpdateProduction(dt)
+	g.state.UpdateCarts(dt)
+	g.state.UpdateShips(dt)
+
+	// Update info bar
+	g.updateInfoBar()
+
+	return nil
+}
+
+func (g *Game) isMouseOnUI() bool {
+	mx, my := ebiten.CursorPosition()
+	fx, fy := float64(mx), float64(my)
+
+	// Panel
+	if fx >= g.panel.X && fx <= g.panel.X+g.panel.W && fy >= g.panel.Y && fy <= g.panel.Y+g.panel.H {
+		return true
+	}
+	// Minimap
+	if fx >= g.minimap.X && fx <= g.minimap.X+g.minimap.W && fy >= g.minimap.Y && fy <= g.minimap.Y+g.minimap.H {
+		return true
+	}
+	return false
+}
+
+func (g *Game) handleWorldClick() {
+	mx, my := ebiten.CursorPosition()
+	// Convert screen position to world position (view space), then to map coords
+	worldX := float64(mx)/g.zoom + g.camX
+	worldY := float64(my)/g.zoom + g.camY
+
+	// ScreenToTile gives us view-space tile coords; rotate to map coords
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
+
+	switch g.state.Mode {
+	case game.ModeNormal:
+		// Try to select a ship
+		shipID, found := g.state.GetShipAtTile(tx, ty)
+		if found {
+			g.state.SelectedShip = shipID
+		} else if g.state.SelectedShip != 0 {
+			// Move selected ship
+			g.state.MoveShip(g.state.SelectedShip, worldX, worldY)
+		}
+
+	case game.ModeBuild:
+		btype := g.state.SelectedBuildingType
+		if g.state.CanPlaceBuilding(btype, tx, ty) {
+			g.state.PlaceBuilding(btype, tx, ty)
+			g.minimapDirty = true
+		}
+
+	case game.ModeRoad:
+		g.state.PlaceRoad(tx, ty)
+
+	case game.ModeDelete:
+		// Find and delete building at this tile
+		ids := g.state.World.Query("game.PositionComp", "game.BuildingComp")
+		for _, id := range ids {
+			pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
+			if !ok {
+				continue
+			}
+			bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id)
+			if !ok {
+				continue
+			}
+			if tx >= pos.X && tx < pos.X+bc.Width && ty >= pos.Y && ty < pos.Y+bc.Height {
+				if bc.Type == core.Road {
+					g.state.DeleteRoad(pos.X, pos.Y)
+				} else {
+					g.state.DeleteBuilding(id)
+				}
+				g.minimapDirty = true
+				break
+			}
+		}
+	}
+}
+
+func (g *Game) updateInfoBar() {
+	mode := "Select"
+	switch g.state.Mode {
+	case game.ModeBuild:
+		def := core.BuildingDefs[g.state.SelectedBuildingType]
+		mode = fmt.Sprintf("Build: %s", def.Name)
+	case game.ModeRoad:
+		mode = "Build: Road"
+	case game.ModeDelete:
+		mode = "Delete"
+	}
+
+	pop := 0
+	ids := g.state.World.Query("game.SettlementComp")
+	for _, id := range ids {
+		sc, ok := ecs.GetComponent[game.SettlementComp](g.state.World, id)
+		if ok {
+			pop += sc.Population
+		}
+	}
+
+	mx, my := ebiten.CursorPosition()
+	worldX := float64(mx)/g.zoom + g.camX
+	worldY := float64(my)/g.zoom + g.camY
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
+
+	g.infoBar.Text = fmt.Sprintf("Mode: %s | Pop: %d | Tile: %d,%d | Zoom: %.1f | Rot: %d", mode, pop, tx, ty, g.zoom, g.state.Rotation)
+}
+
+func (g *Game) Draw(screen *ebiten.Image) {
+	screen.Fill(color.RGBA{0x11, 0x22, 0x33, 0xFF})
+
+	g.drawTerrain(screen)
+	g.drawBuildings(screen)
+	g.drawShips(screen)
+	g.drawCarts(screen)
+	g.drawBuildPreview(screen)
+
+	// UI
+	g.infoBar.Draw(screen)
+	g.panel.Draw(screen)
+
+	// Minimap
+	if g.minimapDirty {
+		g.renderMinimap()
+		g.minimapDirty = false
+	}
+	g.minimap.Draw(screen)
+
+	// Selected ship info
+	g.drawShipInfo(screen)
+
+	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), screenW-80, screenH-16)
+}
+
+func (g *Game) drawTerrain(screen *ebiten.Image) {
+	rot := g.state.Rotation
+	m := g.state.Map
+
+	// Draw all map tiles using rotated coordinates
+	for my := 0; my < m.Height; my++ {
+		for mx := 0; mx < m.Width; mx++ {
+			// Convert map coord to rotated view coord, then to screen
+			vx, vy := iso.RotateTile(mx, my, m.Width, m.Height, (4-rot)%4)
+			sx, sy := iso.TileToScreen(vx, vy, 0)
+			drawX := (sx - g.camX) * g.zoom
+			drawY := (sy - g.camY) * g.zoom
+
+			// Frustum cull
+			if drawX < -float64(core.TileWidth)*g.zoom || drawX > float64(screenW)+float64(core.TileWidth)*g.zoom {
+				continue
+			}
+			if drawY < -float64(core.TileHeight)*g.zoom*2 || drawY > float64(screenH)+float64(core.TileHeight)*g.zoom*2 {
+				continue
+			}
+
+			tile := m.GetTile(mx, my)
+			var img *ebiten.Image
+			switch tile {
+			case mapgen.TileWater:
+				img = g.atlas.Tiles["water"]
+			case mapgen.TileGrass:
+				img = g.atlas.Tiles["grass"]
+			case mapgen.TileSand:
+				img = g.atlas.Tiles["sand"]
+			case mapgen.TileForest:
+				img = g.atlas.Tiles["grass"]
+			}
+
+			if img != nil {
+				op := &ebiten.DrawImageOptions{}
+				op.GeoM.Translate(-float64(core.TileWidth)/2, 0)
+				op.GeoM.Scale(g.zoom, g.zoom)
+				op.GeoM.Translate(drawX, drawY)
+				screen.DrawImage(img, op)
+			}
+		}
+	}
+}
+
+func (g *Game) drawBuildings(screen *ebiten.Image) {
+	rot := g.state.Rotation
+	m := g.state.Map
+
+	// Collect and sort buildings by draw depth for proper occlusion
+	type drawEntry struct {
+		id    ecs.EntityID
+		depth float64
+	}
+	ids := g.state.World.Query("game.PositionComp", "game.BuildingComp")
+	entries := make([]drawEntry, 0, len(ids))
+	for _, id := range ids {
+		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
+		if !ok {
+			continue
+		}
+		vx, vy := iso.RotateTile(pos.X, pos.Y, m.Width, m.Height, (4-rot)%4)
+		_, sy := iso.TileToScreen(vx, vy, 0)
+		entries = append(entries, drawEntry{id: id, depth: sy})
+	}
+	// Sort by Y (depth) so closer buildings draw on top
+	for i := 1; i < len(entries); i++ {
+		for j := i; j > 0 && entries[j].depth < entries[j-1].depth; j-- {
+			entries[j], entries[j-1] = entries[j-1], entries[j]
+		}
+	}
+
+	for _, e := range entries {
+		pos, _ := ecs.GetComponent[game.PositionComp](g.state.World, e.id)
+		bc, _ := ecs.GetComponent[game.BuildingComp](g.state.World, e.id)
+
+		vx, vy := iso.RotateTile(pos.X, pos.Y, m.Width, m.Height, (4-rot)%4)
+		sx, sy := iso.TileToScreen(vx, vy, 0)
+		drawX := (sx - g.camX) * g.zoom
+		drawY := (sy - g.camY) * g.zoom
+
+		var img *ebiten.Image
+		if bc.Type == core.Tree {
+			img = g.atlas.Tree[rot]
+		} else if bc.Type == core.Road {
+			img = g.atlas.Road["straight_h"]
+		} else if imgs, ok := g.atlas.Buildings[bc.Type]; ok {
+			img = imgs[rot]
+		}
+
+		if img != nil {
+			iw := float64(img.Bounds().Dx())
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(-iw/2, -float64(img.Bounds().Dy()-core.TileHeight))
+			op.GeoM.Scale(g.zoom, g.zoom)
+			op.GeoM.Translate(drawX, drawY)
+			screen.DrawImage(img, op)
+		}
+	}
+}
+
+func (g *Game) drawShips(screen *ebiten.Image) {
+	rot := g.state.Rotation
+	ids := g.state.World.Query("game.ShipComp", "game.WorldPosComp")
+	for _, id := range ids {
+		wp, ok := ecs.GetComponent[game.WorldPosComp](g.state.World, id)
+		if !ok {
+			continue
+		}
+
+		drawX := (wp.X - g.camX) * g.zoom
+		drawY := (wp.Y - g.camY) * g.zoom
+
+		img := g.atlas.Ship[rot]
+		if img != nil {
+			iw, ih := img.Bounds().Dx(), img.Bounds().Dy()
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(-float64(iw)/2, -float64(ih)/2)
+			op.GeoM.Scale(g.zoom, g.zoom)
+			op.GeoM.Translate(drawX, drawY)
+
+			// Highlight selected ship
+			ship, _ := ecs.GetComponent[game.ShipComp](g.state.World, id)
+			if ship != nil && g.state.SelectedShip == id {
+				op.ColorScale.Scale(1.3, 1.3, 1.3, 1)
+			}
+
+			screen.DrawImage(img, op)
+		}
+	}
+}
+
+func (g *Game) drawCarts(screen *ebiten.Image) {
+	rot := g.state.Rotation
+	ids := g.state.World.Query("game.CartComp", "game.WorldPosComp")
+	for _, id := range ids {
+		cart, ok := ecs.GetComponent[game.CartComp](g.state.World, id)
+		if !ok || cart.State == game.CartIdle {
+			continue
+		}
+		wp, ok := ecs.GetComponent[game.WorldPosComp](g.state.World, id)
+		if !ok {
+			continue
+		}
+
+		drawX := (wp.X - g.camX) * g.zoom
+		drawY := (wp.Y - g.camY) * g.zoom
+
+		img := g.atlas.Cart[rot]
+		if img != nil {
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(-float64(img.Bounds().Dx())/2, -float64(img.Bounds().Dy())/2)
+			op.GeoM.Scale(g.zoom, g.zoom)
+			op.GeoM.Translate(drawX, drawY)
+			screen.DrawImage(img, op)
+		}
+	}
+}
+
+func (g *Game) drawBuildPreview(screen *ebiten.Image) {
+	if g.state.Mode != game.ModeBuild && g.state.Mode != game.ModeRoad {
+		return
+	}
+	if g.isMouseOnUI() {
+		return
+	}
+
+	mx, my := ebiten.CursorPosition()
+	worldX := float64(mx)/g.zoom + g.camX
+	worldY := float64(my)/g.zoom + g.camY
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
+
+	var canPlace bool
+	if g.state.Mode == game.ModeRoad {
+		canPlace = g.state.Map.InBounds(tx, ty) && g.state.Map.IsLand(tx, ty) && !g.state.HasRoad(tx, ty)
+	} else {
+		canPlace = g.state.CanPlaceBuilding(g.state.SelectedBuildingType, tx, ty)
+	}
+
+	var clr color.RGBA
+	if canPlace {
+		clr = color.RGBA{0x00, 0xFF, 0x00, 0x80}
+	} else {
+		clr = color.RGBA{0xFF, 0x00, 0x00, 0x80}
+	}
+
+	def := core.BuildingDef{Width: 1, Height: 1}
+	if g.state.Mode == game.ModeBuild {
+		def = core.BuildingDefs[g.state.SelectedBuildingType]
+	}
+
+	rot := g.state.Rotation
+	m := g.state.Map
+	for dy := 0; dy < def.Height; dy++ {
+		for dx := 0; dx < def.Width; dx++ {
+			ptx, pty := tx+dx, ty+dy
+			pvx, pvy := iso.RotateTile(ptx, pty, m.Width, m.Height, (4-rot)%4)
+			sx, sy := iso.TileToScreen(pvx, pvy, 0)
+			drawX := float32((sx - g.camX) * g.zoom)
+			drawY := float32((sy - g.camY) * g.zoom)
+
+			scale := float32(g.zoom)
+			hw := float32(core.TileWidth) / 2 * scale
+			hh := float32(core.TileHeight) / 2 * scale
+
+			var p vector.Path
+			p.MoveTo(drawX, drawY)
+			p.LineTo(drawX+hw, drawY+hh)
+			p.LineTo(drawX, drawY+2*hh)
+			p.LineTo(drawX-hw, drawY+hh)
+			p.Close()
+
+			op := &vector.DrawPathOptions{}
+			op.ColorScale.ScaleWithColor(clr)
+			vector.FillPath(screen, &p, nil, op)
+		}
+	}
+}
+
+func (g *Game) drawShipInfo(screen *ebiten.Image) {
+	if g.state.SelectedShip == 0 {
+		return
+	}
+	st, ok := ecs.GetComponent[game.StorageComp](g.state.World, g.state.SelectedShip)
+	if !ok {
+		return
+	}
+
+	x := screenW - 170
+	y := 190
+	vector.DrawFilledRect(screen, float32(x-5), float32(y-5), 165, 110, color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
+	ebitenutil.DebugPrintAt(screen, "Ship Cargo:", x, y)
+	y += 16
+	for wt := core.WareType(0); wt <= core.Cotton; wt++ {
+		amt := st.Wares[wt]
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s: %.0f/50", core.WareNames[wt], amt), x, y)
+		y += 14
+	}
+}
+
+func (g *Game) renderMinimap() {
+	img := g.minimap.Image
+	img.Fill(color.RGBA{0x22, 0x66, 0xaa, 0xFF})
+
+	m := g.state.Map
+	scaleX := g.minimap.W / float64(m.Width)
+	scaleY := g.minimap.H / float64(m.Height)
+
+	for y := 0; y < m.Height; y++ {
+		for x := 0; x < m.Width; x++ {
+			tile := m.GetTile(x, y)
+			var clr color.RGBA
+			switch tile {
+			case mapgen.TileWater:
+				continue
+			case mapgen.TileGrass:
+				clr = color.RGBA{0x4a, 0x7c, 0x3f, 0xFF}
+			case mapgen.TileSand:
+				clr = color.RGBA{0xc2, 0xa6, 0x4e, 0xFF}
+			case mapgen.TileForest:
+				clr = color.RGBA{0x2D, 0x5A, 0x2D, 0xFF}
+			}
+			px := float32(float64(x) * scaleX)
+			py := float32(float64(y) * scaleY)
+			vector.DrawFilledRect(img, px, py, float32(math.Ceil(scaleX)), float32(math.Ceil(scaleY)), clr, false)
+		}
+	}
+
+	// Draw buildings on minimap
+	ids := g.state.World.Query("game.PositionComp", "game.BuildingComp")
+	for _, id := range ids {
+		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
+		if !ok {
+			continue
+		}
+		bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id)
+		if !ok || bc.Type == core.Tree {
+			continue
+		}
+		px := float32(float64(pos.X) * scaleX)
+		py := float32(float64(pos.Y) * scaleY)
+		clr := color.RGBA{0xFF, 0xFF, 0x00, 0xFF}
+		if bc.Type == core.Harbor {
+			clr = color.RGBA{0xFF, 0x00, 0x00, 0xFF}
+		}
+		vector.DrawFilledRect(img, px, py, float32(math.Max(scaleX*float64(bc.Width), 2)), float32(math.Max(scaleY*float64(bc.Height), 2)), clr, false)
+	}
+}
+
+func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
+	return screenW, screenH
+}
+
+func findStartingWater(m *mapgen.GameMap) (int, int) {
+	// Find a water tile near an island
+	cx, cy := m.Width/2, m.Height/2
+	for r := 1; r < m.Width/2; r++ {
+		for dx := -r; dx <= r; dx++ {
+			for dy := -r; dy <= r; dy++ {
+				x, y := cx+dx, cy+dy
+				if m.InBounds(x, y) && m.IsWater(x, y) {
+					// Check if near land
+					for _, d := range [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}} {
+						nx, ny := x+d[0]*3, y+d[1]*3
+						if m.InBounds(nx, ny) && m.IsLand(nx, ny) {
+							return x, y
+						}
+					}
+				}
+			}
+		}
+	}
+	return cx, cy
+}
+
+func main() {
+	ebiten.SetWindowSize(screenW, screenH)
+	ebiten.SetWindowTitle("Isometric City Builder - Anno 1602 Style")
+	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
+
+	g := NewGame()
+
+	if err := ebiten.RunGame(g); err != nil {
+		log.Fatal(err)
+	}
+}

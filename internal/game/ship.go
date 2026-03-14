@@ -1,0 +1,148 @@
+package game
+
+import (
+	"math"
+
+	"citybuilder/internal/core"
+	"citybuilder/internal/ecs"
+	"citybuilder/internal/iso"
+)
+
+// CreateShip spawns a ship entity at the given world position with starting wares.
+func (gs *GameState) CreateShip(worldX, worldY float64) ecs.EntityID {
+	id := gs.World.Spawn(
+		WorldPosComp{X: worldX, Y: worldY},
+		ShipComp{Speed: 50.0},
+		StorageComp{
+			Wares: map[core.WareType]float64{
+				core.Tools: 30,
+				core.Wood:  20,
+				core.Food:  40,
+			},
+			Capacity: 50,
+		},
+		SelectableComp{},
+	)
+	return id
+}
+
+// MoveShip sets a ship's target position and begins movement.
+// The target must be a water tile.
+func (gs *GameState) MoveShip(id ecs.EntityID, targetX, targetY float64) {
+	ship, ok := ecs.GetComponent[ShipComp](gs.World, id)
+	if !ok {
+		return
+	}
+
+	tx, ty := iso.ScreenToTile(targetX, targetY, gs.Rotation)
+	if gs.Map.InBounds(tx, ty) && !gs.Map.IsWater(tx, ty) {
+		return
+	}
+
+	ship.TargetX = targetX
+	ship.TargetY = targetY
+	ship.Moving = true
+	ecs.SetComponent(gs.World, id, *ship)
+}
+
+// GetShipAtTile returns the entity ID of a ship near the given tile, if any.
+func (gs *GameState) GetShipAtTile(tx, ty int) (ecs.EntityID, bool) {
+	sx, sy := iso.TileToScreen(tx, ty, gs.Rotation)
+
+	shipIDs := gs.World.Query("game.ShipComp", "game.WorldPosComp")
+	for _, id := range shipIDs {
+		wp, ok := ecs.GetComponent[WorldPosComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		dx := wp.X - sx
+		dy := wp.Y - sy
+		if math.Abs(dx) < float64(core.TileWidth) && math.Abs(dy) < float64(core.TileHeight) {
+			return id, true
+		}
+	}
+	return 0, false
+}
+
+// CanBuildHarbor checks if a ship can build a harbor at the given tile.
+// The ship must be adjacent to the tile, and the tile must be coastal land.
+func (gs *GameState) CanBuildHarbor(shipID ecs.EntityID, tx, ty int) bool {
+	if !gs.Map.InBounds(tx, ty) || !gs.Map.IsLand(tx, ty) {
+		return false
+	}
+
+	// The tile must be coastal (adjacent to water).
+	coastal := false
+	dirs := [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
+	for _, d := range dirs {
+		nx, ny := tx+d[0], ty+d[1]
+		if !gs.Map.InBounds(nx, ny) || gs.Map.IsWater(nx, ny) {
+			coastal = true
+			break
+		}
+	}
+	if !coastal {
+		return false
+	}
+
+	wp, ok := ecs.GetComponent[WorldPosComp](gs.World, shipID)
+	if !ok {
+		return false
+	}
+	shipTX, shipTY := iso.ScreenToTile(wp.X, wp.Y, gs.Rotation)
+
+	dx := shipTX - tx
+	dy := shipTY - ty
+	if dx < 0 {
+		dx = -dx
+	}
+	if dy < 0 {
+		dy = -dy
+	}
+	return dx <= 2 && dy <= 2
+}
+
+// TransferWaresToHarbor moves wares from a ship to a harbor's storage.
+func (gs *GameState) TransferWaresToHarbor(shipID, harborID ecs.EntityID, wareType core.WareType, amount float64) {
+	ss, sok := ecs.GetComponent[StorageComp](gs.World, shipID)
+	hs, hok := ecs.GetComponent[StorageComp](gs.World, harborID)
+	if !sok || !hok {
+		return
+	}
+	transferWares(ss, hs, wareType, amount)
+	ecs.SetComponent(gs.World, shipID, *ss)
+	ecs.SetComponent(gs.World, harborID, *hs)
+}
+
+// TransferWaresFromHarbor moves wares from a harbor's storage to a ship.
+func (gs *GameState) TransferWaresFromHarbor(shipID, harborID ecs.EntityID, wareType core.WareType, amount float64) {
+	ss, sok := ecs.GetComponent[StorageComp](gs.World, shipID)
+	hs, hok := ecs.GetComponent[StorageComp](gs.World, harborID)
+	if !sok || !hok {
+		return
+	}
+	transferWares(hs, ss, wareType, amount)
+	ecs.SetComponent(gs.World, shipID, *ss)
+	ecs.SetComponent(gs.World, harborID, *hs)
+}
+
+// transferWares moves wares between two storage components.
+func transferWares(src, dst *StorageComp, wareType core.WareType, amount float64) {
+	avail := src.Wares[wareType]
+	if avail <= 0 {
+		return
+	}
+	take := amount
+	if take > avail {
+		take = avail
+	}
+	src.Wares[wareType] -= take
+
+	if dst.Wares == nil {
+		dst.Wares = make(map[core.WareType]float64)
+	}
+	dst.Wares[wareType] += take
+	if dst.Capacity > 0 && dst.Wares[wareType] > dst.Capacity {
+		dst.Wares[wareType] = dst.Capacity
+	}
+}

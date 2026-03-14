@@ -1,0 +1,262 @@
+package ecs
+
+import (
+	"reflect"
+	"sync"
+)
+
+// EntityID is a unique identifier for an entity.
+type EntityID uint64
+
+// World is a lightweight ECS container. Components are stored by their
+// reflect type name (e.g. "game.PositionComp").
+type World struct {
+	mu       sync.RWMutex
+	nextID   EntityID
+	entities map[EntityID]map[reflect.Type]any
+	byType   map[reflect.Type]map[EntityID]bool
+}
+
+// NewWorld creates a new empty ECS world.
+func NewWorld() *World {
+	return &World{
+		nextID:   1,
+		entities: make(map[EntityID]map[reflect.Type]any),
+		byType:   make(map[reflect.Type]map[EntityID]bool),
+	}
+}
+
+// Spawn creates a new entity. Any components passed are attached using their
+// reflected type as the key.
+func (w *World) Spawn(components ...any) EntityID {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	id := w.nextID
+	w.nextID++
+	comps := make(map[reflect.Type]any, len(components))
+	w.entities[id] = comps
+
+	for _, c := range components {
+		t := reflect.TypeOf(c)
+		comps[t] = c
+		if w.byType[t] == nil {
+			w.byType[t] = make(map[EntityID]bool)
+		}
+		w.byType[t][id] = true
+	}
+
+	return id
+}
+
+// SpawnWith creates an entity with a specific ID (used for deserialization).
+func (w *World) SpawnWith(id EntityID) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	if _, exists := w.entities[id]; !exists {
+		w.entities[id] = make(map[reflect.Type]any)
+	}
+	if id >= w.nextID {
+		w.nextID = id + 1
+	}
+}
+
+// Despawn removes an entity and all its components.
+func (w *World) Despawn(id EntityID) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	comps, ok := w.entities[id]
+	if !ok {
+		return
+	}
+	for t := range comps {
+		delete(w.byType[t], id)
+	}
+	delete(w.entities, id)
+}
+
+// Set attaches or replaces a component on an entity, keyed by reflected type.
+func (w *World) Set(id EntityID, comp any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	comps, ok := w.entities[id]
+	if !ok {
+		return
+	}
+	t := reflect.TypeOf(comp)
+	comps[t] = comp
+	if w.byType[t] == nil {
+		w.byType[t] = make(map[EntityID]bool)
+	}
+	w.byType[t][id] = true
+}
+
+// Query returns all entity IDs that have ALL of the listed component types.
+// Type names use reflect format, e.g. "game.PositionComp".
+func (w *World) Query(typeNames ...string) []EntityID {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+
+	if len(typeNames) == 0 {
+		return nil
+	}
+
+	// Resolve type names to reflect.Type using the index.
+	types := make([]reflect.Type, 0, len(typeNames))
+	for _, name := range typeNames {
+		found := false
+		for t := range w.byType {
+			if t.String() == name {
+				types = append(types, t)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil // unknown type → no matches
+		}
+	}
+
+	// Start from the smallest index set.
+	smallest := types[0]
+	smallestLen := len(w.byType[smallest])
+	for _, t := range types[1:] {
+		if l := len(w.byType[t]); l < smallestLen {
+			smallest = t
+			smallestLen = l
+		}
+	}
+
+	var result []EntityID
+	for id := range w.byType[smallest] {
+		hasAll := true
+		for _, t := range types {
+			if t == smallest {
+				continue
+			}
+			if _, ok := w.entities[id][t]; !ok {
+				hasAll = false
+				break
+			}
+		}
+		if hasAll {
+			result = append(result, id)
+		}
+	}
+	return result
+}
+
+// Alive returns true if the entity exists.
+func (w *World) Alive(id EntityID) bool {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	_, ok := w.entities[id]
+	return ok
+}
+
+// AllEntities returns a slice of all live entity IDs.
+func (w *World) AllEntities() []EntityID {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+
+	ids := make([]EntityID, 0, len(w.entities))
+	for id := range w.entities {
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// ComponentTypes returns the reflect.Type of every component on an entity.
+func (w *World) ComponentTypes(id EntityID) []reflect.Type {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+
+	comps, ok := w.entities[id]
+	if !ok {
+		return nil
+	}
+	types := make([]reflect.Type, 0, len(comps))
+	for t := range comps {
+		types = append(types, t)
+	}
+	return types
+}
+
+// Get retrieves a component by reflect.Type.
+func (w *World) Get(id EntityID, t reflect.Type) any {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+
+	comps, ok := w.entities[id]
+	if !ok {
+		return nil
+	}
+	return comps[t]
+}
+
+// ComponentTypeName returns the string name for a reflect.Type.
+func ComponentTypeName(t reflect.Type) string {
+	return t.String()
+}
+
+// --- Generic helpers ---
+
+// GetComponent retrieves a typed component. Returns (nil, false) if
+// the entity doesn't have the component.
+func GetComponent[T any](w *World, id EntityID) (*T, bool) {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+
+	comps, ok := w.entities[id]
+	if !ok {
+		return nil, false
+	}
+	var zero T
+	t := reflect.TypeOf(zero)
+	v, ok := comps[t]
+	if !ok {
+		return nil, false
+	}
+	typed := v.(T)
+	return &typed, true
+}
+
+// SetComponent sets a typed component value.
+func SetComponent[T any](w *World, id EntityID, comp T) {
+	w.Set(id, comp)
+}
+
+// Each iterates over all entities that have component type T, calling fn
+// with a pointer to the component. The pointer is valid only during the call.
+func Each[T any](w *World, fn func(EntityID, *T)) {
+	var zero T
+	t := reflect.TypeOf(zero)
+
+	w.mu.RLock()
+	ids := make([]EntityID, 0, len(w.byType[t]))
+	for id := range w.byType[t] {
+		ids = append(ids, id)
+	}
+	w.mu.RUnlock()
+
+	for _, id := range ids {
+		w.mu.RLock()
+		comps, ok := w.entities[id]
+		if !ok {
+			w.mu.RUnlock()
+			continue
+		}
+		v, exists := comps[t]
+		w.mu.RUnlock()
+		if !exists {
+			continue
+		}
+		typed := v.(T)
+		fn(id, &typed)
+		// Write back in case fn mutated the value.
+		w.Set(id, typed)
+	}
+}

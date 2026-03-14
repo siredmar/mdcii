@@ -1,0 +1,70 @@
+package iso
+
+import "citybuilder/internal/core"
+
+const (
+	tileW = core.TileWidth
+	tileH = core.TileHeight
+)
+
+// TileToScreen converts tile coordinates to screen pixel coordinates using
+// standard isometric diamond projection. Rotation (0-3) rotates the view
+// by 90-degree increments.
+func TileToScreen(tx, ty int, rotation int) (float64, float64) {
+	rx, ry := tx, ty
+	switch rotation % 4 {
+	case 1:
+		rx, ry = -ty, tx
+	case 2:
+		rx, ry = -tx, -ty
+	case 3:
+		rx, ry = ty, -tx
+	}
+	sx := float64(rx-ry) * float64(tileW) / 2
+	sy := float64(rx+ry) * float64(tileH) / 2
+	return sx, sy
+}
+
+// ScreenToTile converts screen pixel coordinates back to tile coordinates,
+// accounting for the current rotation.
+func ScreenToTile(sx, sy float64, rotation int) (int, int) {
+	// Invert the isometric projection.
+	fx := sx/float64(tileW) + sy/float64(tileH)
+	fy := sy/float64(tileH) - sx/float64(tileW)
+
+	rx := int(floor(fx + 0.5))
+	ry := int(floor(fy + 0.5))
+
+	// Undo rotation.
+	switch rotation % 4 {
+	case 1:
+		rx, ry = ry, -rx
+	case 2:
+		rx, ry = -rx, -ry
+	case 3:
+		rx, ry = -ry, rx
+	}
+	return rx, ry
+}
+
+// RotateTile rotates a tile coordinate within map bounds (mapW x mapH)
+// by the given rotation (0-3).
+func RotateTile(tx, ty, mapW, mapH, rotation int) (int, int) {
+	switch rotation % 4 {
+	case 1:
+		return mapH - 1 - ty, tx
+	case 2:
+		return mapW - 1 - tx, mapH - 1 - ty
+	case 3:
+		return ty, mapW - 1 - tx
+	}
+	return tx, ty
+}
+
+func floor(x float64) float64 {
+	xi := int(x)
+	if x < 0 && x != float64(xi) {
+		xi--
+	}
+	return float64(xi)
+}

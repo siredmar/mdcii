@@ -536,7 +536,15 @@ func (g *Game) drawBuildings(screen *ebiten.Image) {
 		if img != nil {
 			iw := float64(img.Bounds().Dx())
 			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(-iw/2, -float64(img.Bounds().Dy()-core.TileHeight))
+			// FootprintY is where the footprint diamond top starts in the image.
+			// We align that point with the tile's screen position.
+			footY := 0.0
+			if bc.Type == core.Tree {
+				footY = g.atlas.TreeFootY
+			} else if bc.Type != core.Road {
+				footY = g.atlas.FootprintY[bc.Type]
+			}
+			op.GeoM.Translate(-iw/2, -footY)
 			op.GeoM.Scale(g.zoom, g.zoom)
 			op.GeoM.Translate(drawX, drawY)
 			screen.DrawImage(img, op)

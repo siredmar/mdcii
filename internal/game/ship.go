@@ -3,9 +3,9 @@ package game
 import (
 	"math"
 
-	"citybuilder/internal/core"
-	"citybuilder/internal/ecs"
-	"citybuilder/internal/iso"
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/iso"
 )
 
 // CreateShip spawns a ship entity at the given world position with starting wares.

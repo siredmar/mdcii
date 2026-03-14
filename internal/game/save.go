@@ -6,8 +6,8 @@ import (
 	"os"
 	"reflect"
 
-	"citybuilder/internal/ecs"
-	"citybuilder/internal/mapgen"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/mapgen"
 )
 
 // SaveData is the top-level serialization format.

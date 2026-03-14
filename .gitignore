@@ -1,0 +1,5 @@
+assets/*.png
+assets/*.json
+saves/*.json
+bin/*
+tools/*

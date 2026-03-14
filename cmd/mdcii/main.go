@@ -1,19 +1,24 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"image/color"
 	"log"
 	"math"
+	"os"
+	"path/filepath"
 	"time"
 
-	"citybuilder/internal/core"
-	"citybuilder/internal/ecs"
-	"citybuilder/internal/game"
-	"citybuilder/internal/gfx"
-	"citybuilder/internal/iso"
-	"citybuilder/internal/mapgen"
-	"citybuilder/internal/ui"
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game"
+	"github.com/siredmar/mdcii-engine/internal/gfx"
+	"github.com/siredmar/mdcii-engine/internal/iso"
+	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	"github.com/siredmar/mdcii-engine/internal/ui"
+	animations "github.com/siredmar/mdcii-engine/pkg/texture/animations"
+	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -54,7 +59,42 @@ func NewGame() *Game {
 	gm := mapgen.GenerateMap(mapSize, mapSize, seed)
 	state := game.NewGameState(gm)
 
-	atlas := gfx.NewSpriteAtlas()
+	// atlasWidth := 4096
+	// atlasHeight := 4096
+	atlasJsonPath := filepath.Join("/tmp/atlas", "texture-atlas.json")
+	var atlasObj *atlas.TextureAtlas
+
+	if b, err := os.ReadFile(atlasJsonPath); err == nil {
+		// Cache invalidation: older atlases don't have pivot metadata or correct tile drawing.
+		if !bytes.Contains(b, []byte("\"pivotX\"")) || !bytes.Contains(b, []byte("\"version\": 4")) {
+			_ = os.RemoveAll(filepath.Dir(atlasJsonPath))
+		}
+	}
+
+	// if _, err := os.Stat(atlasJsonPath); os.IsNotExist(err) {
+	// 	fmt.Println("Atlas does not exist, creating new atlas...")
+	// 	atlasObj, err = atlas.New(atlasWidth, atlasHeight, buildings, atlas.WithName("texture-atlas"), atlas.WithImages(gfxStadtfldBsh), atlas.WithOutputDir("/tmp/atlas"))
+	// 	if err != nil {
+	// 		log.Fatalln("Error:", err)
+	// 	}
+	// 	if err := atlasObj.Export(); err != nil {
+	// 		log.Fatalln("Error exporting texture atlas:", err)
+	// 	}
+	// 	fmt.Println("Atlas created and exported.")
+	// } else {
+	fmt.Println("Loading existing atlas...")
+	atlasObj, err := atlas.LoadAtlasFromJSON(atlasJsonPath)
+	if err != nil {
+		log.Fatalln("Error loading atlas:", err)
+	}
+	fmt.Printf("Atlas loaded: %s (%dx%d)\n", atlasObj.AtlasMeta.Name, atlasObj.AtlasMeta.Width, atlasObj.AtlasMeta.Height)
+	// }
+	ani, err := animations.New(atlasObj)
+	if err != nil {
+		log.Fatalln("Error:", err)
+	}
+
+	atlas := gfx.NewSpriteAtlas(ani)
 
 	// Find water tile to place starting ship
 	shipX, shipY := findStartingWater(gm)

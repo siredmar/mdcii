@@ -1,0 +1,126 @@
+package game
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"reflect"
+
+	"citybuilder/internal/ecs"
+	"citybuilder/internal/mapgen"
+)
+
+// SaveData is the top-level serialization format.
+type SaveData struct {
+	MapSeed   int64         `json:"map_seed"`
+	MapWidth  int           `json:"map_width"`
+	MapHeight int           `json:"map_height"`
+	Rotation  int           `json:"rotation"`
+	Entities  []SavedEntity `json:"entities"`
+}
+
+// SavedEntity stores one entity and all its components.
+type SavedEntity struct {
+	ID         uint64                     `json:"id"`
+	Components map[string]json.RawMessage `json:"components"`
+}
+
+// SaveGame serializes the full game state to a JSON file.
+func (gs *GameState) SaveGame(filename string) error {
+	sd := SaveData{
+		MapSeed:   gs.Map.Seed,
+		MapWidth:  gs.Map.Width,
+		MapHeight: gs.Map.Height,
+		Rotation:  gs.Rotation,
+	}
+
+	for _, id := range gs.World.AllEntities() {
+		se := SavedEntity{
+			ID:         uint64(id),
+			Components: make(map[string]json.RawMessage),
+		}
+
+		for _, t := range gs.World.ComponentTypes(id) {
+			name := ecs.ComponentTypeName(t)
+			comp := gs.World.Get(id, t)
+			if comp == nil {
+				continue
+			}
+			data, err := json.Marshal(comp)
+			if err != nil {
+				return fmt.Errorf("marshal %s for entity %d: %w", name, id, err)
+			}
+			se.Components[name] = data
+		}
+
+		sd.Entities = append(sd.Entities, se)
+	}
+
+	data, err := json.MarshalIndent(sd, "", "  ")
+	if err != nil {
+		return fmt.Errorf("marshal save data: %w", err)
+	}
+	return os.WriteFile(filename, data, 0644)
+}
+
+// LoadGame reconstructs a GameState from a JSON save file.
+func LoadGame(filename string) (*GameState, error) {
+	data, err := os.ReadFile(filename)
+	if err != nil {
+		return nil, fmt.Errorf("read save file: %w", err)
+	}
+
+	var sd SaveData
+	if err := json.Unmarshal(data, &sd); err != nil {
+		return nil, fmt.Errorf("unmarshal save data: %w", err)
+	}
+
+	m := mapgen.GenerateMap(sd.MapWidth, sd.MapHeight, sd.MapSeed)
+	gs := NewGameState(m)
+	gs.Rotation = sd.Rotation
+
+	for _, se := range sd.Entities {
+		id := ecs.EntityID(se.ID)
+		gs.World.SpawnWith(id)
+
+		for name, raw := range se.Components {
+			comp, err := unmarshalComponent(name, raw)
+			if err != nil {
+				return nil, fmt.Errorf("unmarshal %s for entity %d: %w", name, se.ID, err)
+			}
+			gs.World.Set(id, comp)
+		}
+	}
+
+	return gs, nil
+}
+
+// componentRegistry maps serialized type names to their reflect.Type for deserialization.
+var componentRegistry = map[string]reflect.Type{
+	"game.PositionComp":   reflect.TypeOf(PositionComp{}),
+	"game.WorldPosComp":   reflect.TypeOf(WorldPosComp{}),
+	"game.BuildingComp":   reflect.TypeOf(BuildingComp{}),
+	"game.IslandComp":     reflect.TypeOf(IslandComp{}),
+	"game.BuildRangeComp": reflect.TypeOf(BuildRangeComp{}),
+	"game.ProducerComp":   reflect.TypeOf(ProducerComp{}),
+	"game.StorageComp":    reflect.TypeOf(StorageComp{}),
+	"game.CartComp":       reflect.TypeOf(CartComp{}),
+	"game.HarborComp":     reflect.TypeOf(HarborComp{}),
+	"game.ShipComp":       reflect.TypeOf(ShipComp{}),
+	"game.SelectableComp": reflect.TypeOf(SelectableComp{}),
+	"game.RoadComp":       reflect.TypeOf(RoadComp{}),
+	"game.SettlementComp": reflect.TypeOf(SettlementComp{}),
+}
+
+// unmarshalComponent deserializes a component by its type name.
+func unmarshalComponent(name string, data json.RawMessage) (any, error) {
+	t, ok := componentRegistry[name]
+	if !ok {
+		return nil, fmt.Errorf("unknown component type: %s", name)
+	}
+	ptr := reflect.New(t)
+	if err := json.Unmarshal(data, ptr.Interface()); err != nil {
+		return nil, err
+	}
+	return ptr.Elem().Interface(), nil
+}

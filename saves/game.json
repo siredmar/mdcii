@@ -1,0 +1,8168 @@
+{
+  "map_seed": 1773594486713631828,
+  "map_width": 100,
+  "map_height": 100,
+  "rotation": 0,
+  "entities": [
+    {
+      "id": 201,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 439,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 4,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 58,
+          "Y": 49
+        },
+        "game.ProducerComp": {
+          "Produces": 1,
+          "Rate": 0.4,
+          "Stock": 2.3683201976,
+          "MaxStock": 10
+        }
+      }
+    },
+    {
+      "id": 96,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 60,
+          "Y": 52
+        }
+      }
+    },
+    {
+      "id": 99,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 53
+        }
+      }
+    },
+    {
+      "id": 221,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 15,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 377,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 81
+        }
+      }
+    },
+    {
+      "id": 60,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 43
+        }
+      }
+    },
+    {
+      "id": 145,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 61,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 267,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 130,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 163,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 30,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 330,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 74
+        }
+      }
+    },
+    {
+      "id": 97,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 52
+        }
+      }
+    },
+    {
+      "id": 153,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 49,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 247,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 18,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 345,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 180,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 29,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 188,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 301,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 16,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 390,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 84
+        }
+      }
+    },
+    {
+      "id": 47,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 39
+        }
+      }
+    },
+    {
+      "id": 55,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 42
+        }
+      }
+    },
+    {
+      "id": 245,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 67,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 185,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 51,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 93,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 51
+        }
+      }
+    },
+    {
+      "id": 107,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 54
+        }
+      }
+    },
+    {
+      "id": 128,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 58,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 213,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 51,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 418,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 26,
+          "Y": 90
+        }
+      }
+    },
+    {
+      "id": 6,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 41,
+          "Y": 18
+        }
+      }
+    },
+    {
+      "id": 159,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 16,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 200,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 205,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 50,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 40
+        }
+      }
+    },
+    {
+      "id": 63,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 44
+        }
+      }
+    },
+    {
+      "id": 306,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 33,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 332,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 22,
+          "Y": 75
+        }
+      }
+    },
+    {
+      "id": 346,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 135,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 57,
+          "Y": 58
+        }
+      }
+    },
+    {
+      "id": 371,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 80
+        }
+      }
+    },
+    {
+      "id": 1,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 40,
+          "Y": 15
+        }
+      }
+    },
+    {
+      "id": 40,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 38
+        }
+      }
+    },
+    {
+      "id": 78,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 60,
+          "Y": 48
+        }
+      }
+    },
+    {
+      "id": 181,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 31,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 300,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 14,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 324,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 73
+        }
+      }
+    },
+    {
+      "id": 340,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 28,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 182,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 216,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 57,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 256,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 357,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 111,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 54
+        }
+      }
+    },
+    {
+      "id": 232,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 23,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 277,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 26,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 411,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 62,
+          "Y": 88
+        }
+      }
+    },
+    {
+      "id": 412,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 88
+        }
+      }
+    },
+    {
+      "id": 253,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 51,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 274,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 18,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 115,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 61,
+          "Y": 55
+        }
+      }
+    },
+    {
+      "id": 122,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 56
+        }
+      }
+    },
+    {
+      "id": 136,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 60,
+          "Y": 58
+        }
+      }
+    },
+    {
+      "id": 152,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 35,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 3,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 41,
+          "Y": 17
+        }
+      }
+    },
+    {
+      "id": 195,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 35,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 326,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 18,
+          "Y": 74
+        }
+      }
+    },
+    {
+      "id": 367,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 77,
+          "Y": 79
+        }
+      }
+    },
+    {
+      "id": 75,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 46
+        }
+      }
+    },
+    {
+      "id": 257,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 67,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 293,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 26,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 303,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 23,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 410,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 87
+        }
+      }
+    },
+    {
+      "id": 441,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 56,
+          "Y": 49
+        },
+        "game.RoadComp": {
+          "Connections": 10
+        }
+      }
+    },
+    {
+      "id": 451,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 47
+        },
+        "game.RoadComp": {
+          "Connections": 8
+        }
+      }
+    },
+    {
+      "id": 118,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 50,
+          "Y": 56
+        }
+      }
+    },
+    {
+      "id": 175,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 17,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 224,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 22,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 307,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 34,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 328,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 24,
+          "Y": 74
+        }
+      }
+    },
+    {
+      "id": 347,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 77
+        }
+      }
+    },
+    {
+      "id": 12,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 39,
+          "Y": 21
+        }
+      }
+    },
+    {
+      "id": 117,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 55
+        }
+      }
+    },
+    {
+      "id": 365,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 79
+        }
+      }
+    },
+    {
+      "id": 2,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 41,
+          "Y": 16
+        }
+      }
+    },
+    {
+      "id": 10,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 41,
+          "Y": 20
+        }
+      }
+    },
+    {
+      "id": 36,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 37
+        }
+      }
+    },
+    {
+      "id": 80,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 48
+        }
+      }
+    },
+    {
+      "id": 268,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 304,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 24,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 16,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 41,
+          "Y": 22
+        }
+      }
+    },
+    {
+      "id": 165,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 35,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 396,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 85
+        }
+      }
+    },
+    {
+      "id": 77,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 47
+        }
+      }
+    },
+    {
+      "id": 149,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 24,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 449,
+      "components": {
+        "game.CartComp": {
+          "State": 1,
+          "OwnerID": 447,
+          "TargetID": 439,
+          "Path": [
+            {
+              "X": 55,
+              "Y": 46
+            },
+            {
+              "X": 55,
+              "Y": 47
+            },
+            {
+              "X": 54,
+              "Y": 47
+            },
+            {
+              "X": 54,
+              "Y": 48
+            },
+            {
+              "X": 54,
+              "Y": 49
+            },
+            {
+              "X": 55,
+              "Y": 49
+            },
+            {
+              "X": 56,
+              "Y": 49
+            },
+            {
+              "X": 57,
+              "Y": 49
+            },
+            {
+              "X": 58,
+              "Y": 49
+            }
+          ],
+          "PathIdx": 3,
+          "Progress": 0.8034114340000004,
+          "Speed": 2,
+          "Carrying": 0,
+          "Amount": 0
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 46
+        },
+        "game.WorldPosComp": {
+          "X": 166.290834112,
+          "Y": 1644.854582944
+        }
+      }
+    },
+    {
+      "id": 197,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 39,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 243,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 56,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 426,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 92
+        }
+      }
+    },
+    {
+      "id": 27,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 33
+        }
+      }
+    },
+    {
+      "id": 241,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 49,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 333,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 23,
+          "Y": 75
+        }
+      }
+    },
+    {
+      "id": 353,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 67,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 401,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 86
+        }
+      }
+    },
+    {
+      "id": 28,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 35
+        }
+      }
+    },
+    {
+      "id": 51,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 77,
+          "Y": 40
+        }
+      }
+    },
+    {
+      "id": 105,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 62,
+          "Y": 53
+        }
+      }
+    },
+    {
+      "id": 167,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 52,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 334,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 26,
+          "Y": 75
+        }
+      }
+    },
+    {
+      "id": 358,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 77,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 14,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 41,
+          "Y": 21
+        }
+      }
+    },
+    {
+      "id": 327,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 23,
+          "Y": 74
+        }
+      }
+    },
+    {
+      "id": 335,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 28,
+          "Y": 75
+        }
+      }
+    },
+    {
+      "id": 453,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 2,
+          "Width": 2,
+          "Height": 2,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 56,
+          "Y": 50
+        }
+      }
+    },
+    {
+      "id": 54,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 41
+        }
+      }
+    },
+    {
+      "id": 248,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 22,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 298,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 61,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 155,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 187,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 60,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 305,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 31,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 407,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 87
+        }
+      }
+    },
+    {
+      "id": 160,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 18,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 295,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 35,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 339,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 24,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 373,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 80
+        }
+      }
+    },
+    {
+      "id": 24,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 32
+        }
+      }
+    },
+    {
+      "id": 38,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 79,
+          "Y": 37
+        }
+      }
+    },
+    {
+      "id": 83,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 49
+        }
+      }
+    },
+    {
+      "id": 270,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 276,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 23,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 290,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 20,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 423,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 91
+        }
+      }
+    },
+    {
+      "id": 170,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 228,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 350,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 82,
+          "Y": 77
+        }
+      }
+    },
+    {
+      "id": 392,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 84
+        }
+      }
+    },
+    {
+      "id": 7,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 40,
+          "Y": 19
+        }
+      }
+    },
+    {
+      "id": 62,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 81,
+          "Y": 43
+        }
+      }
+    },
+    {
+      "id": 76,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 47
+        }
+      }
+    },
+    {
+      "id": 116,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 62,
+          "Y": 55
+        }
+      }
+    },
+    {
+      "id": 168,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 312,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 404,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 86
+        }
+      }
+    },
+    {
+      "id": 34,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 37
+        }
+      }
+    },
+    {
+      "id": 240,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 40,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 9,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 39,
+          "Y": 20
+        }
+      }
+    },
+    {
+      "id": 21,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 38,
+          "Y": 24
+        }
+      }
+    },
+    {
+      "id": 169,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 203,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 234,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 26,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 450,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 47
+        },
+        "game.RoadComp": {
+          "Connections": 6
+        }
+      }
+    },
+    {
+      "id": 5,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 40,
+          "Y": 18
+        }
+      }
+    },
+    {
+      "id": 8,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 42,
+          "Y": 19
+        }
+      }
+    },
+    {
+      "id": 237,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 34,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 265,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 33,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 114,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 58,
+          "Y": 55
+        }
+      }
+    },
+    {
+      "id": 394,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 85
+        }
+      }
+    },
+    {
+      "id": 68,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 45
+        }
+      }
+    },
+    {
+      "id": 102,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 58,
+          "Y": 53
+        }
+      }
+    },
+    {
+      "id": 281,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 39,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 397,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 85
+        }
+      }
+    },
+    {
+      "id": 249,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 29,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 454,
+      "components": {
+        "game.SettlementComp": {
+          "IslandID": 6,
+          "Population": 10
+        }
+      }
+    },
+    {
+      "id": 313,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 19,
+          "Y": 72
+        }
+      }
+    },
+    {
+      "id": 427,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 92
+        }
+      }
+    },
+    {
+      "id": 29,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 77,
+          "Y": 35
+        }
+      }
+    },
+    {
+      "id": 46,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 77,
+          "Y": 39
+        }
+      }
+    },
+    {
+      "id": 157,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 67,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 408,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 87
+        }
+      }
+    },
+    {
+      "id": 158,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 325,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 73
+        }
+      }
+    },
+    {
+      "id": 362,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 79
+        }
+      }
+    },
+    {
+      "id": 72,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 46
+        }
+      }
+    },
+    {
+      "id": 294,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 33,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 343,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 352,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 85,
+          "Y": 77
+        }
+      }
+    },
+    {
+      "id": 121,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 56
+        }
+      }
+    },
+    {
+      "id": 455,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 2,
+          "Width": 2,
+          "Height": 2,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 50
+        }
+      }
+    },
+    {
+      "id": 166,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 50,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 210,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 242,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 359,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 360,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 80,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 380,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 82
+        }
+      }
+    },
+    {
+      "id": 219,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 62,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 351,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 83,
+          "Y": 77
+        }
+      }
+    },
+    {
+      "id": 23,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 31
+        }
+      }
+    },
+    {
+      "id": 144,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 59,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 416,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 89
+        }
+      }
+    },
+    {
+      "id": 420,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 90
+        }
+      }
+    },
+    {
+      "id": 448,
+      "components": {
+        "game.CartComp": {
+          "State": 1,
+          "OwnerID": 447,
+          "TargetID": 439,
+          "Path": [
+            {
+              "X": 55,
+              "Y": 46
+            },
+            {
+              "X": 55,
+              "Y": 47
+            },
+            {
+              "X": 54,
+              "Y": 47
+            },
+            {
+              "X": 54,
+              "Y": 48
+            },
+            {
+              "X": 54,
+              "Y": 49
+            },
+            {
+              "X": 55,
+              "Y": 49
+            },
+            {
+              "X": 56,
+              "Y": 49
+            },
+            {
+              "X": 57,
+              "Y": 49
+            },
+            {
+              "X": 58,
+              "Y": 49
+            }
+          ],
+          "PathIdx": 3,
+          "Progress": 0.8034114340000004,
+          "Speed": 2,
+          "Carrying": 0,
+          "Amount": 0
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 46
+        },
+        "game.WorldPosComp": {
+          "X": 166.290834112,
+          "Y": 1644.854582944
+        }
+      }
+    },
+    {
+      "id": 108,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 54
+        }
+      }
+    },
+    {
+      "id": 229,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 151,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 33,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 193,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 24,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 142,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 207,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 25,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 192,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 23,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 289,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 15,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 73,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 46
+        }
+      }
+    },
+    {
+      "id": 376,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 81
+        }
+      }
+    },
+    {
+      "id": 98,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 52
+        }
+      }
+    },
+    {
+      "id": 254,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 52,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 381,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 82
+        }
+      }
+    },
+    {
+      "id": 32,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 36
+        }
+      }
+    },
+    {
+      "id": 65,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 44
+        }
+      }
+    },
+    {
+      "id": 191,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 20,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 434,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 97
+        }
+      }
+    },
+    {
+      "id": 172,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 211,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 37,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 317,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 35,
+          "Y": 72
+        }
+      }
+    },
+    {
+      "id": 400,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 86
+        }
+      }
+    },
+    {
+      "id": 413,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 88
+        }
+      }
+    },
+    {
+      "id": 417,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 89
+        }
+      }
+    },
+    {
+      "id": 425,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 91
+        }
+      }
+    },
+    {
+      "id": 209,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 30,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 233,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 25,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 291,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 22,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 92,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 51
+        }
+      }
+    },
+    {
+      "id": 282,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 41,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 104,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 60,
+          "Y": 53
+        }
+      }
+    },
+    {
+      "id": 140,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 49,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 402,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 86
+        }
+      }
+    },
+    {
+      "id": 444,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 49
+        },
+        "game.RoadComp": {
+          "Connections": 3
+        }
+      }
+    },
+    {
+      "id": 33,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 80,
+          "Y": 36
+        }
+      }
+    },
+    {
+      "id": 103,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 59,
+          "Y": 53
+        }
+      }
+    },
+    {
+      "id": 285,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 287,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 321,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 32,
+          "Y": 73
+        }
+      }
+    },
+    {
+      "id": 25,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 32
+        }
+      }
+    },
+    {
+      "id": 431,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 11
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 96
+        }
+      }
+    },
+    {
+      "id": 26,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 32
+        }
+      }
+    },
+    {
+      "id": 138,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 23,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 150,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 25,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 217,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 58,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 235,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 30,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 269,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 284,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 59,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 244,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 57,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 283,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 432,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 11
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 97
+        }
+      }
+    },
+    {
+      "id": 446,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 48
+        },
+        "game.RoadComp": {
+          "Connections": 6
+        }
+      }
+    },
+    {
+      "id": 148,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 272,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 14,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 368,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 79
+        }
+      }
+    },
+    {
+      "id": 398,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 85
+        }
+      }
+    },
+    {
+      "id": 222,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 17,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 369,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 61,
+          "Y": 80
+        }
+      }
+    },
+    {
+      "id": 415,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 89
+        }
+      }
+    },
+    {
+      "id": 239,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 38,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 318,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 16,
+          "Y": 73
+        }
+      }
+    },
+    {
+      "id": 227,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 49,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 260,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 16,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 331,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 15,
+          "Y": 75
+        }
+      }
+    },
+    {
+      "id": 124,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 174,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 15,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 179,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 24,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 220,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 355,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 41,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 38
+        }
+      }
+    },
+    {
+      "id": 264,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 29,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 341,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 30,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 440,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 57,
+          "Y": 49
+        },
+        "game.RoadComp": {
+          "Connections": 8
+        }
+      }
+    },
+    {
+      "id": 445,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 48
+        },
+        "game.RoadComp": {
+          "Connections": 13
+        }
+      }
+    },
+    {
+      "id": 53,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 41
+        }
+      }
+    },
+    {
+      "id": 137,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 58
+        }
+      }
+    },
+    {
+      "id": 447,
+      "components": {
+        "game.BuildRangeComp": {
+          "Range": 10,
+          "CenterX": 56,
+          "CenterY": 47
+        },
+        "game.BuildingComp": {
+          "Type": 0,
+          "Width": 2,
+          "Height": 3,
+          "Built": true
+        },
+        "game.HarborComp": {
+          "MaxCarts": 2,
+          "CartIDs": [
+            448,
+            449
+          ]
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 46
+        },
+        "game.StorageComp": {
+          "Wares": {
+            "1": 28.484712271999996
+          },
+          "Capacity": 50
+        }
+      }
+    },
+    {
+      "id": 71,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 46
+        }
+      }
+    },
+    {
+      "id": 246,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 15,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 259,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 15,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 69,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 45
+        }
+      }
+    },
+    {
+      "id": 84,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 49
+        }
+      }
+    },
+    {
+      "id": 125,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 308,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 35,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 419,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 90
+        }
+      }
+    },
+    {
+      "id": 156,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 223,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 18,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 342,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 33,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 189,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 218,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 61,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 323,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 38,
+          "Y": 73
+        }
+      }
+    },
+    {
+      "id": 414,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 89
+        }
+      }
+    },
+    {
+      "id": 15,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 22
+        }
+      }
+    },
+    {
+      "id": 344,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 429,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 92
+        }
+      }
+    },
+    {
+      "id": 199,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 87,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 61,
+          "Y": 50
+        }
+      }
+    },
+    {
+      "id": 183,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 38,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 296,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 30,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 35
+        }
+      }
+    },
+    {
+      "id": 58,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 43
+        }
+      }
+    },
+    {
+      "id": 119,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 51,
+          "Y": 56
+        }
+      }
+    },
+    {
+      "id": 154,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 50,
+          "Y": 60
+        }
+      }
+    },
+    {
+      "id": 173,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 275,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 22,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 424,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 91
+        }
+      }
+    },
+    {
+      "id": 11,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 37,
+          "Y": 21
+        }
+      }
+    },
+    {
+      "id": 22,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 42,
+          "Y": 25
+        }
+      }
+    },
+    {
+      "id": 44,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 80,
+          "Y": 38
+        }
+      }
+    },
+    {
+      "id": 113,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 55
+        }
+      }
+    },
+    {
+      "id": 146,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 186,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 215,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 56,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 363,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 79
+        }
+      }
+    },
+    {
+      "id": 399,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 86
+        }
+      }
+    },
+    {
+      "id": 238,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 409,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 87
+        }
+      }
+    },
+    {
+      "id": 403,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 86
+        }
+      }
+    },
+    {
+      "id": 74,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 46
+        }
+      }
+    },
+    {
+      "id": 278,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 31,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 384,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 60,
+          "Y": 83
+        }
+      }
+    },
+    {
+      "id": 82,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 49
+        }
+      }
+    },
+    {
+      "id": 252,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 37,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 273,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 15,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 388,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 83
+        }
+      }
+    },
+    {
+      "id": 198,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 52,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 336,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 32,
+          "Y": 75
+        }
+      }
+    },
+    {
+      "id": 395,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 85
+        }
+      }
+    },
+    {
+      "id": 91,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 62,
+          "Y": 51
+        }
+      }
+    },
+    {
+      "id": 100,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 53
+        }
+      }
+    },
+    {
+      "id": 421,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 91
+        }
+      }
+    },
+    {
+      "id": 109,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 59,
+          "Y": 54
+        }
+      }
+    },
+    {
+      "id": 236,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 31,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 379,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 82
+        }
+      }
+    },
+    {
+      "id": 56,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 82,
+          "Y": 42
+        }
+      }
+    },
+    {
+      "id": 94,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 53,
+          "Y": 52
+        }
+      }
+    },
+    {
+      "id": 177,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 22,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 231,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 19,
+          "Y": 66
+        }
+      }
+    },
+    {
+      "id": 262,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 25,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 286,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 230,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 67,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 37,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 77,
+          "Y": 37
+        }
+      }
+    },
+    {
+      "id": 383,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 82
+        }
+      }
+    },
+    {
+      "id": 406,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 67,
+          "Y": 87
+        }
+      }
+    },
+    {
+      "id": 190,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 69,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 280,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 34,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 319,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 18,
+          "Y": 73
+        }
+      }
+    },
+    {
+      "id": 202,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 297,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 58,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 18,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 38,
+          "Y": 23
+        }
+      }
+    },
+    {
+      "id": 258,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 14,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 320,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 31,
+          "Y": 73
+        }
+      }
+    },
+    {
+      "id": 329,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 25,
+          "Y": 74
+        }
+      }
+    },
+    {
+      "id": 428,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 92
+        }
+      }
+    },
+    {
+      "id": 430,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 94
+        }
+      }
+    },
+    {
+      "id": 57,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 43
+        }
+      }
+    },
+    {
+      "id": 81,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 49
+        }
+      }
+    },
+    {
+      "id": 214,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 255,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 57,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 271,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 12,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 302,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 21,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 374,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 80
+        }
+      }
+    },
+    {
+      "id": 385,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 61,
+          "Y": 83
+        }
+      }
+    },
+    {
+      "id": 35,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 37
+        }
+      }
+    },
+    {
+      "id": 378,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 61,
+          "Y": 82
+        }
+      }
+    },
+    {
+      "id": 391,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 84
+        }
+      }
+    },
+    {
+      "id": 311,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 42,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 38
+        }
+      }
+    },
+    {
+      "id": 48,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 79,
+          "Y": 39
+        }
+      }
+    },
+    {
+      "id": 176,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 19,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 310,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 40,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 349,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 77
+        }
+      }
+    },
+    {
+      "id": 356,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 370,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 80
+        }
+      }
+    },
+    {
+      "id": 4,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 39,
+          "Y": 18
+        }
+      }
+    },
+    {
+      "id": 64,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 44
+        }
+      }
+    },
+    {
+      "id": 250,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 31,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 442,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 49
+        },
+        "game.RoadComp": {
+          "Connections": 10
+        }
+      }
+    },
+    {
+      "id": 45,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 39
+        }
+      }
+    },
+    {
+      "id": 387,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 83
+        }
+      }
+    },
+    {
+      "id": 225,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 39,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 422,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 67,
+          "Y": 91
+        }
+      }
+    },
+    {
+      "id": 59,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 75,
+          "Y": 43
+        }
+      }
+    },
+    {
+      "id": 292,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 25,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 131,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 204,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 65,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 337,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 14,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 61,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 80,
+          "Y": 43
+        }
+      }
+    },
+    {
+      "id": 127,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 57,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 161,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 27,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 194,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 31,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 382,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 82
+        }
+      }
+    },
+    {
+      "id": 389,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 74,
+          "Y": 83
+        }
+      }
+    },
+    {
+      "id": 435,
+      "components": {
+        "game.SelectableComp": {
+          "Selected": false
+        },
+        "game.ShipComp": {
+          "Slots": [
+            {
+              "Type": 0,
+              "Amount": 0,
+              "Max": 0
+            },
+            {
+              "Type": 0,
+              "Amount": 0,
+              "Max": 0
+            },
+            {
+              "Type": 0,
+              "Amount": 0,
+              "Max": 0
+            },
+            {
+              "Type": 0,
+              "Amount": 0,
+              "Max": 0
+            }
+          ],
+          "TargetX": 286.16006132499996,
+          "TargetY": 1579.710968982,
+          "Speed": 50,
+          "Moving": false,
+          "Selected": false
+        },
+        "game.StorageComp": {
+          "Wares": {
+            "0": 30,
+            "1": 20,
+            "2": 40
+          },
+          "Capacity": 50
+        },
+        "game.WorldPosComp": {
+          "X": 286.16006132499996,
+          "Y": 1579.710968982
+        }
+      }
+    },
+    {
+      "id": 17,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 42,
+          "Y": 22
+        }
+      }
+    },
+    {
+      "id": 39,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 80,
+          "Y": 37
+        }
+      }
+    },
+    {
+      "id": 139,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 24,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 226,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 40,
+          "Y": 65
+        }
+      }
+    },
+    {
+      "id": 315,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 31,
+          "Y": 72
+        }
+      }
+    },
+    {
+      "id": 361,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 83,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 364,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 72,
+          "Y": 79
+        }
+      }
+    },
+    {
+      "id": 372,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 80
+        }
+      }
+    },
+    {
+      "id": 123,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 51,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 129,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 133,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 58
+        }
+      }
+    },
+    {
+      "id": 261,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 18,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 375,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 81
+        }
+      }
+    },
+    {
+      "id": 67,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 68,
+          "Y": 45
+        }
+      }
+    },
+    {
+      "id": 79,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 48
+        }
+      }
+    },
+    {
+      "id": 101,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 56,
+          "Y": 53
+        }
+      }
+    },
+    {
+      "id": 393,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 84
+        }
+      }
+    },
+    {
+      "id": 31,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 73,
+          "Y": 36
+        }
+      }
+    },
+    {
+      "id": 70,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 80,
+          "Y": 45
+        }
+      }
+    },
+    {
+      "id": 120,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 62,
+          "Y": 56
+        }
+      }
+    },
+    {
+      "id": 443,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 5,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 49
+        },
+        "game.RoadComp": {
+          "Connections": 11
+        }
+      }
+    },
+    {
+      "id": 66,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 78,
+          "Y": 44
+        }
+      }
+    },
+    {
+      "id": 212,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 48,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 299,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 64,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 316,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 34,
+          "Y": 72
+        }
+      }
+    },
+    {
+      "id": 13,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 40,
+          "Y": 21
+        }
+      }
+    },
+    {
+      "id": 106,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 51,
+          "Y": 54
+        }
+      }
+    },
+    {
+      "id": 110,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 62,
+          "Y": 54
+        }
+      }
+    },
+    {
+      "id": 178,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 23,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 52,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 79,
+          "Y": 40
+        }
+      }
+    },
+    {
+      "id": 88,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 50
+        }
+      }
+    },
+    {
+      "id": 266,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 40,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 19,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 42,
+          "Y": 23
+        }
+      }
+    },
+    {
+      "id": 49,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 40
+        }
+      }
+    },
+    {
+      "id": 132,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 19,
+          "Y": 58
+        }
+      }
+    },
+    {
+      "id": 141,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 54,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 279,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 32,
+          "Y": 69
+        }
+      }
+    },
+    {
+      "id": 288,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 14,
+          "Y": 70
+        }
+      }
+    },
+    {
+      "id": 314,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 20,
+          "Y": 72
+        }
+      }
+    },
+    {
+      "id": 322,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 34,
+          "Y": 73
+        }
+      }
+    },
+    {
+      "id": 164,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 33,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 184,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 49,
+          "Y": 62
+        }
+      }
+    },
+    {
+      "id": 196,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 63
+        }
+      }
+    },
+    {
+      "id": 338,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 17,
+          "Y": 76
+        }
+      }
+    },
+    {
+      "id": 405,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 87
+        }
+      }
+    },
+    {
+      "id": 433,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 71,
+          "Y": 97
+        }
+      }
+    },
+    {
+      "id": 134,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 56,
+          "Y": 58
+        }
+      }
+    },
+    {
+      "id": 143,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 57,
+          "Y": 59
+        }
+      }
+    },
+    {
+      "id": 251,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 36,
+          "Y": 67
+        }
+      }
+    },
+    {
+      "id": 263,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 28,
+          "Y": 68
+        }
+      }
+    },
+    {
+      "id": 366,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 76,
+          "Y": 79
+        }
+      }
+    },
+    {
+      "id": 20,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 3
+        },
+        "game.PositionComp": {
+          "X": 37,
+          "Y": 24
+        }
+      }
+    },
+    {
+      "id": 43,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 77,
+          "Y": 38
+        }
+      }
+    },
+    {
+      "id": 112,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 51,
+          "Y": 55
+        }
+      }
+    },
+    {
+      "id": 162,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 28,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 206,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 21,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 208,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 27,
+          "Y": 64
+        }
+      }
+    },
+    {
+      "id": 348,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 67,
+          "Y": 77
+        }
+      }
+    },
+    {
+      "id": 354,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 70,
+          "Y": 78
+        }
+      }
+    },
+    {
+      "id": 386,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 63,
+          "Y": 83
+        }
+      }
+    },
+    {
+      "id": 126,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 55,
+          "Y": 57
+        }
+      }
+    },
+    {
+      "id": 171,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 58,
+          "Y": 61
+        }
+      }
+    },
+    {
+      "id": 309,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 9
+        },
+        "game.PositionComp": {
+          "X": 37,
+          "Y": 71
+        }
+      }
+    },
+    {
+      "id": 147,
+      "components": {
+        "game.BuildingComp": {
+          "Type": 6,
+          "Width": 1,
+          "Height": 1,
+          "Built": true
+        },
+        "game.IslandComp": {
+          "IslandID": 6
+        },
+        "game.PositionComp": {
+          "X": 66,
+          "Y": 59
+        }
+      }
+    }
+  ]
+}

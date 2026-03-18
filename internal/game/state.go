@@ -32,6 +32,7 @@ type GameState struct {
 	SelectedBuildingType core.BuildingType
 	SelectedShip         ecs.EntityID
 	Rotation             int
+	BuildRotation        int
 	Islands              map[int]*IslandInfo
 	IslandIDs            [][]int
 }

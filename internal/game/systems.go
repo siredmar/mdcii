@@ -24,6 +24,22 @@ func (gs *GameState) UpdateProduction(dt float64) {
 	}
 }
 
+func (gs *GameState) UpdateBuildingAnimations(dt float64) {
+	ids := gs.World.Query("game.BuildingVisualComp")
+	for _, id := range ids {
+		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		vis.AnimationElapsed += dt
+		for vis.AnimationElapsed >= 0.085 {
+			vis.AnimationElapsed -= 0.085
+			vis.AnimationFrame++
+		}
+		gs.World.Set(id, *vis)
+	}
+}
+
 // UpdateCarts moves carts along roads between producers and their home buildings.
 func (gs *GameState) UpdateCarts(dt float64) {
 	ids := gs.World.Query("game.CartComp")

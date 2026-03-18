@@ -17,10 +17,18 @@ type WorldPosComp struct {
 
 // BuildingComp describes a placed building.
 type BuildingComp struct {
-	Type   core.BuildingType
-	Width  int
-	Height int
-	Built  bool
+	Type     core.BuildingType
+	Width    int
+	Height   int
+	Rotation int
+	Built    bool
+}
+
+// BuildingVisualComp links a building entity to a texture-atlas building.
+type BuildingVisualComp struct {
+	AtlasID          int
+	AnimationFrame   int
+	AnimationElapsed float64
 }
 
 // ProducerComp marks a building that produces a ware over time.

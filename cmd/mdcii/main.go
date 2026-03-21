@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"sort"
 	"time"
 
 	"github.com/siredmar/mdcii-engine/internal/core"
@@ -550,9 +551,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{0x11, 0x22, 0x33, 0xFF})
 
 	g.drawTerrain(screen)
-	g.drawBuildings(screen)
-	g.drawShips(screen)
-	g.drawCarts(screen)
+	g.drawActors(screen)
 	g.drawBuildPreview(screen)
 
 	// UI
@@ -617,16 +616,32 @@ func (g *Game) drawTerrain(screen *ebiten.Image) {
 	}
 }
 
-func (g *Game) drawBuildings(screen *ebiten.Image) {
+type actorDraw struct {
+	depth float64
+	draw  func(*ebiten.Image)
+}
+
+func (g *Game) drawActors(screen *ebiten.Image) {
+	actors := make([]actorDraw, 0)
+	actors = append(actors, g.collectBuildingDraws()...)
+	actors = append(actors, g.collectShipDraws()...)
+	actors = append(actors, g.collectCartDraws()...)
+
+	sort.SliceStable(actors, func(i, j int) bool {
+		return actors[i].depth < actors[j].depth
+	})
+
+	for _, actor := range actors {
+		actor.draw(screen)
+	}
+}
+
+func (g *Game) collectBuildingDraws() []actorDraw {
 	rot := g.state.Rotation
 	m := g.state.Map
 
-	type drawEntry struct {
-		id    ecs.EntityID
-		depth float64
-	}
 	ids := g.state.World.Query("game.PositionComp", "game.BuildingComp")
-	entries := make([]drawEntry, 0, len(ids))
+	actors := make([]actorDraw, 0, len(ids))
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
 		if !ok {
@@ -636,18 +651,6 @@ func (g *Game) drawBuildings(screen *ebiten.Image) {
 		if !ok {
 			continue
 		}
-		entries = append(entries, drawEntry{id: id, depth: g.buildingDepth(pos, bc)})
-	}
-
-	for i := 1; i < len(entries); i++ {
-		for j := i; j > 0 && entries[j].depth < entries[j-1].depth; j-- {
-			entries[j], entries[j-1] = entries[j-1], entries[j]
-		}
-	}
-
-	for _, e := range entries {
-		pos, _ := ecs.GetComponent[game.PositionComp](g.state.World, e.id)
-		bc, _ := ecs.GetComponent[game.BuildingComp](g.state.World, e.id)
 
 		vx, vy := iso.RotateTile(pos.X, pos.Y, m.Width, m.Height, (4-rot)%4)
 		sx, sy := iso.TileToScreen(vx, vy, 0)
@@ -656,7 +659,7 @@ func (g *Game) drawBuildings(screen *ebiten.Image) {
 
 		var img *ebiten.Image
 		anchorX, anchorY := 0.0, 0.0
-		if atlasImg, x, y := g.atlasBuildingFrame(e.id, bc, rot); atlasImg != nil {
+		if atlasImg, x, y := g.atlasBuildingFrame(id, bc, rot); atlasImg != nil {
 			img = atlasImg
 			anchorX = x
 			anchorY = y
@@ -670,22 +673,28 @@ func (g *Game) drawBuildings(screen *ebiten.Image) {
 		}
 
 		if img != nil {
-			iw := float64(img.Bounds().Dx())
-			op := &ebiten.DrawImageOptions{}
 			if anchorX == 0 {
-				anchorX = iw / 2
+				anchorX = float64(img.Bounds().Dx()) / 2
 			}
 			if bc.Type == core.Tree {
 				anchorY = g.atlas.TreeFootY
 			} else if bc.Type != core.Road {
 				anchorY = g.atlas.FootprintY[bc.Type]
 			}
-			op.GeoM.Translate(-anchorX, -anchorY)
-			op.GeoM.Scale(g.zoom, g.zoom)
-			op.GeoM.Translate(drawX, drawY)
-			screen.DrawImage(img, op)
+			img, anchorX, anchorY, drawX, drawY := img, anchorX, anchorY, drawX, drawY
+			actors = append(actors, actorDraw{
+				depth: g.buildingDepth(pos, bc),
+				draw: func(screen *ebiten.Image) {
+					op := &ebiten.DrawImageOptions{}
+					op.GeoM.Translate(-anchorX, -anchorY)
+					op.GeoM.Scale(g.zoom, g.zoom)
+					op.GeoM.Translate(drawX, drawY)
+					screen.DrawImage(img, op)
+				},
+			})
 		}
 	}
+	return actors
 }
 
 func (g *Game) buildingDepth(pos *game.PositionComp, bc *game.BuildingComp) float64 {
@@ -723,9 +732,10 @@ func (g *Game) atlasBuildingFrame(id ecs.EntityID, bc *game.BuildingComp, viewRo
 	return anim.Frames[frame], float64(meta.PivotX), float64(meta.PivotY)
 }
 
-func (g *Game) drawShips(screen *ebiten.Image) {
+func (g *Game) collectShipDraws() []actorDraw {
 	rot := g.state.Rotation
 	ids := g.state.World.Query("game.ShipComp", "game.WorldPosComp")
+	actors := make([]actorDraw, 0, len(ids))
 	for _, id := range ids {
 		wp, ok := ecs.GetComponent[game.WorldPosComp](g.state.World, id)
 		if !ok {
@@ -738,25 +748,30 @@ func (g *Game) drawShips(screen *ebiten.Image) {
 		img := g.atlas.Ship[rot]
 		if img != nil {
 			iw, ih := img.Bounds().Dx(), img.Bounds().Dy()
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(-float64(iw)/2, -float64(ih)/2)
-			op.GeoM.Scale(g.zoom, g.zoom)
-			op.GeoM.Translate(drawX, drawY)
-
-			// Highlight selected ship
-			ship, _ := ecs.GetComponent[game.ShipComp](g.state.World, id)
-			if ship != nil && g.state.SelectedShip == id {
-				op.ColorScale.Scale(1.3, 1.3, 1.3, 1)
-			}
-
-			screen.DrawImage(img, op)
+			img, drawX, drawY := img, drawX, drawY
+			selected := g.state.SelectedShip == id
+			actors = append(actors, actorDraw{
+				depth: wp.Y,
+				draw: func(screen *ebiten.Image) {
+					op := &ebiten.DrawImageOptions{}
+					op.GeoM.Translate(-float64(iw)/2, -float64(ih)/2)
+					op.GeoM.Scale(g.zoom, g.zoom)
+					op.GeoM.Translate(drawX, drawY)
+					if selected {
+						op.ColorScale.Scale(1.3, 1.3, 1.3, 1)
+					}
+					screen.DrawImage(img, op)
+				},
+			})
 		}
 	}
+	return actors
 }
 
-func (g *Game) drawCarts(screen *ebiten.Image) {
+func (g *Game) collectCartDraws() []actorDraw {
 	rot := g.state.Rotation
 	ids := g.state.World.Query("game.CartComp", "game.WorldPosComp")
+	actors := make([]actorDraw, 0, len(ids))
 	for _, id := range ids {
 		cart, ok := ecs.GetComponent[game.CartComp](g.state.World, id)
 		if !ok || cart.State == game.CartIdle {
@@ -772,13 +787,20 @@ func (g *Game) drawCarts(screen *ebiten.Image) {
 
 		img := g.atlas.Cart[rot]
 		if img != nil {
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Translate(-float64(img.Bounds().Dx())/2, -float64(img.Bounds().Dy())/2)
-			op.GeoM.Scale(g.zoom, g.zoom)
-			op.GeoM.Translate(drawX, drawY)
-			screen.DrawImage(img, op)
+			img, drawX, drawY := img, drawX, drawY
+			actors = append(actors, actorDraw{
+				depth: wp.Y,
+				draw: func(screen *ebiten.Image) {
+					op := &ebiten.DrawImageOptions{}
+					op.GeoM.Translate(-float64(img.Bounds().Dx())/2, -float64(img.Bounds().Dy())/2)
+					op.GeoM.Scale(g.zoom, g.zoom)
+					op.GeoM.Translate(drawX, drawY)
+					screen.DrawImage(img, op)
+				},
+			})
 		}
 	}
+	return actors
 }
 
 func (g *Game) drawBuildPreview(screen *ebiten.Image) {

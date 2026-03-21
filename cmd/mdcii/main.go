@@ -746,8 +746,15 @@ func (g *Game) atlasBuildingFrame(id ecs.EntityID, bc *game.BuildingComp, viewRo
 	if !ok || g.atlas.Animations == nil {
 		return nil, 0, 0
 	}
-	atlasRot := rotation.IntToRotation((bc.Rotation - viewRotation + 4) % 4)
-	byRotation, ok := g.atlas.Animations.Animations[vis.AtlasID]
+	return g.atlasBuildingImage(vis.AtlasID, bc.Rotation, viewRotation, vis.AnimationFrame)
+}
+
+func (g *Game) atlasBuildingImage(atlasID, buildingRotation, viewRotation, animationFrame int) (*ebiten.Image, float64, float64) {
+	if g.atlas.Animations == nil {
+		return nil, 0, 0
+	}
+	atlasRot := rotation.IntToRotation((buildingRotation - viewRotation + 4) % 4)
+	byRotation, ok := g.atlas.Animations.Animations[atlasID]
 	if !ok {
 		return nil, 0, 0
 	}
@@ -755,7 +762,7 @@ func (g *Game) atlasBuildingFrame(id ecs.EntityID, bc *game.BuildingComp, viewRo
 	if anim == nil || len(anim.Frames) == 0 {
 		return nil, 0, 0
 	}
-	frame := vis.AnimationFrame % len(anim.Frames)
+	frame := animationFrame % len(anim.Frames)
 	meta := anim.FrameMeta[frame]
 	return anim.Frames[frame], float64(meta.PivotX), float64(meta.PivotY)
 }
@@ -894,6 +901,39 @@ func (g *Game) drawBuildPreview(screen *ebiten.Image) {
 			vector.FillPath(screen, &p, nil, op)
 		}
 	}
+
+	if g.state.Mode == game.ModeBuild {
+		g.drawAtlasBuildPreview(screen, tx, ty, canPlace)
+	}
+}
+
+func (g *Game) drawAtlasBuildPreview(screen *ebiten.Image, tx, ty int, canPlace bool) {
+	atlasID, ok := g.state.AtlasBuildingIDForType(g.state.SelectedBuildingType)
+	if !ok {
+		return
+	}
+	frame := int(time.Now().UnixMilli() / 120)
+	img, anchorX, anchorY := g.atlasBuildingImage(atlasID, g.state.BuildRotation, g.state.Rotation, frame)
+	if img == nil {
+		return
+	}
+
+	m := g.state.Map
+	vx, vy := iso.RotateTile(tx, ty, m.Width, m.Height, (4-g.state.Rotation)%4)
+	sx, sy := iso.TileToScreen(vx, vy, 0)
+	drawX := (sx - g.camX) * g.zoom
+	drawY := (sy - g.camY) * g.zoom
+
+	op := &ebiten.DrawImageOptions{}
+	op.GeoM.Translate(-anchorX, -anchorY)
+	op.GeoM.Scale(g.zoom, g.zoom)
+	op.GeoM.Translate(drawX, drawY)
+	if canPlace {
+		op.ColorScale.Scale(1, 1, 1, 0.7)
+	} else {
+		op.ColorScale.Scale(1, 0.35, 0.35, 0.7)
+	}
+	screen.DrawImage(img, op)
 }
 
 func (g *Game) drawShipInfo(screen *ebiten.Image) {

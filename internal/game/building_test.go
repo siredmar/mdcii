@@ -1,6 +1,8 @@
 package game
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/core"
@@ -44,6 +46,31 @@ func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
 	}
 	if br.CenterX != 3 || br.CenterY != 3 {
 		t.Fatalf("build range center = %d,%d, want 3,3", br.CenterX, br.CenterY)
+	}
+}
+
+func TestLoadBuildingVisualCatalogOverridesDefaults(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "building-visuals.json")
+	if err := os.WriteFile(path, []byte(`{"woodcutter":{"atlas_id":529}}`), 0644); err != nil {
+		t.Fatal(err)
+	}
+	catalog, err := LoadBuildingVisualCatalog(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 2, CenterY: 2})
+	gs.SetBuildingVisualCatalog(catalog)
+	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)
+
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp")
+	}
+	if vis.AtlasID != 529 {
+		t.Fatalf("atlas id = %d, want 529", vis.AtlasID)
 	}
 }
 

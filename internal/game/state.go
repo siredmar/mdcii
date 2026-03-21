@@ -33,6 +33,7 @@ type GameState struct {
 	SelectedShip         ecs.EntityID
 	Rotation             int
 	BuildRotation        int
+	BuildingVisuals      BuildingVisualCatalog
 	Islands              map[int]*IslandInfo
 	IslandIDs            [][]int
 }
@@ -40,9 +41,10 @@ type GameState struct {
 // NewGameState creates a new game state from a generated map.
 func NewGameState(gameMap *mapgen.GameMap) *GameState {
 	gs := &GameState{
-		World:   ecs.NewWorld(),
-		Map:     gameMap,
-		Islands: make(map[int]*IslandInfo),
+		World:           ecs.NewWorld(),
+		Map:             gameMap,
+		BuildingVisuals: DefaultBuildingVisualCatalog(),
+		Islands:         make(map[int]*IslandInfo),
 	}
 
 	gs.IslandIDs = make([][]int, gameMap.Height)

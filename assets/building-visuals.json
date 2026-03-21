@@ -1,0 +1,17 @@
+{
+  "harbor": {
+    "atlas_id": 315
+  },
+  "marketplace": {
+    "atlas_id": 501
+  },
+  "house": {
+    "atlas_id": 121
+  },
+  "fisher_hut": {
+    "atlas_id": 513
+  },
+  "woodcutter": {
+    "atlas_id": 521
+  }
+}

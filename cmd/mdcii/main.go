@@ -38,6 +38,7 @@ const (
 	atlasName        = "texture-atlas"
 	bundledAtlasDir  = "assets"
 	bundledAtlasName = "gfx-stadtfld"
+	visualCatalog    = "assets/building-visuals.json"
 )
 
 type Game struct {
@@ -66,6 +67,7 @@ func NewGame() *Game {
 	seed := time.Now().UnixNano()
 	gm := mapgen.GenerateMap(mapSize, mapSize, seed)
 	state := game.NewGameState(gm)
+	configureBuildingVisuals(state)
 
 	atlasObj, err := loadTextureAtlas()
 	if err != nil {
@@ -213,6 +215,7 @@ func (g *Game) buildPanel() {
 				log.Printf("Load error: %v", err)
 				return
 			}
+			configureBuildingVisuals(gs)
 			g.state = gs
 			g.minimapDirty = true
 		},
@@ -255,6 +258,17 @@ func (g *Game) updateButtonStates() {
 			}
 		}
 	}
+}
+
+func configureBuildingVisuals(state *game.GameState) {
+	catalog, err := game.LoadBuildingVisualCatalog(visualCatalog)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("Building visual catalog error: %v", err)
+		}
+		return
+	}
+	state.SetBuildingVisualCatalog(catalog)
 }
 
 func loadTextureAtlas() (*atlas.TextureAtlas, error) {

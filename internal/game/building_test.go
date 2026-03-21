@@ -74,6 +74,19 @@ func TestLoadBuildingVisualCatalogOverridesDefaults(t *testing.T) {
 	}
 }
 
+func TestBuildingVisualCatalogValidatesAtlasIDs(t *testing.T) {
+	catalog := BuildingVisualCatalog{
+		core.House: {AtlasID: 121},
+	}
+
+	if err := catalog.ValidateAtlasIDs(func(id int) bool { return id == 121 }); err != nil {
+		t.Fatalf("valid catalog failed: %v", err)
+	}
+	if err := catalog.ValidateAtlasIDs(func(id int) bool { return false }); err == nil {
+		t.Fatal("missing atlas id was accepted")
+	}
+}
+
 func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
 	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 4, CenterY: 4})

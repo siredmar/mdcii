@@ -1,0 +1,90 @@
+package game
+
+import (
+	"testing"
+
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/mapgen"
+)
+
+func testMap(w, h int, fill mapgen.TileType) *mapgen.GameMap {
+	m := &mapgen.GameMap{Width: w, Height: h, Seed: 1}
+	m.Tiles = make([][]mapgen.TileType, h)
+	for y := range m.Tiles {
+		m.Tiles[y] = make([]mapgen.TileType, w)
+		for x := range m.Tiles[y] {
+			m.Tiles[y][x] = fill
+		}
+	}
+	return m
+}
+
+func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
+	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	id := gs.PlaceBuildingRotated(core.Harbor, 2, 2, 1)
+
+	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing BuildingComp")
+	}
+	if bc.Width != 3 || bc.Height != 2 || bc.Rotation != 1 {
+		t.Fatalf("building footprint = %dx%d rot %d, want 3x2 rot 1", bc.Width, bc.Height, bc.Rotation)
+	}
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing BuildingVisualComp")
+	}
+	if vis.AtlasID != 315 {
+		t.Fatalf("atlas id = %d, want 315", vis.AtlasID)
+	}
+	br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing BuildRangeComp")
+	}
+	if br.CenterX != 3 || br.CenterY != 3 {
+		t.Fatalf("build range center = %d,%d, want 3,3", br.CenterX, br.CenterY)
+	}
+}
+
+func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
+	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 4, CenterY: 4})
+	treeID := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+	)
+	if !gs.CanPlaceBuilding(core.Woodcutter, 4, 4) {
+		t.Fatal("woodcutter should be placeable over a tree")
+	}
+
+	id := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	if gs.World.Alive(treeID) {
+		t.Fatal("tree was not removed")
+	}
+	if gs.Map.GetTile(4, 4) != mapgen.TileGrass {
+		t.Fatal("tree tile was not restored to grass")
+	}
+	if _, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); !ok {
+		t.Fatal("woodcutter missing atlas visual")
+	}
+
+	if gs.CanPlaceBuilding(core.House, 4, 4) {
+		t.Fatal("house should not be placeable over an existing building")
+	}
+}
+
+func TestUpdateBuildingAnimationsAdvancesFrame(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501})
+
+	gs.UpdateBuildingAnimations(0.18)
+
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp")
+	}
+	if vis.AnimationFrame != 2 {
+		t.Fatalf("animation frame = %d, want 2", vis.AnimationFrame)
+	}
+}

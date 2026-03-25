@@ -128,3 +128,41 @@ func TestUpdateBuildingAnimationsAdvancesFrame(t *testing.T) {
 		t.Fatalf("animation frame = %d, want 2", vis.AnimationFrame)
 	}
 }
+
+func TestBuildingDrawDepthUsesFullFootprint(t *testing.T) {
+	pos := PositionComp{X: 4, Y: 4}
+
+	originDepth := BuildingDrawDepth(pos, BuildingComp{
+		Type:   core.House,
+		Width:  1,
+		Height: 1,
+	}, 20, 20, 0)
+	footprintDepth := BuildingDrawDepth(pos, BuildingComp{
+		Type:   core.Marketplace,
+		Width:  4,
+		Height: 5,
+	}, 20, 20, 0)
+
+	if footprintDepth <= originDepth {
+		t.Fatalf("footprint depth = %v, want greater than origin depth %v", footprintDepth, originDepth)
+	}
+}
+
+func TestBuildingDrawDepthUsesRotatedViewFootprint(t *testing.T) {
+	pos := PositionComp{X: 4, Y: 4}
+
+	originDepth := BuildingDrawDepth(pos, BuildingComp{
+		Type:   core.House,
+		Width:  1,
+		Height: 1,
+	}, 20, 20, 1)
+	footprintDepth := BuildingDrawDepth(pos, BuildingComp{
+		Type:   core.Harbor,
+		Width:  3,
+		Height: 2,
+	}, 20, 20, 1)
+
+	if footprintDepth <= originDepth {
+		t.Fatalf("rotated footprint depth = %v, want greater than origin depth %v", footprintDepth, originDepth)
+	}
+}

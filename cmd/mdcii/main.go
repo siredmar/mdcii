@@ -726,19 +726,7 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 }
 
 func (g *Game) buildingDepth(pos *game.PositionComp, bc *game.BuildingComp) float64 {
-	rot := g.state.Rotation
-	m := g.state.Map
-	depth := math.Inf(-1)
-	for dy := 0; dy < bc.Height; dy++ {
-		for dx := 0; dx < bc.Width; dx++ {
-			vx, vy := iso.RotateTile(pos.X+dx, pos.Y+dy, m.Width, m.Height, (4-rot)%4)
-			_, sy := iso.TileToScreen(vx, vy, 0)
-			if sy > depth {
-				depth = sy
-			}
-		}
-	}
-	return depth
+	return game.BuildingDrawDepth(*pos, *bc, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 }
 
 func (g *Game) atlasBuildingFrame(id ecs.EntityID, bc *game.BuildingComp, viewRotation int) (*ebiten.Image, float64, float64) {

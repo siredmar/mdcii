@@ -1,8 +1,11 @@
 package game
 
 import (
+	"math"
+
 	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
 )
 
@@ -138,6 +141,20 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	}
 
 	return id
+}
+
+func BuildingDrawDepth(pos PositionComp, bc BuildingComp, mapW, mapH, viewRotation int) float64 {
+	depth := math.Inf(-1)
+	for dy := 0; dy < bc.Height; dy++ {
+		for dx := 0; dx < bc.Width; dx++ {
+			vx, vy := iso.RotateTile(pos.X+dx, pos.Y+dy, mapW, mapH, (4-viewRotation)%4)
+			_, sy := iso.TileToScreen(vx, vy, 0)
+			if sy > depth {
+				depth = sy
+			}
+		}
+	}
+	return depth
 }
 
 func (gs *GameState) canReplaceOccupantForBuild(id ecs.EntityID, btype core.BuildingType) bool {

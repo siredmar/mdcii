@@ -4,7 +4,9 @@ import (
 	"image/color"
 	"math"
 
-	"citybuilder/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/core"
+	animation "github.com/siredmar/mdcii-engine/pkg/texture/animations"
+	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -19,7 +21,7 @@ const (
 
 // SpriteAtlas holds all programmatically generated game sprites.
 type SpriteAtlas struct {
-	Tiles     map[string]*ebiten.Image              // "water", "grass", "sand"
+	Tiles     map[string]*ebiten.Image               // "water", "grass", "sand"
 	Buildings map[core.BuildingType][4]*ebiten.Image // 4 rotations
 	// FootprintY stores the Y offset in the image where the footprint diamond top starts.
 	// Used for correct anchoring when drawing.
@@ -29,14 +31,16 @@ type SpriteAtlas struct {
 	TreeFootY  float64
 	Road       map[string]*ebiten.Image
 	Cart       [4]*ebiten.Image
+	Animations *animation.Animations
 }
 
-func NewSpriteAtlas() *SpriteAtlas {
+func NewSpriteAtlas(animations *animation.Animations) *SpriteAtlas {
 	a := &SpriteAtlas{
 		Tiles:      make(map[string]*ebiten.Image),
 		Buildings:  make(map[core.BuildingType][4]*ebiten.Image),
 		FootprintY: make(map[core.BuildingType]float64),
 		Road:       make(map[string]*ebiten.Image),
+		Animations: animations,
 	}
 	a.generateTiles()
 	a.generateHarbor()
@@ -252,62 +256,11 @@ func (a *SpriteAtlas) generateHarbor() {
 // Marketplace (4x5) — large open-air market with tent roofs
 // ---------------------------------------------------------------------------
 
-func (a *SpriteAtlas) generateMarketplace() {
-	tw, th := 4, 5
-	boxH := 14.0
+func (a *SpriteAtlas) generateMarketplace() { // 809
 	for r := 0; r < 4; r++ {
-		w, h := tw, th
-		if r%2 == 1 {
-			w, h = h, w
-		}
-		imgW, imgH := spriteSize(w, h, boxH+28) // extra for tent peaks
-		img := ebiten.NewImage(imgW, imgH)
-		cx := float64(imgW) / 2
-
-		footW := float64(w) * TileWidth
-		footH := float64(h) * TileHeight
-
-		// Stone base platform
-		baseTop := color.RGBA{0xAA, 0x99, 0x77, 0xff}
-		baseLeft := color.RGBA{0x88, 0x77, 0x55, 0xff}
-		baseRight := color.RGBA{0x77, 0x66, 0x44, 0xff}
-		drawIsoBox(img, cx, 0, footW, footH, boxH, baseTop, baseLeft, baseRight)
-
-		// Market stalls — colored tent roofs
-		tentColors := []color.RGBA{
-			{0xCC, 0x33, 0x33, 0xff}, // red
-			{0x33, 0x66, 0xCC, 0xff}, // blue
-			{0xCC, 0x99, 0x22, 0xff}, // yellow
-			{0x33, 0x99, 0x44, 0xff}, // green
-		}
-		stallW := footW * 0.2
-		stallH := footH * 0.15
-		positions := [][2]float64{
-			{-footW * 0.2, footH * 0.2},
-			{footW * 0.15, footH * 0.15},
-			{-footW * 0.1, footH * 0.5},
-			{footW * 0.1, footH * 0.45},
-		}
-		for i, pos := range positions {
-			sx := cx + pos[0]
-			sy := pos[1]
-			tc := tentColors[i%len(tentColors)]
-			// Tent roof (triangle pointing up)
-			peakY := sy - 18
-			triangle(img, tc, sx, peakY, sx-stallW/2, sy, sx+stallW/2, sy)
-			// Tent sides
-			triangle(img, darker(tc, 0.3), sx+stallW/2, sy, sx, peakY, sx+stallW/2, sy+stallH)
-			_ = stallH
-		}
-
-		// Center fountain/well circle
-		wellY := footH * 0.38
-		vector.DrawFilledCircle(img, f32(cx), f32(wellY), 6, color.RGBA{0x66, 0x88, 0xAA, 0xff}, false)
-		vector.StrokeCircle(img, f32(cx), f32(wellY), 7, 1, color.RGBA{0x88, 0x77, 0x55, 0xff}, false)
-
-		a.Buildings[core.Marketplace] = setRotation(a.Buildings[core.Marketplace], r, img)
+		a.Buildings[core.Marketplace] = setRotation(a.Buildings[core.Marketplace], r, a.Animations.GetAnimation(809, rotation.Rotation(r)).Frames[0])
 	}
-	a.FootprintY[core.Marketplace] = 0
+	a.FootprintY[core.Marketplace] = 14
 }
 
 // ---------------------------------------------------------------------------
@@ -315,63 +268,10 @@ func (a *SpriteAtlas) generateMarketplace() {
 // ---------------------------------------------------------------------------
 
 func (a *SpriteAtlas) generateHouse() {
-	tw, th := 2, 2
-	wallH := 16.0
-	roofH := 14.0
 	for r := 0; r < 4; r++ {
-		w, h := tw, th
-		if r%2 == 1 {
-			w, h = h, w
-		}
-		imgW, imgH := spriteSize(w, h, wallH+roofH+2)
-		img := ebiten.NewImage(imgW, imgH)
-		cx := float64(imgW) / 2
-
-		footW := float64(w) * TileWidth
-		footH := float64(h) * TileHeight
-		hw := footW / 2
-		hh := footH / 2
-
-		// Walls
-		wallTop := color.RGBA{0xDD, 0xCC, 0xAA, 0xff}
-		wallLeft := color.RGBA{0xCC, 0xBB, 0x88, 0xff}
-		wallRight := color.RGBA{0xAA, 0x99, 0x66, 0xff}
-		drawIsoBox(img, cx, roofH, footW, footH, wallH, wallTop, wallLeft, wallRight)
-
-		// Window on left wall
-		winClr := color.RGBA{0x88, 0xBB, 0xDD, 0xCC}
-		vector.DrawFilledRect(img, f32(cx-hw*0.6), f32(roofH+hh+wallH*0.2), 5, 5, winClr, false)
-
-		// Door on right wall
-		doorClr := color.RGBA{0x66, 0x44, 0x22, 0xff}
-		vector.DrawFilledRect(img, f32(cx+hw*0.3), f32(roofH+hh+wallH*0.3), 5, 8, doorClr, false)
-
-		// Pitched roof (two triangular faces)
-		roofDark := color.RGBA{0x88, 0x44, 0x22, 0xff}
-		roofLight := color.RGBA{0xAA, 0x55, 0x33, 0xff}
-		// Roof peak runs along the building's long axis
-		peakY := 0.0
-		// Left roof face
-		quad(img, roofLight,
-			cx, peakY,           // peak front
-			cx-hw, roofH+hh,     // bottom-left of wall top
-			cx, roofH+footH,     // bottom-center
-			cx, peakY+roofH*0.7) // peak back
-		// Right roof face
-		quad(img, roofDark,
-			cx, peakY,
-			cx+hw, roofH+hh,
-			cx, roofH+footH,
-			cx, peakY+roofH*0.7)
-
-		// Chimney
-		chimX := cx + hw*0.25
-		chimY := peakY + 2
-		vector.DrawFilledRect(img, f32(chimX), f32(chimY), 4, 8, color.RGBA{0x77, 0x55, 0x44, 0xff}, false)
-
-		a.Buildings[core.House] = setRotation(a.Buildings[core.House], r, img)
+		a.Buildings[core.House] = setRotation(a.Buildings[core.House], r, a.Animations.GetAnimation(605, rotation.Rotation(r)).Frames[0])
 	}
-	a.FootprintY[core.House] = 14 // roofH
+	a.FootprintY[core.House] = 14
 }
 
 // ---------------------------------------------------------------------------

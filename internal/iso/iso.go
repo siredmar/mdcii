@@ -1,6 +1,6 @@
 package iso
 
-import "citybuilder/internal/core"
+import "github.com/siredmar/mdcii-engine/internal/core"
 
 const (
 	tileW = core.TileWidth

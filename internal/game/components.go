@@ -1,8 +1,8 @@
 package game
 
 import (
-	"citybuilder/internal/core"
-	"citybuilder/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
 )
 
 // PositionComp marks an entity's position on the tile map.
@@ -41,7 +41,7 @@ type StorageComp struct {
 type CartState int
 
 const (
-	CartIdle            CartState = iota
+	CartIdle CartState = iota
 	CartGoingToProducer
 	CartReturning
 )
@@ -80,7 +80,7 @@ type IslandComp struct {
 
 // BuildRangeComp marks the build range of a building.
 type BuildRangeComp struct {
-	Range             int
+	Range            int
 	CenterX, CenterY int
 }
 

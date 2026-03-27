@@ -1,8 +1,8 @@
 package game
 
 import (
-	"citybuilder/internal/core"
-	"citybuilder/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
 )
 
 const (

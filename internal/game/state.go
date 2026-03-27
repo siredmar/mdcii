@@ -1,9 +1,9 @@
 package game
 
 import (
-	"citybuilder/internal/core"
-	"citybuilder/internal/ecs"
-	"citybuilder/internal/mapgen"
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/mapgen"
 )
 
 // GameMode represents the current interaction mode.

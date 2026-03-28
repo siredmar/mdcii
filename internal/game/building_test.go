@@ -37,8 +37,8 @@ func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
 	if !ok {
 		t.Fatal("missing BuildingVisualComp")
 	}
-	if vis.AtlasID != 315 {
-		t.Fatalf("atlas id = %d, want 315", vis.AtlasID)
+	if vis.AtlasID != 2115 {
+		t.Fatalf("atlas id = %d, want 2115", vis.AtlasID)
 	}
 	br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
 	if !ok {
@@ -76,10 +76,10 @@ func TestLoadBuildingVisualCatalogOverridesDefaults(t *testing.T) {
 
 func TestBuildingVisualCatalogValidatesAtlasIDs(t *testing.T) {
 	catalog := BuildingVisualCatalog{
-		core.House: {AtlasID: 121},
+		core.House: {AtlasID: 606},
 	}
 
-	if err := catalog.ValidateAtlasIDs(func(id int) bool { return id == 121 }); err != nil {
+	if err := catalog.ValidateAtlasIDs(func(id int) bool { return id == 606 }); err != nil {
 		t.Fatalf("valid catalog failed: %v", err)
 	}
 	if err := catalog.ValidateAtlasIDs(func(id int) bool { return false }); err == nil {

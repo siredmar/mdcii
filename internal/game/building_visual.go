@@ -24,11 +24,11 @@ var buildingTypeKeys = map[string]core.BuildingType{
 
 func DefaultBuildingVisualCatalog() BuildingVisualCatalog {
 	return BuildingVisualCatalog{
-		core.Harbor:      {AtlasID: 315},
-		core.Marketplace: {AtlasID: 501},
-		core.House:       {AtlasID: 121},
+		core.Harbor:      {AtlasID: 2115},
+		core.Marketplace: {AtlasID: 809},
+		core.House:       {AtlasID: 606},
 		core.FisherHut:   {AtlasID: 513},
-		core.Woodcutter:  {AtlasID: 521},
+		core.Woodcutter:  {AtlasID: 610},
 	}
 }
 

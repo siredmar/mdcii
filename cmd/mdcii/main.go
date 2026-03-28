@@ -680,7 +680,13 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 			continue
 		}
 
-		vx, vy := iso.RotateTile(pos.X, pos.Y, m.Width, m.Height, (4-rot)%4)
+		anchorTileX, anchorTileY := pos.X, pos.Y
+		if _, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id); ok && bc.Type != core.Tree && bc.Type != core.Road {
+			offX, offY := game.AtlasBuildingAnchorTileOffset(bc.Type, bc.Rotation)
+			anchorTileX += offX
+			anchorTileY += offY
+		}
+		vx, vy := iso.RotateTile(anchorTileX, anchorTileY, m.Width, m.Height, (4-rot)%4)
 		sx, sy := iso.TileToScreen(vx, vy, 0)
 		drawX := (sx - g.camX) * g.zoom
 		drawY := (sy - g.camY) * g.zoom
@@ -907,7 +913,8 @@ func (g *Game) drawAtlasBuildPreview(screen *ebiten.Image, tx, ty int, canPlace 
 	}
 
 	m := g.state.Map
-	vx, vy := iso.RotateTile(tx, ty, m.Width, m.Height, (4-g.state.Rotation)%4)
+	offX, offY := game.AtlasBuildingAnchorTileOffset(g.state.SelectedBuildingType, g.state.BuildRotation)
+	vx, vy := iso.RotateTile(tx+offX, ty+offY, m.Width, m.Height, (4-g.state.Rotation)%4)
 	sx, sy := iso.TileToScreen(vx, vy, 0)
 	drawX := (sx - g.camX) * g.zoom
 	drawY := (sy - g.camY) * g.zoom

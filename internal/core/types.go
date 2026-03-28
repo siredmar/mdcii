@@ -65,10 +65,10 @@ type BuildingDef struct {
 
 var BuildingDefs = map[BuildingType]BuildingDef{
 	Harbor:      {Type: Harbor, Name: "Harbor", Width: 2, Height: 3, BuildRange: 10, MaxCarts: 2},
-	Marketplace: {Type: Marketplace, Name: "Marketplace", Width: 4, Height: 5, BuildRange: 8, MaxCarts: 2},
+	Marketplace: {Type: Marketplace, Name: "Marketplace", Width: 4, Height: 3, BuildRange: 8, MaxCarts: 2},
 	House:       {Type: House, Name: "House", Width: 2, Height: 2},
 	FisherHut:   {Type: FisherHut, Name: "Fisher Hut", Width: 1, Height: 1},
-	Woodcutter:  {Type: Woodcutter, Name: "Woodcutter", Width: 1, Height: 1},
+	Woodcutter:  {Type: Woodcutter, Name: "Woodcutter", Width: 2, Height: 2},
 	Road:        {Type: Road, Name: "Road", Width: 1, Height: 1},
 	Tree:        {Type: Tree, Name: "Tree", Width: 1, Height: 1},
 }

@@ -1,6 +1,6 @@
 {
   "harbor": {
-    "atlas_id": 2115
+    "atlas_id": 2101
   },
   "marketplace": {
     "atlas_id": 809
@@ -9,9 +9,9 @@
     "atlas_id": 606
   },
   "fisher_hut": {
-    "atlas_id": 513
+    "atlas_id": 1075
   },
   "woodcutter": {
-    "atlas_id": 610
+    "atlas_id": 2001
   }
 }

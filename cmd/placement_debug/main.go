@@ -75,7 +75,7 @@ func writePlacementDebugScreenshot(path string) error {
 			offX, offY := game.AtlasBuildingAnchorTileOffset(entry.Type, rot)
 			anchorSX, anchorSY := iso.TileToScreen(offX, offY, 0)
 			dst := image.Point{
-				X: origin.X + int(anchorSX) - meta.PivotX,
+				X: origin.X + int(anchorSX) - meta.PivotX - core.TileWidth/2,
 				Y: origin.Y + int(anchorSY) - meta.PivotY,
 			}
 			drawDebugGhost(img, frame, dst, 0xb8)

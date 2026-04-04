@@ -2,6 +2,7 @@ package ecs
 
 import (
 	"reflect"
+	"sort"
 	"sync"
 )
 
@@ -146,6 +147,7 @@ func (w *World) Query(typeNames ...string) []EntityID {
 			result = append(result, id)
 		}
 	}
+	sort.Slice(result, func(i, j int) bool { return result[i] < result[j] })
 	return result
 }
 

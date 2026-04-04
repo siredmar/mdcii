@@ -1,0 +1,178 @@
+package originalsave
+
+import (
+	"fmt"
+
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/game"
+	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	"github.com/siredmar/mdcii-engine/pkg/chunks"
+	"github.com/siredmar/mdcii-engine/pkg/cod"
+	buildingscod "github.com/siredmar/mdcii-engine/pkg/cod/buildings"
+	"github.com/siredmar/mdcii-engine/pkg/files"
+	"github.com/siredmar/mdcii-engine/pkg/gam"
+)
+
+type Options struct {
+	GameDir string
+	GamPath string
+}
+
+func LoadGameState(opts Options) (*game.GameState, error) {
+	if opts.GameDir == "" {
+		return nil, fmt.Errorf("original game directory is required")
+	}
+	if opts.GamPath == "" {
+		return nil, fmt.Errorf("original savegame path is required")
+	}
+
+	f := files.CreateInstance(opts.GameDir)
+	haeuserPath, err := f.FindPathForFile("haeuser.cod")
+	if err != nil {
+		return nil, err
+	}
+	haeuserCod, err := cod.NewCod(haeuserPath, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := haeuserCod.Parse(); err != nil {
+		return nil, err
+	}
+	buildingCatalog, err := buildingscod.NewBuildings(haeuserCod)
+	if err != nil {
+		return nil, err
+	}
+
+	parser, err := gam.NewParser()
+	if err != nil {
+		return nil, err
+	}
+	if err := parser.LoadPath(opts.GamPath); err != nil {
+		return nil, err
+	}
+	if err := parser.Parse(buildingCatalog); err != nil {
+		return nil, err
+	}
+	return GameStateFromParser(parser, buildingCatalog), nil
+}
+
+func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Buildings) *game.GameState {
+	gameMap := newMapForIslands(parser.Islands5)
+	for _, island := range parser.Islands5 {
+		copyIslandTiles(gameMap, island, buildingCatalog)
+	}
+
+	state := game.NewGameState(gameMap)
+	for _, island := range parser.Islands5 {
+		spawnIslandVisuals(state, island, buildingCatalog)
+	}
+	return state
+}
+
+func newMapForIslands(islands []*chunks.Island5) *mapgen.GameMap {
+	width, height := 1, 1
+	for _, island := range islands {
+		if island.Posx+island.Width > width {
+			width = island.Posx + island.Width
+		}
+		if island.Posy+island.Height > height {
+			height = island.Posy + island.Height
+		}
+	}
+	m := &mapgen.GameMap{Width: width, Height: height}
+	m.Tiles = make([][]mapgen.TileType, height)
+	for y := range m.Tiles {
+		m.Tiles[y] = make([]mapgen.TileType, width)
+		for x := range m.Tiles[y] {
+			m.Tiles[y][x] = mapgen.TileWater
+		}
+	}
+	return m
+}
+
+func copyIslandTiles(m *mapgen.GameMap, island *chunks.Island5, buildingCatalog *buildingscod.Buildings) {
+	for y := 0; y < island.Height; y++ {
+		for x := 0; x < island.Width; x++ {
+			field := island.Layers.Top.Get(x, y)
+			if field.Id == 0xFFFF {
+				continue
+			}
+			wx, wy := island.Posx+x, island.Posy+y
+			if !m.InBounds(wx, wy) {
+				continue
+			}
+			if codBuilding, err := buildingCatalog.GetBuilding(field.Id); err == nil {
+				m.SetTile(wx, wy, tileTypeForKind(codBuilding.Kind))
+			} else {
+				m.SetTile(wx, wy, mapgen.TileGrass)
+			}
+		}
+	}
+}
+
+func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingCatalog *buildingscod.Buildings) {
+	for y := 0; y < island.Height; y++ {
+		for x := 0; x < island.Width; x++ {
+			field := island.Layers.Top.Get(x, y)
+			if field.Id == 0xFFFF {
+				continue
+			}
+			codBuilding, err := buildingCatalog.GetBuilding(field.Id)
+			if err != nil {
+				continue
+			}
+
+			wx, wy := island.Posx+x, island.Posy+y
+			width, height := positiveSize(codBuilding.Size.W, codBuilding.Size.H)
+			rot := field.Orientation % 4
+			drawW, drawH := game.RotatedFootprint(width, height, rot)
+			anchorX, anchorY := game.AtlasBuildingAnchorTileOffsetForFootprint(width, height, rot)
+			islandID := 0
+			if state.Map.InBounds(wx, wy) {
+				islandID = state.IslandIDs[wy][wx]
+			}
+
+			state.World.Spawn(
+				game.PositionComp{X: wx, Y: wy},
+				game.BuildingComp{
+					Type:     core.House,
+					Width:    drawW,
+					Height:   drawH,
+					Rotation: rot,
+					Built:    true,
+				},
+				game.BuildingVisualComp{
+					AtlasID:         field.Id,
+					AnimationFrame:  field.AnimationCount,
+					AnchorOffsetX:   anchorX,
+					AnchorOffsetY:   anchorY,
+					HasAnchorOffset: true,
+				},
+				game.IslandComp{IslandID: islandID},
+			)
+		}
+	}
+}
+
+func positiveSize(width, height int) (int, int) {
+	if width <= 0 {
+		width = 1
+	}
+	if height <= 0 {
+		height = 1
+	}
+	return width, height
+}
+
+func tileTypeForKind(kind buildingscod.Kind) mapgen.TileType {
+	switch {
+	case kind.IsWater():
+		return mapgen.TileWater
+	case kind.IsForrest():
+		return mapgen.TileForest
+	case kind.IsGround():
+		return mapgen.TileGrass
+	default:
+		return mapgen.TileGrass
+	}
+}

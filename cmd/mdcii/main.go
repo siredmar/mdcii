@@ -694,6 +694,7 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 		var img *ebiten.Image
 		anchorX, anchorY := 0.0, 0.0
 		hasAtlasAnchor := false
+		hasTileAnchor := false
 		if atlasImg, x, y := g.atlasBuildingFrame(id, bc, rot); atlasImg != nil {
 			img = atlasImg
 			anchorX = x
@@ -703,16 +704,17 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 			img = g.atlas.Tree[rot]
 		} else if bc.Type == core.Road {
 			img = g.atlas.Road["straight_h"]
+			hasTileAnchor = true
 		} else if imgs, ok := g.atlas.Buildings[bc.Type]; ok {
 			viewRot := (bc.Rotation - rot + 4) % 4
 			img = imgs[viewRot]
 		}
 
 		if img != nil {
-			if !hasAtlasAnchor && anchorX == 0 {
+			if !hasAtlasAnchor && !hasTileAnchor && anchorX == 0 {
 				anchorX = float64(img.Bounds().Dx()) / 2
 			}
-			if !hasAtlasAnchor {
+			if !hasAtlasAnchor && !hasTileAnchor {
 				if bc.Type == core.Tree {
 					anchorY = g.atlas.TreeFootY
 				} else if bc.Type != core.Road {

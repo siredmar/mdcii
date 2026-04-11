@@ -62,7 +62,14 @@ type Game struct {
 	dragCamX   float64
 	dragCamY   float64
 
-	minimapDirty bool
+	minimapDirty             bool
+	buildingRenderIndex      map[tileKey][]ecs.EntityID
+	buildingRenderIndexDirty bool
+}
+
+type tileKey struct {
+	X int
+	Y int
 }
 
 type GameOptions struct {
@@ -113,6 +120,7 @@ func NewGame(opts GameOptions) *Game {
 		lastTime:     time.Now(),
 		minimapDirty: true,
 	}
+	g.markBuildingRenderIndexDirty()
 
 	// Center camera on map center
 	cx, cy := iso.TileToScreen(state.Map.Width/2, state.Map.Height/2, 0)
@@ -236,6 +244,7 @@ func (g *Game) buildPanel() {
 			configureBuildingVisuals(gs, hasAnimationID(g.atlas.Animations))
 			g.state = gs
 			g.minimapDirty = true
+			g.markBuildingRenderIndexDirty()
 		},
 	}
 	p.Buttons = append(p.Buttons, saveBtn, loadBtn)
@@ -533,10 +542,13 @@ func (g *Game) handleWorldClick() {
 		if g.state.CanPlaceBuilding(btype, tx, ty) {
 			g.state.PlaceBuilding(btype, tx, ty)
 			g.minimapDirty = true
+			g.markBuildingRenderIndexDirty()
 		}
 
 	case game.ModeRoad:
-		g.state.PlaceRoad(tx, ty)
+		if g.state.PlaceRoad(tx, ty) != 0 {
+			g.markBuildingRenderIndexDirty()
+		}
 
 	case game.ModeDelete:
 		// Find and delete building at this tile
@@ -557,6 +569,7 @@ func (g *Game) handleWorldClick() {
 					g.state.DeleteBuilding(id)
 				}
 				g.minimapDirty = true
+				g.markBuildingRenderIndexDirty()
 				break
 			}
 		}
@@ -620,12 +633,12 @@ func (g *Game) Draw(screen *ebiten.Image) {
 func (g *Game) drawTerrain(screen *ebiten.Image) {
 	rot := g.state.Rotation
 	m := g.state.Map
+	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
+	minVX, maxVX, minVY, maxVY := visibleViewTileRange(g.camX, g.camY, g.zoom, viewW, viewH)
 
-	// Draw all map tiles using rotated coordinates
-	for my := 0; my < m.Height; my++ {
-		for mx := 0; mx < m.Width; mx++ {
-			// Convert map coord to rotated view coord, then to screen
-			vx, vy := iso.RotateTile(mx, my, m.Width, m.Height, (4-rot)%4)
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
 			sx, sy := iso.TileToScreen(vx, vy, 0)
 			drawX := (sx - g.camX) * g.zoom
 			drawY := (sy - g.camY) * g.zoom
@@ -662,6 +675,68 @@ func (g *Game) drawTerrain(screen *ebiten.Image) {
 	}
 }
 
+func rotatedMapSize(mapW, mapH, rotation int) (int, int) {
+	if rotation%2 == 0 {
+		return mapW, mapH
+	}
+	return mapH, mapW
+}
+
+func visibleViewTileRange(camX, camY, zoom float64, viewW, viewH int) (int, int, int, int) {
+	return visibleViewTileRangeWithMargin(camX, camY, zoom, viewW, viewH, 512)
+}
+
+func visibleViewTileRangeWithMargin(camX, camY, zoom float64, viewW, viewH int, margin float64) (int, int, int, int) {
+	worldLeft := camX - margin
+	worldTop := camY - margin
+	worldRight := camX + float64(screenW)/zoom + margin
+	worldBottom := camY + float64(screenH)/zoom + margin
+
+	corners := [][2]float64{
+		{worldLeft, worldTop},
+		{worldRight, worldTop},
+		{worldLeft, worldBottom},
+		{worldRight, worldBottom},
+	}
+	minVX, maxVX := viewW, -1
+	minVY, maxVY := viewH, -1
+	for _, corner := range corners {
+		vx, vy := iso.ScreenToTile(corner[0], corner[1], 0)
+		if vx < minVX {
+			minVX = vx
+		}
+		if vx > maxVX {
+			maxVX = vx
+		}
+		if vy < minVY {
+			minVY = vy
+		}
+		if vy > maxVY {
+			maxVY = vy
+		}
+	}
+
+	pad := 8
+	minVX = max(0, minVX-pad)
+	maxVX = min(viewW-1, maxVX+pad)
+	minVY = max(0, minVY-pad)
+	maxVY = min(viewH-1, maxVY+pad)
+	return minVX, maxVX, minVY, maxVY
+}
+
+func viewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
+	switch rotation % 4 {
+	case 1:
+		return vy, mapH - 1 - vx
+	case 2:
+		return mapW - 1 - vx, mapH - 1 - vy
+	case 3:
+		return mapW - 1 - vy, vx
+	default:
+		return vx, vy
+	}
+}
+
 type actorDraw struct {
 	depth float64
 	draw  func(*ebiten.Image)
@@ -682,12 +757,16 @@ func (g *Game) drawActors(screen *ebiten.Image) {
 	}
 }
 
-func (g *Game) collectBuildingDraws() []actorDraw {
-	rot := g.state.Rotation
-	m := g.state.Map
+func (g *Game) markBuildingRenderIndexDirty() {
+	g.buildingRenderIndexDirty = true
+}
 
-	ids := g.state.World.Query("game.PositionComp", "game.BuildingComp")
-	actors := make([]actorDraw, 0, len(ids))
+func (g *Game) ensureBuildingRenderIndex() {
+	if !g.buildingRenderIndexDirty && g.buildingRenderIndex != nil {
+		return
+	}
+	g.buildingRenderIndex = make(map[tileKey][]ecs.EntityID)
+	ids := g.state.World.QueryUnsorted("game.PositionComp", "game.BuildingComp")
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
 		if !ok {
@@ -697,67 +776,125 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 		if !ok {
 			continue
 		}
+		x, y := buildingRenderAnchorTile(g.state.World, id, pos, bc)
+		key := tileKey{X: x, Y: y}
+		g.buildingRenderIndex[key] = append(g.buildingRenderIndex[key], id)
+	}
+	g.buildingRenderIndexDirty = false
+}
 
-		anchorTileX, anchorTileY := pos.X, pos.Y
-		if vis, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id); ok && bc.Type != core.Tree && bc.Type != core.Road {
-			offX, offY := 0, 0
-			if vis.HasAnchorOffset {
-				offX, offY = vis.AnchorOffsetX, vis.AnchorOffsetY
-			} else {
-				offX, offY = game.AtlasBuildingAnchorTileOffset(bc.Type, bc.Rotation)
-			}
-			anchorTileX += offX
-			anchorTileY += offY
+func buildingRenderAnchorTile(world *ecs.World, id ecs.EntityID, pos *game.PositionComp, bc *game.BuildingComp) (int, int) {
+	anchorTileX, anchorTileY := pos.X, pos.Y
+	if vis, ok := ecs.GetComponent[game.BuildingVisualComp](world, id); ok && bc.Type != core.Tree && bc.Type != core.Road {
+		offX, offY := 0, 0
+		if vis.HasAnchorOffset {
+			offX, offY = vis.AnchorOffsetX, vis.AnchorOffsetY
+		} else {
+			offX, offY = game.AtlasBuildingAnchorTileOffset(bc.Type, bc.Rotation)
 		}
-		vx, vy := iso.RotateTile(anchorTileX, anchorTileY, m.Width, m.Height, (4-rot)%4)
-		sx, sy := iso.TileToScreen(vx, vy, 0)
-		drawX := (sx - g.camX) * g.zoom
-		drawY := (sy - g.camY) * g.zoom
+		anchorTileX += offX
+		anchorTileY += offY
+	}
+	return anchorTileX, anchorTileY
+}
 
-		var img *ebiten.Image
-		anchorX, anchorY := 0.0, 0.0
-		hasAtlasAnchor := false
-		hasTileAnchor := false
-		if atlasImg, x, y := g.atlasBuildingFrame(id, bc, rot); atlasImg != nil {
-			img = atlasImg
-			anchorX = x
-			anchorY = y
-			hasAtlasAnchor = true
-		} else if bc.Type == core.Tree {
-			img = g.atlas.Tree[rot]
-		} else if bc.Type == core.Road {
-			img = g.atlas.Road["straight_h"]
-			hasTileAnchor = true
-		} else if imgs, ok := g.atlas.Buildings[bc.Type]; ok {
-			viewRot := (bc.Rotation - rot + 4) % 4
-			img = imgs[viewRot]
-		}
+func (g *Game) collectBuildingDraws() []actorDraw {
+	rot := g.state.Rotation
+	m := g.state.Map
 
-		if img != nil {
-			if !hasAtlasAnchor && !hasTileAnchor && anchorX == 0 {
-				anchorX = float64(img.Bounds().Dx()) / 2
-			}
-			if !hasAtlasAnchor && !hasTileAnchor {
-				if bc.Type == core.Tree {
-					anchorY = g.atlas.TreeFootY
-				} else if bc.Type != core.Road {
-					anchorY = g.atlas.FootprintY[bc.Type]
+	g.ensureBuildingRenderIndex()
+	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
+	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, 1024)
+	actors := make([]actorDraw, 0, 512)
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
+			for _, id := range g.buildingRenderIndex[tileKey{X: mx, Y: my}] {
+				if actor, ok := g.collectBuildingDraw(id, rot, m, vx, vy); ok {
+					actors = append(actors, actor)
 				}
 			}
-			img, anchorX, anchorY, drawX, drawY := img, anchorX, anchorY, drawX, drawY
-			actors = append(actors, actorDraw{
-				depth: g.buildingDepth(pos, bc),
-				draw: func(screen *ebiten.Image) {
-					op := &ebiten.DrawImageOptions{}
-					op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
-					op.GeoM.Scale(g.zoom, g.zoom)
-					op.GeoM.Translate(drawX, drawY)
-					screen.DrawImage(img, op)
-				},
-			})
 		}
 	}
 	return actors
+}
+
+func (g *Game) collectBuildingDraw(id ecs.EntityID, rot int, m *mapgen.GameMap, vx, vy int) (actorDraw, bool) {
+	pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
+	if !ok {
+		return actorDraw{}, false
+	}
+	bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id)
+	if !ok {
+		return actorDraw{}, false
+	}
+	sx, sy := iso.TileToScreen(vx, vy, 0)
+	drawX := (sx - g.camX) * g.zoom
+	drawY := (sy - g.camY) * g.zoom
+	if !anchorNearScreen(drawX, drawY, g.zoom) {
+		return actorDraw{}, false
+	}
+
+	var img *ebiten.Image
+	anchorX, anchorY := 0.0, 0.0
+	hasAtlasAnchor := false
+	hasTileAnchor := false
+	if atlasImg, x, y := g.atlasBuildingFrame(id, bc, rot); atlasImg != nil {
+		img = atlasImg
+		anchorX = x
+		anchorY = y
+		hasAtlasAnchor = true
+	} else if bc.Type == core.Tree {
+		img = g.atlas.Tree[rot]
+	} else if bc.Type == core.Road {
+		img = g.atlas.Road["straight_h"]
+		hasTileAnchor = true
+	} else if imgs, ok := g.atlas.Buildings[bc.Type]; ok {
+		viewRot := (bc.Rotation - rot + 4) % 4
+		img = imgs[viewRot]
+	}
+
+	if img != nil {
+		if !hasAtlasAnchor && !hasTileAnchor && anchorX == 0 {
+			anchorX = float64(img.Bounds().Dx()) / 2
+		}
+		if !hasAtlasAnchor && !hasTileAnchor {
+			if bc.Type == core.Tree {
+				anchorY = g.atlas.TreeFootY
+			} else if bc.Type != core.Road {
+				anchorY = g.atlas.FootprintY[bc.Type]
+			}
+		}
+		if !spriteIntersectsScreen(drawX, drawY, anchorX, anchorY, img.Bounds().Dx(), img.Bounds().Dy(), g.zoom) {
+			return actorDraw{}, false
+		}
+		img, anchorX, anchorY, drawX, drawY := img, anchorX, anchorY, drawX, drawY
+		return actorDraw{
+			depth: g.buildingDepth(pos, bc),
+			draw: func(screen *ebiten.Image) {
+				op := &ebiten.DrawImageOptions{}
+				op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
+				op.GeoM.Scale(g.zoom, g.zoom)
+				op.GeoM.Translate(drawX, drawY)
+				screen.DrawImage(img, op)
+			},
+		}, true
+	}
+	return actorDraw{}, false
+}
+
+func anchorNearScreen(drawX, drawY, zoom float64) bool {
+	margin := 1024 * zoom
+	return drawX >= -margin && drawX <= float64(screenW)+margin &&
+		drawY >= -margin && drawY <= float64(screenH)+margin
+}
+
+func spriteIntersectsScreen(drawX, drawY, anchorX, anchorY float64, imgW, imgH int, zoom float64) bool {
+	left := drawX - (anchorX+float64(core.TileWidth)/2)*zoom
+	top := drawY - anchorY*zoom
+	right := left + float64(imgW)*zoom
+	bottom := top + float64(imgH)*zoom
+	return right >= 0 && bottom >= 0 && left <= float64(screenW) && top <= float64(screenH)
 }
 
 func (g *Game) buildingDepth(pos *game.PositionComp, bc *game.BuildingComp) float64 {

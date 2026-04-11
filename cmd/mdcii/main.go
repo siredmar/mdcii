@@ -761,7 +761,7 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 
 	g.ensureBuildingRenderIndex()
 	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
-	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, 1024)
+	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, renderplan.SpriteCullMargin)
 	actors := make([]actorDraw, 0, 512)
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {

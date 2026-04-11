@@ -5,6 +5,8 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/iso"
 )
 
+const SpriteCullMargin = 384
+
 func RotatedMapSize(mapW, mapH, rotation int) (int, int) {
 	if rotation%2 == 0 {
 		return mapW, mapH
@@ -68,7 +70,7 @@ func ViewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
 }
 
 func AnchorNearScreen(drawX, drawY, zoom float64, screenW, screenH int) bool {
-	margin := 1024 * zoom
+	margin := SpriteCullMargin * zoom
 	return drawX >= -margin && drawX <= float64(screenW)+margin &&
 		drawY >= -margin && drawY <= float64(screenH)+margin
 }

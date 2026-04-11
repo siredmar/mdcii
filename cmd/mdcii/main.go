@@ -66,13 +66,22 @@ type Game struct {
 	dragCamY   float64
 
 	minimapDirty             bool
-	buildingRenderIndex      map[tileKey][]ecs.EntityID
+	buildingRenderIndex      map[tileKey][]buildingRenderEntry
 	buildingRenderIndexDirty bool
 }
 
 type tileKey struct {
 	X int
 	Y int
+}
+
+type buildingRenderEntry struct {
+	id             ecs.EntityID
+	pos            game.PositionComp
+	building       game.BuildingComp
+	visual         game.BuildingVisualComp
+	hasVisual      bool
+	animatedVisual bool
 }
 
 type GameOptions struct {
@@ -722,7 +731,7 @@ func (g *Game) ensureBuildingRenderIndex() {
 	if !g.buildingRenderIndexDirty && g.buildingRenderIndex != nil {
 		return
 	}
-	g.buildingRenderIndex = make(map[tileKey][]ecs.EntityID)
+	g.buildingRenderIndex = make(map[tileKey][]buildingRenderEntry)
 	ids := g.state.World.QueryUnsorted("game.PositionComp", "game.BuildingComp")
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
@@ -735,7 +744,17 @@ func (g *Game) ensureBuildingRenderIndex() {
 		}
 		x, y := buildingRenderAnchorTile(g.state.World, id, pos, bc)
 		key := tileKey{X: x, Y: y}
-		g.buildingRenderIndex[key] = append(g.buildingRenderIndex[key], id)
+		entry := buildingRenderEntry{
+			id:       id,
+			pos:      *pos,
+			building: *bc,
+		}
+		if vis, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id); ok {
+			entry.visual = *vis
+			entry.hasVisual = true
+			_, entry.animatedVisual = ecs.GetComponent[game.BuildingAnimationComp](g.state.World, id)
+		}
+		g.buildingRenderIndex[key] = append(g.buildingRenderIndex[key], entry)
 	}
 	g.buildingRenderIndexDirty = false
 }
@@ -766,8 +785,8 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
 			mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
-			for _, id := range g.buildingRenderIndex[tileKey{X: mx, Y: my}] {
-				if actor, ok := g.collectBuildingDraw(id, rot, m, vx, vy); ok {
+			for _, entry := range g.buildingRenderIndex[tileKey{X: mx, Y: my}] {
+				if actor, ok := g.collectBuildingDraw(entry, rot, m, vx, vy); ok {
 					actors = append(actors, actor)
 				}
 			}
@@ -776,15 +795,9 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 	return actors
 }
 
-func (g *Game) collectBuildingDraw(id ecs.EntityID, rot int, m *mapgen.GameMap, vx, vy int) (actorDraw, bool) {
-	pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
-	if !ok {
-		return actorDraw{}, false
-	}
-	bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id)
-	if !ok {
-		return actorDraw{}, false
-	}
+func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen.GameMap, vx, vy int) (actorDraw, bool) {
+	pos := &entry.pos
+	bc := &entry.building
 	sx, sy := iso.TileToScreen(vx, vy, 0)
 	drawX := (sx - g.camX) * g.zoom
 	drawY := (sy - g.camY) * g.zoom
@@ -796,7 +809,7 @@ func (g *Game) collectBuildingDraw(id ecs.EntityID, rot int, m *mapgen.GameMap, 
 	anchorX, anchorY := 0.0, 0.0
 	hasAtlasAnchor := false
 	hasTileAnchor := false
-	if atlasImg, x, y := g.atlasBuildingFrame(id, bc, rot); atlasImg != nil {
+	if atlasImg, x, y := g.atlasBuildingFrame(entry, bc, rot); atlasImg != nil {
 		img = atlasImg
 		anchorX = x
 		anchorY = y
@@ -852,10 +865,15 @@ func (g *Game) buildingDepth(pos *game.PositionComp, bc *game.BuildingComp) floa
 	return game.BuildingDrawDepth(*pos, *bc, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 }
 
-func (g *Game) atlasBuildingFrame(id ecs.EntityID, bc *game.BuildingComp, viewRotation int) (*ebiten.Image, float64, float64) {
-	vis, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id)
-	if !ok || g.atlas.Animations == nil {
+func (g *Game) atlasBuildingFrame(entry buildingRenderEntry, bc *game.BuildingComp, viewRotation int) (*ebiten.Image, float64, float64) {
+	if !entry.hasVisual || g.atlas.Animations == nil {
 		return nil, 0, 0
+	}
+	vis := entry.visual
+	if entry.animatedVisual {
+		if current, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, entry.id); ok {
+			vis.AnimationFrame = current.AnimationFrame
+		}
 	}
 	return g.atlasBuildingImage(vis.AtlasID, bc.Rotation, viewRotation, vis.AnimationFrame)
 }

@@ -6,6 +6,7 @@ import (
 )
 
 const SpriteCullMargin = 384
+const TerrainCullMargin = 0
 
 func RotatedMapSize(mapW, mapH, rotation int) (int, int) {
 	if rotation%2 == 0 {

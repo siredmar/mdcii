@@ -158,6 +158,7 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 					AnimationFrame:  field.AnimationCount,
 					AnchorOffsetX:   anchorX,
 					AnchorOffsetY:   anchorY,
+					DrawOffsetY:     importedVisualDrawOffsetY(codBuilding.PositionOffset),
 					HasAnchorOffset: true,
 				},
 				game.IslandComp{IslandID: islandID},
@@ -172,6 +173,11 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 
 func importedVisualBlocksBuild(kind buildingscod.Kind) bool {
 	return kind.IsBuilding()
+}
+
+func importedVisualDrawOffsetY(positionOffset int) int {
+	const groundPositionOffset = 20
+	return groundPositionOffset - positionOffset
 }
 
 func positiveSize(width, height int) (int, int) {

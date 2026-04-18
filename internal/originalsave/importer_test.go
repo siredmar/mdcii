@@ -41,8 +41,8 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	catalog := &buildingscod.Buildings{
 		Buildings: map[int]*buildingscod.Building{
 			166: {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			606: {Id: 606, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			700: {Id: 700, Kind: buildingscod.KindForrest, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			606: {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			700: {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 		},
 	}
 	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
@@ -65,8 +65,12 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if !ok {
 		t.Fatal("missing visual component")
 	}
-	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || !vis.HasAnchorOffset {
-		t.Fatalf("visual = %+v, want atlas 606 frame 2 with explicit anchor", *vis)
+	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || vis.DrawOffsetY != 0 || !vis.HasAnchorOffset {
+		t.Fatalf("visual = %+v, want atlas 606 frame 2 with explicit anchor and no draw offset", *vis)
+	}
+	groundVis := visualForAtlasID(t, state, 166)
+	if groundVis.DrawOffsetY != 20 {
+		t.Fatalf("ground draw offset = %d, want 20", groundVis.DrawOffsetY)
 	}
 
 	if generatedTrees := countBuildingType(state, core.Tree); generatedTrees != 0 {
@@ -92,6 +96,18 @@ func countBuildingType(state *game.GameState, btype core.BuildingType) int {
 		}
 	}
 	return count
+}
+
+func visualForAtlasID(t *testing.T, state *game.GameState, atlasID int) *game.BuildingVisualComp {
+	t.Helper()
+	for _, id := range state.World.Query("game.BuildingVisualComp") {
+		vis, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
+		if ok && vis.AtlasID == atlasID {
+			return vis
+		}
+	}
+	t.Fatalf("missing visual for atlas id %d", atlasID)
+	return nil
 }
 
 func TestLoadGameStateFromInstalledAnnoSavegame(t *testing.T) {

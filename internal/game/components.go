@@ -31,6 +31,7 @@ type BuildingVisualComp struct {
 	AnimationElapsed float64
 	AnchorOffsetX    int
 	AnchorOffsetY    int
+	DrawOffsetY      int
 	HasAnchorOffset  bool
 }
 

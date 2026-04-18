@@ -873,6 +873,9 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 	sx, sy := iso.TileToScreen(vx, vy, 0)
 	drawX := (sx - g.camX) * g.zoom
 	drawY := (sy - g.camY) * g.zoom
+	if entry.hasVisual {
+		drawY += float64(entry.visual.DrawOffsetY) * g.zoom
+	}
 	if !anchorNearScreen(drawX, drawY, g.zoom) {
 		return actorDraw{}, false
 	}

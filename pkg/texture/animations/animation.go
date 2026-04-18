@@ -2,6 +2,7 @@ package animation
 
 import (
 	"errors"
+	"image"
 
 	ebiten "github.com/hajimehoshi/ebiten/v2"
 
@@ -36,6 +37,11 @@ func New(atlasObj *atlas.TextureAtlas) (*Animations, error) {
 		a.Animations = make(map[int]map[rotation.Rotation]*Animation)
 	}
 
+	sheets := make([]*ebiten.Image, len(atlasObj.Images))
+	for i, sheet := range atlasObj.Images {
+		sheets[i] = ebiten.NewImageFromImage(sheet)
+	}
+
 	for buildingId, imageSetForRotation := range atlasObj.ImagesMeta {
 		a.Animations[buildingId] = make(map[rotation.Rotation]*Animation)
 		for _, rot := range rotation.AllRotations {
@@ -44,6 +50,14 @@ func New(atlasObj *atlas.TextureAtlas) (*Animations, error) {
 				Frames: func() []*ebiten.Image {
 					out := []*ebiten.Image{}
 					for _, img := range animation.Images {
+						meta := img.Metadata
+						if meta.PNGIndex >= 0 && meta.PNGIndex < len(sheets) && sheets[meta.PNGIndex] != nil {
+							rect := image.Rect(meta.X, meta.Y, meta.X+meta.Width, meta.Y+meta.Height)
+							if sub, ok := sheets[meta.PNGIndex].SubImage(rect).(*ebiten.Image); ok {
+								out = append(out, sub)
+								continue
+							}
+						}
 						out = append(out, ebiten.NewImageFromImage(img.Sprite))
 					}
 					return out

@@ -44,6 +44,7 @@ const (
 	bundledAtlasDir  = "assets"
 	bundledAtlasName = "gfx-stadtfld"
 	visualCatalog    = "assets/building-visuals.json"
+	terrainChunkSize = 16
 )
 
 type Game struct {
@@ -68,6 +69,7 @@ type Game struct {
 	minimapDirty             bool
 	buildingRenderIndex      map[tileKey][]buildingRenderEntry
 	buildingRenderIndexDirty bool
+	terrainChunks            map[int]map[tileKey]terrainChunk
 }
 
 type tileKey struct {
@@ -82,6 +84,14 @@ type buildingRenderEntry struct {
 	visual         game.BuildingVisualComp
 	hasVisual      bool
 	animatedVisual bool
+}
+
+type terrainChunk struct {
+	img          *ebiten.Image
+	minVX, maxVX int
+	minVY, maxVY int
+	minSX, minSY float64
+	maxSX, maxSY float64
 }
 
 type GameOptions struct {
@@ -123,14 +133,15 @@ func NewGame(opts GameOptions) *Game {
 	}
 
 	g := &Game{
-		state:        state,
-		atlas:        atlas,
-		minimap:      ui.NewMinimap(float64(screenW-160-10), 10, 160, 160),
-		infoBar:      &ui.InfoBar{},
-		tooltip:      &ui.Tooltip{},
-		zoom:         1.0,
-		lastTime:     time.Now(),
-		minimapDirty: true,
+		state:         state,
+		atlas:         atlas,
+		minimap:       ui.NewMinimap(float64(screenW-160-10), 10, 160, 160),
+		infoBar:       &ui.InfoBar{},
+		tooltip:       &ui.Tooltip{},
+		zoom:          1.0,
+		lastTime:      time.Now(),
+		minimapDirty:  true,
+		terrainChunks: make(map[int]map[tileKey]terrainChunk),
 	}
 	g.markBuildingRenderIndexDirty()
 
@@ -256,6 +267,7 @@ func (g *Game) buildPanel() {
 			configureBuildingVisuals(gs, hasAnimationID(g.atlas.Animations))
 			g.state = gs
 			g.minimapDirty = true
+			g.invalidateTerrainChunks()
 			g.markBuildingRenderIndexDirty()
 		},
 	}
@@ -554,11 +566,13 @@ func (g *Game) handleWorldClick() {
 		if g.state.CanPlaceBuilding(btype, tx, ty) {
 			g.state.PlaceBuilding(btype, tx, ty)
 			g.minimapDirty = true
+			g.invalidateTerrainChunks()
 			g.markBuildingRenderIndexDirty()
 		}
 
 	case game.ModeRoad:
 		if g.state.PlaceRoad(tx, ty) != 0 {
+			g.invalidateTerrainChunks()
 			g.markBuildingRenderIndexDirty()
 		}
 
@@ -581,6 +595,7 @@ func (g *Game) handleWorldClick() {
 					g.state.DeleteBuilding(id)
 				}
 				g.minimapDirty = true
+				g.invalidateTerrainChunks()
 				g.markBuildingRenderIndexDirty()
 				break
 			}
@@ -648,42 +663,103 @@ func (g *Game) drawTerrain(screen *ebiten.Image) {
 	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
 	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, renderplan.TerrainCullMargin)
 
+	cacheRot := (4 - rot) % 4
+	for chunkMinVY := (minVY / terrainChunkSize) * terrainChunkSize; chunkMinVY <= maxVY; chunkMinVY += terrainChunkSize {
+		for chunkMinVX := (minVX / terrainChunkSize) * terrainChunkSize; chunkMinVX <= maxVX; chunkMinVX += terrainChunkSize {
+			chunk := g.terrainChunk(cacheRot, chunkMinVX, chunkMinVY)
+			if chunk.img == nil {
+				continue
+			}
+			drawX := (chunk.minSX - g.camX) * g.zoom
+			drawY := (chunk.minSY - g.camY) * g.zoom
+			w := (chunk.maxSX - chunk.minSX) * g.zoom
+			h := (chunk.maxSY - chunk.minSY) * g.zoom
+			if drawX+w < 0 || drawY+h < 0 || drawX > float64(screenW) || drawY > float64(screenH) {
+				continue
+			}
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Scale(g.zoom, g.zoom)
+			op.GeoM.Translate(drawX, drawY)
+			screen.DrawImage(chunk.img, op)
+		}
+	}
+}
+
+func (g *Game) invalidateTerrainChunks() {
+	g.terrainChunks = make(map[int]map[tileKey]terrainChunk)
+}
+
+func (g *Game) terrainChunk(rot, minVX, minVY int) terrainChunk {
+	if g.terrainChunks == nil {
+		g.terrainChunks = make(map[int]map[tileKey]terrainChunk)
+	}
+	if g.terrainChunks[rot] == nil {
+		g.terrainChunks[rot] = make(map[tileKey]terrainChunk)
+	}
+	key := tileKey{X: minVX, Y: minVY}
+	if chunk, ok := g.terrainChunks[rot][key]; ok {
+		return chunk
+	}
+	m := g.state.Map
+	viewW, viewH := rotatedMapSize(m.Width, m.Height, rot)
+	maxVX := min(viewW-1, minVX+terrainChunkSize-1)
+	maxVY := min(viewH-1, minVY+terrainChunkSize-1)
+	chunk := g.buildTerrainChunk(rot, minVX, maxVX, minVY, maxVY)
+	g.terrainChunks[rot][key] = chunk
+	return chunk
+}
+
+func (g *Game) buildTerrainChunk(rot, minVX, maxVX, minVY, maxVY int) terrainChunk {
+	minSX, minSY := math.Inf(1), math.Inf(1)
+	maxSX, maxSY := math.Inf(-1), math.Inf(-1)
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
-			mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
 			sx, sy := iso.TileToScreen(vx, vy, 0)
-			drawX := (sx - g.camX) * g.zoom
-			drawY := (sy - g.camY) * g.zoom
-
-			// Frustum cull
-			if drawX < -float64(core.TileWidth)*g.zoom || drawX > float64(screenW)+float64(core.TileWidth)*g.zoom {
-				continue
-			}
-			if drawY < -float64(core.TileHeight)*g.zoom*2 || drawY > float64(screenH)+float64(core.TileHeight)*g.zoom*2 {
-				continue
-			}
-
-			tile := m.GetTile(mx, my)
-			var img *ebiten.Image
-			switch tile {
-			case mapgen.TileWater:
-				img = g.atlas.Tiles["water"]
-			case mapgen.TileGrass:
-				img = g.atlas.Tiles["grass"]
-			case mapgen.TileSand:
-				img = g.atlas.Tiles["sand"]
-			case mapgen.TileForest:
-				img = g.atlas.Tiles["grass"]
-			}
-
-			if img != nil {
-				op := &ebiten.DrawImageOptions{}
-				op.GeoM.Translate(-float64(core.TileWidth)/2, 0)
-				op.GeoM.Scale(g.zoom, g.zoom)
-				op.GeoM.Translate(drawX, drawY)
-				screen.DrawImage(img, op)
-			}
+			minSX = math.Min(minSX, sx-float64(core.TileWidth)/2)
+			minSY = math.Min(minSY, sy)
+			maxSX = math.Max(maxSX, sx+float64(core.TileWidth)/2)
+			maxSY = math.Max(maxSY, sy+float64(core.TileHeight))
 		}
+	}
+
+	img := ebiten.NewImage(int(math.Ceil(maxSX-minSX)), int(math.Ceil(maxSY-minSY)))
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			mx, my := viewTileToMapTile(vx, vy, g.state.Map.Width, g.state.Map.Height, rot)
+			tile := g.state.Map.GetTile(mx, my)
+			tileImg := g.terrainTileImage(tile)
+			if tileImg == nil {
+				continue
+			}
+			sx, sy := iso.TileToScreen(vx, vy, 0)
+			op := &ebiten.DrawImageOptions{}
+			op.GeoM.Translate(-float64(core.TileWidth)/2, 0)
+			op.GeoM.Translate(sx-minSX, sy-minSY)
+			img.DrawImage(tileImg, op)
+		}
+	}
+
+	return terrainChunk{
+		img:   img,
+		minVX: minVX, maxVX: maxVX,
+		minVY: minVY, maxVY: maxVY,
+		minSX: minSX, minSY: minSY,
+		maxSX: maxSX, maxSY: maxSY,
+	}
+}
+
+func (g *Game) terrainTileImage(tile mapgen.TileType) *ebiten.Image {
+	switch tile {
+	case mapgen.TileWater:
+		return g.atlas.Tiles["water"]
+	case mapgen.TileGrass:
+		return g.atlas.Tiles["grass"]
+	case mapgen.TileSand:
+		return g.atlas.Tiles["sand"]
+	case mapgen.TileForest:
+		return g.atlas.Tiles["grass"]
+	default:
+		return nil
 	}
 }
 

@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	benchScreenW = 1280
-	benchScreenH = 720
+	benchScreenW          = 1280
+	benchScreenH          = 720
+	benchTerrainChunkSize = 16
 )
 
 type tileKey struct {
@@ -130,6 +131,21 @@ func TestLastgameTerrainCullMarginMatchesLegacyDrawnTiles(t *testing.T) {
 	}
 }
 
+func TestLastgameTerrainChunksReduceDrawSubmissions(t *testing.T) {
+	v := testLastgame(t)
+	drawnTiles, _ := resolveVisibleLastgameTerrainTiles(v, TerrainCullMargin)
+	chunks, coveredTiles := resolveVisibleLastgameTerrainChunks(v, TerrainCullMargin)
+	if chunks == 0 {
+		t.Fatal("expected visible terrain chunks")
+	}
+	if chunks >= drawnTiles {
+		t.Fatalf("visible terrain chunks = %d, want less than tile draws %d", chunks, drawnTiles)
+	}
+	if coveredTiles < drawnTiles {
+		t.Fatalf("chunk covered tiles = %d, want at least drawn tiles %d", coveredTiles, drawnTiles)
+	}
+}
+
 func BenchmarkUpdateLastgameSystems(b *testing.B) {
 	v := benchmarkLastgame(b)
 
@@ -190,6 +206,28 @@ func BenchmarkResolveVisibleLastgameTerrainTiles(b *testing.B) {
 	}
 	b.ReportMetric(float64(totalDrawn)/float64(b.N), "drawn_tiles/op")
 	b.ReportMetric(float64(totalCandidates)/float64(b.N), "candidates/op")
+}
+
+func BenchmarkResolveVisibleLastgameTerrainChunks(b *testing.B) {
+	v := benchmarkLastgame(b)
+	chunks, tiles := resolveVisibleLastgameTerrainChunks(v, TerrainCullMargin)
+	if chunks == 0 {
+		b.Fatal("expected visible terrain chunks in lastgame viewport")
+	}
+
+	totalChunks := 0
+	totalTiles := 0
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		chunks, tiles = resolveVisibleLastgameTerrainChunks(v, TerrainCullMargin)
+		totalChunks += chunks
+		totalTiles += tiles
+	}
+	if totalChunks == 0 {
+		b.Fatal("expected visible terrain chunks")
+	}
+	b.ReportMetric(float64(totalChunks)/float64(b.N), "chunks/op")
+	b.ReportMetric(float64(totalTiles)/float64(b.N), "covered_tiles/op")
 }
 
 func benchmarkLastgame(b *testing.B) *benchViewport {
@@ -409,4 +447,49 @@ func resolveVisibleLastgameTerrainTiles(v *benchViewport, margin float64) (int, 
 		}
 	}
 	return drawn, candidates
+}
+
+func resolveVisibleLastgameTerrainChunks(v *benchViewport, margin float64) (int, int) {
+	rot := v.state.Rotation
+	m := v.state.Map
+	viewW, viewH := RotatedMapSize(m.Width, m.Height, (4-rot)%4)
+	minVX, maxVX, minVY, maxVY := VisibleViewTileRangeWithMargin(v.camX, v.camY, v.zoom, viewW, viewH, benchScreenW, benchScreenH, margin)
+
+	chunks := 0
+	coveredTiles := 0
+	for chunkMinVY := 0; chunkMinVY < viewH; chunkMinVY += benchTerrainChunkSize {
+		chunkMaxVY := min(viewH-1, chunkMinVY+benchTerrainChunkSize-1)
+		for chunkMinVX := 0; chunkMinVX < viewW; chunkMinVX += benchTerrainChunkSize {
+			chunkMaxVX := min(viewW-1, chunkMinVX+benchTerrainChunkSize-1)
+			if chunkMaxVX < minVX || chunkMinVX > maxVX || chunkMaxVY < minVY || chunkMinVY > maxVY {
+				continue
+			}
+			minSX, minSY, maxSX, maxSY := terrainChunkScreenBounds(chunkMinVX, chunkMaxVX, chunkMinVY, chunkMaxVY)
+			drawX := (minSX - v.camX) * v.zoom
+			drawY := (minSY - v.camY) * v.zoom
+			w := (maxSX - minSX) * v.zoom
+			h := (maxSY - minSY) * v.zoom
+			if drawX+w < 0 || drawY+h < 0 || drawX > float64(benchScreenW) || drawY > float64(benchScreenH) {
+				continue
+			}
+			chunks++
+			coveredTiles += (chunkMaxVX - chunkMinVX + 1) * (chunkMaxVY - chunkMinVY + 1)
+		}
+	}
+	return chunks, coveredTiles
+}
+
+func terrainChunkScreenBounds(minVX, maxVX, minVY, maxVY int) (float64, float64, float64, float64) {
+	minSX, minSY := 1e30, 1e30
+	maxSX, maxSY := -1e30, -1e30
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			sx, sy := iso.TileToScreen(vx, vy, 0)
+			minSX = min(minSX, sx-float64(core.TileWidth)/2)
+			minSY = min(minSY, sy)
+			maxSX = max(maxSX, sx+float64(core.TileWidth)/2)
+			maxSY = max(maxSY, sy+float64(core.TileHeight))
+		}
+	}
+	return minSX, minSY, maxSX, maxSY
 }

@@ -104,6 +104,7 @@ var componentRegistry = map[string]reflect.Type{
 	"game.WorldPosComp":          reflect.TypeOf(WorldPosComp{}),
 	"game.BuildingComp":          reflect.TypeOf(BuildingComp{}),
 	"game.BuildingVisualComp":    reflect.TypeOf(BuildingVisualComp{}),
+	"game.NonBlockingComp":       reflect.TypeOf(NonBlockingComp{}),
 	"game.BuildingAnimationComp": reflect.TypeOf(BuildingAnimationComp{}),
 	"game.IslandComp":            reflect.TypeOf(IslandComp{}),
 	"game.BuildRangeComp":        reflect.TypeOf(BuildRangeComp{}),

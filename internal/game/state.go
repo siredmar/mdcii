@@ -38,8 +38,18 @@ type GameState struct {
 	IslandIDs            [][]int
 }
 
+// GameStateOptions controls optional world bootstrap behavior.
+type GameStateOptions struct {
+	SpawnForestTrees bool
+}
+
 // NewGameState creates a new game state from a generated map.
 func NewGameState(gameMap *mapgen.GameMap) *GameState {
+	return NewGameStateWithOptions(gameMap, GameStateOptions{SpawnForestTrees: true})
+}
+
+// NewGameStateWithOptions creates a new game state from a map.
+func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *GameState {
 	gs := &GameState{
 		World:           ecs.NewWorld(),
 		Map:             gameMap,
@@ -54,20 +64,21 @@ func NewGameState(gameMap *mapgen.GameMap) *GameState {
 
 	gs.DetectIslands()
 
-	// Create tree entities for forest tiles.
-	for y := 0; y < gameMap.Height; y++ {
-		for x := 0; x < gameMap.Width; x++ {
-			if gameMap.Tiles[y][x] == mapgen.TileForest {
-				gs.World.Spawn(
-					PositionComp{X: x, Y: y},
-					BuildingComp{
-						Type:   core.Tree,
-						Width:  1,
-						Height: 1,
-						Built:  true,
-					},
-					IslandComp{IslandID: gs.IslandIDs[y][x]},
-				)
+	if opts.SpawnForestTrees {
+		for y := 0; y < gameMap.Height; y++ {
+			for x := 0; x < gameMap.Width; x++ {
+				if gameMap.Tiles[y][x] == mapgen.TileForest {
+					gs.World.Spawn(
+						PositionComp{X: x, Y: y},
+						BuildingComp{
+							Type:   core.Tree,
+							Width:  1,
+							Height: 1,
+							Built:  true,
+						},
+						IslandComp{IslandID: gs.IslandIDs[y][x]},
+					)
+				}
 			}
 		}
 	}

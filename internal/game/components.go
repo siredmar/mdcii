@@ -34,6 +34,9 @@ type BuildingVisualComp struct {
 	HasAnchorOffset  bool
 }
 
+// NonBlockingComp marks visual entities that should not reserve map tiles.
+type NonBlockingComp struct{}
+
 // BuildingAnimationComp marks a visual that should advance animation frames.
 type BuildingAnimationComp struct{}
 

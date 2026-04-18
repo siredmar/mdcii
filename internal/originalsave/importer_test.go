@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
@@ -17,36 +18,48 @@ import (
 
 func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	island := &chunks.Island5{}
-	island.Width = 2
-	island.Height = 1
+	island.Width = 3
+	island.Height = 3
 	island.Posx = 3
 	island.Posy = 4
+	fields := make([]chunks.Field, island.Width*island.Height)
+	for i := range fields {
+		fields[i] = chunks.Field{Id: 0xFFFF}
+	}
+	fields[0] = chunks.Field{Id: 166, Posx: 0, Posy: 0}
+	fields[1] = chunks.Field{Id: 606, Posx: 1, Posy: 0, Orientation: 1, AnimationCount: 2}
+	fields[2] = chunks.Field{Id: 700, Posx: 2, Posy: 0}
+	fields[3] = chunks.Field{Id: 166, Posx: 0, Posy: 1}
+	fields[4] = chunks.Field{Id: 166, Posx: 1, Posy: 1}
+	fields[6] = chunks.Field{Id: 166, Posx: 0, Posy: 2}
+	fields[7] = chunks.Field{Id: 166, Posx: 1, Posy: 2}
 	island.Layers.Top = &chunks.IslandHouse{
-		Size: chunks.IslandDimensions{Width: 2, Height: 1},
-		Fields: []chunks.Field{
-			{Id: 166, Posx: 0, Posy: 0},
-			{Id: 606, Posx: 1, Posy: 0, Orientation: 1, AnimationCount: 2},
-		},
+		Size:   chunks.IslandDimensions{Width: 3, Height: 3},
+		Fields: fields,
 	}
 
 	catalog := &buildingscod.Buildings{
 		Buildings: map[int]*buildingscod.Building{
 			166: {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			606: {Id: 606, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 2, H: 2}},
+			606: {Id: 606, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			700: {Id: 700, Kind: buildingscod.KindForrest, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 		},
 	}
 	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
 
-	if state.Map.Width != 5 || state.Map.Height != 5 {
-		t.Fatalf("map size = %dx%d, want 5x5", state.Map.Width, state.Map.Height)
+	if state.Map.Width != 6 || state.Map.Height != 7 {
+		t.Fatalf("map size = %dx%d, want 6x7", state.Map.Width, state.Map.Height)
 	}
 	if got := state.Map.GetTile(3, 4); got != mapgen.TileGrass {
 		t.Fatalf("ground tile = %v, want grass", got)
 	}
+	if got := state.Map.GetTile(5, 4); got != mapgen.TileForest {
+		t.Fatalf("building tile = %v, want forest", got)
+	}
 
 	ids := state.World.Query("game.PositionComp", "game.BuildingVisualComp")
-	if len(ids) != 2 {
-		t.Fatalf("visual entity count = %d, want 2", len(ids))
+	if len(ids) != 7 {
+		t.Fatalf("visual entity count = %d, want 7", len(ids))
 	}
 	vis, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
 	if !ok {
@@ -55,6 +68,30 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || !vis.HasAnchorOffset {
 		t.Fatalf("visual = %+v, want atlas 606 frame 2 with explicit anchor", *vis)
 	}
+
+	if generatedTrees := countBuildingType(state, core.Tree); generatedTrees != 0 {
+		t.Fatalf("generated tree entities = %d, want 0", generatedTrees)
+	}
+	if !state.IsInBuildRange(3, 4) {
+		t.Fatal("imported island tile is outside build range")
+	}
+	if !state.CanPlaceBuilding(core.Woodcutter, 3, 5) {
+		t.Fatal("woodcutter should be placeable over non-blocking imported ground visuals")
+	}
+	if state.CanPlaceBuilding(core.Woodcutter, 4, 4) {
+		t.Fatal("woodcutter should not be placeable over imported building visuals")
+	}
+}
+
+func countBuildingType(state *game.GameState, btype core.BuildingType) int {
+	count := 0
+	for _, id := range state.World.Query("game.BuildingComp") {
+		bc, ok := ecs.GetComponent[game.BuildingComp](state.World, id)
+		if ok && bc.Type == btype {
+			count++
+		}
+	}
+	return count
 }
 
 func TestLoadGameStateFromInstalledAnnoSavegame(t *testing.T) {

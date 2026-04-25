@@ -162,6 +162,7 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 					HasAnchorOffset: true,
 				},
 				game.IslandComp{IslandID: islandID},
+				game.BuildingAnimationComp{},
 			}
 			if !importedVisualBlocksBuild(codBuilding.Kind) {
 				components = append(components, game.NonBlockingComp{})

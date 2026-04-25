@@ -14,7 +14,7 @@ func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
 		OriginalBuildingComp{CODID: 501, Kind: "Building", BuildSample: "Mill"},
 		IslandResourceComp{IslandID: 1, Wares: map[string]float64{"Wood": 2}, Capacity: 100, Providers: 2},
 		BuildingResourceComp{Wares: map[string]float64{"Flour": 3}, Capacity: 6},
-		OriginalProductionComp{Produces: "Flour", ProduceAmount: 1, Inputs: map[string]float64{"Grain": 2}, Interval: 18, Elapsed: 4, Active: true},
+		OriginalProductionComp{Produces: "Flour", ProduceAmount: 1, Inputs: map[string]float64{"Grain": 2}, DepositResource: "IronOre", DepositRemaining: 9, Interval: 18, Elapsed: 4, Active: true},
 	)
 
 	path := filepath.Join(t.TempDir(), "game.json")
@@ -34,7 +34,7 @@ func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
 	if !ok {
 		t.Fatal("missing production component")
 	}
-	if prod.Produces != "Flour" || prod.Inputs["Grain"] != 2 || prod.Elapsed != 4 || !prod.Active {
+	if prod.Produces != "Flour" || prod.Inputs["Grain"] != 2 || prod.DepositResource != "IronOre" || prod.DepositRemaining != 9 || prod.Elapsed != 4 || !prod.Active {
 		t.Fatalf("loaded production = %+v, want saved values", *prod)
 	}
 	res, ok := ecs.GetComponent[BuildingResourceComp](loaded.World, ids[0])

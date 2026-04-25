@@ -123,6 +123,7 @@ func copyIslandTiles(m *mapgen.GameMap, island *chunks.Island5, buildingCatalog 
 }
 
 func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingCatalog *buildingscod.Buildings) {
+	claimedDeposits := make(map[int]bool)
 	for y := 0; y < island.Height; y++ {
 		for x := 0; x < island.Width; x++ {
 			field := island.Layers.Top.Get(x, y)
@@ -145,6 +146,9 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			}
 
 			buildingResource, production := originalResourceComponents(codBuilding)
+			if production != nil && production.DepositResource != "" {
+				production.DepositRemaining = originalDepositStock(island, x, y, claimedDeposits)
+			}
 			components := []any{
 				game.PositionComp{X: wx, Y: wy},
 				game.BuildingComp{
@@ -217,7 +221,7 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 		produceAmount = 1
 	}
 	inputs := make(map[string]float64)
-	if raw := originalRawMaterialName(p.Rohstoff); raw != "" {
+	if raw := originalRawMaterialName(p.Rohstoff); raw != "" && originalRawMaterialRequiresStorage(p.Rohstoff, p.Ware) {
 		amount := float64(p.Rohmenge)
 		if amount <= 0 {
 			amount = 1
@@ -235,11 +239,41 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 			Wares:    make(map[string]float64),
 			Capacity: capacity,
 		}, &game.OriginalProductionComp{
-			Produces:      produces,
-			ProduceAmount: produceAmount,
-			Inputs:        inputs,
-			Interval:      float64(p.Interval),
+			Produces:        produces,
+			ProduceAmount:   produceAmount,
+			Inputs:          inputs,
+			DepositResource: originalOreDepositResource(p),
+			Interval:        float64(p.Interval),
 		}
+}
+
+func originalOreDepositResource(p buildingscod.HouseProductionType) string {
+	if p.Erzbergnr == "" || p.Erzbergnr == buildingscod.OreMountainUnset {
+		return ""
+	}
+	return originalWareName(p.Ware)
+}
+
+func originalDepositStock(island *chunks.Island5, localX, localY int, claimed map[int]bool) float64 {
+	bestIndex := -1
+	bestDistance := int(^uint(0) >> 1)
+	for index, deposit := range append(island.Eisenberg[:], island.Vulkanberg[:]...) {
+		if claimed[index] || deposit.Stock <= 0 {
+			continue
+		}
+		distance := abs(localX-deposit.Posx) + abs(localY-deposit.Posy)
+		if distance < bestDistance {
+			bestIndex = index
+			bestDistance = distance
+		}
+	}
+	if bestIndex < 0 {
+		return 0
+	}
+	claimed[bestIndex] = true
+	const stockUnitsPerTon = 256
+	deposits := append(island.Eisenberg[:], island.Vulkanberg[:]...)
+	return float64(deposits[bestIndex].Stock) / stockUnitsPerTon
 }
 
 func importedVisualDrawOffsetY(positionOffset int) int {
@@ -264,6 +298,13 @@ func positiveSize(width, height int) (int, int) {
 	return width, height
 }
 
+func abs(v int) int {
+	if v < 0 {
+		return -v
+	}
+	return v
+}
+
 func originalWareName(ware buildingscod.Ware) string {
 	switch ware {
 	case "", buildingscod.WareUnset, buildingscod.WareNoWare, buildingscod.WareAll:
@@ -279,6 +320,27 @@ func originalRawMaterialName(raw buildingscod.RawMaterial) string {
 		return ""
 	default:
 		return string(raw)
+	}
+}
+
+func originalRawMaterialRequiresStorage(raw buildingscod.RawMaterial, produces buildingscod.Ware) bool {
+	if string(raw) == string(produces) {
+		return false
+	}
+	switch raw {
+	case buildingscod.RawMaterialTree,
+		buildingscod.RawMaterialFish,
+		buildingscod.RawMaterialGrass,
+		buildingscod.RawMaterialWild,
+		buildingscod.RawMaterialSpicePlant,
+		buildingscod.RawMaterialTobaccoPlant,
+		buildingscod.RawMaterialCocoaPlant,
+		buildingscod.RawMaterialSugarCane,
+		buildingscod.RawMaterialCotton,
+		buildingscod.RawMaterialGrapes:
+		return false
+	default:
+		return true
 	}
 }
 

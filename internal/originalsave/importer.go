@@ -154,12 +154,13 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 					Built:    true,
 				},
 				game.BuildingVisualComp{
-					AtlasID:         field.Id,
-					AnimationFrame:  field.AnimationCount,
-					AnchorOffsetX:   anchorX,
-					AnchorOffsetY:   anchorY,
-					DrawOffsetY:     importedVisualDrawOffsetY(codBuilding.PositionOffset),
-					HasAnchorOffset: true,
+					AtlasID:                field.Id,
+					AnimationFrame:         field.AnimationCount,
+					AnimationFrameDuration: importedVisualAnimationFrameDuration(codBuilding.AnimationTime),
+					AnchorOffsetX:          anchorX,
+					AnchorOffsetY:          anchorY,
+					DrawOffsetY:            importedVisualDrawOffsetY(codBuilding.PositionOffset),
+					HasAnchorOffset:        true,
 				},
 				game.IslandComp{IslandID: islandID},
 				game.BuildingAnimationComp{},
@@ -179,6 +180,13 @@ func importedVisualBlocksBuild(kind buildingscod.Kind) bool {
 func importedVisualDrawOffsetY(positionOffset int) int {
 	const groundPositionOffset = 20
 	return groundPositionOffset - positionOffset
+}
+
+func importedVisualAnimationFrameDuration(animationTime int) float64 {
+	if animationTime <= 0 {
+		return 0
+	}
+	return float64(animationTime) / 1000
 }
 
 func positiveSize(width, height int) (int, int) {

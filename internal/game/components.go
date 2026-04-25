@@ -26,13 +26,14 @@ type BuildingComp struct {
 
 // BuildingVisualComp links a building entity to a texture-atlas building.
 type BuildingVisualComp struct {
-	AtlasID          int
-	AnimationFrame   int
-	AnimationElapsed float64
-	AnchorOffsetX    int
-	AnchorOffsetY    int
-	DrawOffsetY      int
-	HasAnchorOffset  bool
+	AtlasID                int
+	AnimationFrame         int
+	AnimationElapsed       float64
+	AnimationFrameDuration float64
+	AnchorOffsetX          int
+	AnchorOffsetY          int
+	DrawOffsetY            int
+	HasAnchorOffset        bool
 }
 
 // NonBlockingComp marks visual entities that should not reserve map tiles.

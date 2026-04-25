@@ -177,6 +177,29 @@ func TestUpdateBuildingAnimationsSkipsUnmarkedVisuals(t *testing.T) {
 	}
 }
 
+func TestUpdateBuildingAnimationsUsesPerVisualFrameDuration(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501, AnimationFrameDuration: 0.13}, BuildingAnimationComp{})
+
+	gs.UpdateBuildingAnimations(0.12)
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp")
+	}
+	if vis.AnimationFrame != 0 {
+		t.Fatalf("animation frame after 120ms = %d, want 0", vis.AnimationFrame)
+	}
+
+	gs.UpdateBuildingAnimations(0.01)
+	vis, ok = ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp")
+	}
+	if vis.AnimationFrame != 1 {
+		t.Fatalf("animation frame after 130ms = %d, want 1", vis.AnimationFrame)
+	}
+}
+
 func TestBuildingDrawDepthUsesFullFootprint(t *testing.T) {
 	pos := PositionComp{X: 4, Y: 4}
 

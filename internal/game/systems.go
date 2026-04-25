@@ -22,6 +22,150 @@ func (gs *GameState) UpdateProduction(dt float64) {
 		}
 		ecs.SetComponent(gs.World, id, *p)
 	}
+	gs.UpdateOriginalProduction(dt)
+}
+
+// UpdateOriginalProduction advances decoded haeuser.cod producers.
+func (gs *GameState) UpdateOriginalProduction(dt float64) {
+	ids := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp")
+	for _, id := range ids {
+		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		islandRes, islandResID, _ := gs.originalProductionIslandResources(id)
+		gs.moveOriginalOutputToIsland(prod, res, islandRes)
+
+		canProduce := originalCanProduce(prod, res, islandRes)
+		prod.Active = canProduce
+		gs.setOriginalProductionAnimation(id, canProduce)
+		if !canProduce || prod.Interval <= 0 {
+			ecs.SetComponent(gs.World, id, *prod)
+			ecs.SetComponent(gs.World, id, *res)
+			if islandRes != nil && islandResID != 0 {
+				ecs.SetComponent(gs.World, islandResID, *islandRes)
+			}
+			continue
+		}
+
+		prod.Elapsed += dt
+		for prod.Elapsed >= prod.Interval && originalCanProduce(prod, res, islandRes) {
+			prod.Elapsed -= prod.Interval
+			consumeOriginalInputs(prod, res, islandRes)
+			if res.Wares == nil {
+				res.Wares = make(map[string]float64)
+			}
+			res.Wares[prod.Produces] += prod.ProduceAmount
+			if res.Capacity > 0 && res.Wares[prod.Produces] > res.Capacity {
+				res.Wares[prod.Produces] = res.Capacity
+			}
+			gs.moveOriginalOutputToIsland(prod, res, islandRes)
+		}
+		prod.Active = originalCanProduce(prod, res, islandRes)
+		gs.setOriginalProductionAnimation(id, prod.Active)
+		ecs.SetComponent(gs.World, id, *prod)
+		ecs.SetComponent(gs.World, id, *res)
+		if islandRes != nil && islandResID != 0 {
+			ecs.SetComponent(gs.World, islandResID, *islandRes)
+		}
+	}
+}
+
+func (gs *GameState) originalProductionIslandResources(id ecs.EntityID) (*IslandResourceComp, ecs.EntityID, bool) {
+	ic, ok := ecs.GetComponent[IslandComp](gs.World, id)
+	if !ok {
+		return nil, 0, false
+	}
+	return gs.IslandResources(ic.IslandID)
+}
+
+func originalCanProduce(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) bool {
+	if prod.Produces == "" || prod.ProduceAmount <= 0 {
+		return false
+	}
+	if res.Wares == nil {
+		res.Wares = make(map[string]float64)
+	}
+	if res.Capacity > 0 && res.Wares[prod.Produces]+prod.ProduceAmount > res.Capacity {
+		return false
+	}
+	for ware, amount := range prod.Inputs {
+		if amount <= 0 {
+			continue
+		}
+		available := res.Wares[ware]
+		if islandRes != nil {
+			if islandRes.Wares == nil {
+				islandRes.Wares = make(map[string]float64)
+			}
+			available += islandRes.Wares[ware]
+		}
+		if available < amount {
+			return false
+		}
+	}
+	return true
+}
+
+func consumeOriginalInputs(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) {
+	if res.Wares == nil {
+		res.Wares = make(map[string]float64)
+	}
+	if islandRes != nil && islandRes.Wares == nil {
+		islandRes.Wares = make(map[string]float64)
+	}
+	for ware, amount := range prod.Inputs {
+		if amount <= 0 {
+			continue
+		}
+		fromLocal := math.Min(res.Wares[ware], amount)
+		res.Wares[ware] -= fromLocal
+		remaining := amount - fromLocal
+		if islandRes != nil && remaining > 0 {
+			islandRes.Wares[ware] -= remaining
+			if islandRes.Wares[ware] < 0 {
+				islandRes.Wares[ware] = 0
+			}
+		}
+	}
+}
+
+func (gs *GameState) moveOriginalOutputToIsland(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) {
+	if islandRes == nil || prod.Produces == "" {
+		return
+	}
+	if res.Wares == nil {
+		res.Wares = make(map[string]float64)
+	}
+	if islandRes.Wares == nil {
+		islandRes.Wares = make(map[string]float64)
+	}
+	stock := res.Wares[prod.Produces]
+	if stock <= 0 {
+		return
+	}
+	space := math.Inf(1)
+	if islandRes.Capacity > 0 {
+		space = islandRes.Capacity - islandRes.Wares[prod.Produces]
+	}
+	if space <= 0 {
+		return
+	}
+	amount := math.Min(stock, space)
+	res.Wares[prod.Produces] -= amount
+	islandRes.Wares[prod.Produces] += amount
+}
+
+func (gs *GameState) setOriginalProductionAnimation(id ecs.EntityID, active bool) {
+	if active {
+		gs.World.Set(id, BuildingAnimationComp{})
+		return
+	}
+	gs.World.Remove(id, "game.BuildingAnimationComp")
 }
 
 func (gs *GameState) UpdateBuildingAnimations(dt float64) {

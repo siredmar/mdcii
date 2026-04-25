@@ -85,6 +85,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 
 	switch btype {
 	case core.Harbor:
+		gs.AddIslandCapacityProvider(islandID)
 		gs.World.Set(id, StorageComp{
 			Wares:    make(map[core.WareType]float64),
 			Capacity: 50,
@@ -106,6 +107,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		}
 
 	case core.Marketplace:
+		gs.AddIslandCapacityProvider(islandID)
 		gs.World.Set(id, StorageComp{
 			Wares:    make(map[core.WareType]float64),
 			Capacity: 50,
@@ -184,10 +186,14 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 	}
 
 	if bc.Type == core.Harbor && hasIsland {
+		gs.RemoveIslandCapacityProvider(ic.IslandID)
 		if info, ok := gs.Islands[ic.IslandID]; ok && info.HarborID == id {
 			info.HasHarbor = false
 			info.HarborID = 0
 		}
+	}
+	if bc.Type == core.Marketplace && hasIsland {
+		gs.RemoveIslandCapacityProvider(ic.IslandID)
 	}
 
 	hc, hasHarbor := ecs.GetComponent[HarborComp](gs.World, id)
@@ -237,6 +243,12 @@ func (gs *GameState) buildingAt(x, y int) ecs.EntityID {
 		}
 	}
 	return 0
+}
+
+// GetBuildingAtTile returns the building occupying tile (x, y), if any.
+func (gs *GameState) GetBuildingAtTile(x, y int) (ecs.EntityID, bool) {
+	id := gs.buildingAt(x, y)
+	return id, id != 0
 }
 
 // adjacentToWater checks if any tile along the perimeter of the building footprint

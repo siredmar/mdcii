@@ -144,6 +144,7 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 				islandID = state.IslandIDs[wy][wx]
 			}
 
+			buildingResource, production := originalResourceComponents(codBuilding)
 			components := []any{
 				game.PositionComp{X: wx, Y: wy},
 				game.BuildingComp{
@@ -163,8 +164,22 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 					HasAnchorOffset:        true,
 				},
 				game.IslandComp{IslandID: islandID},
+				game.OriginalBuildingComp{
+					CODID:       codBuilding.Id,
+					Kind:        codBuilding.Kind.String(),
+					BuildSample: string(codBuilding.BuildSample),
+				},
 			}
-			if importedVisualAnimates(codBuilding) {
+			if buildingResource != nil {
+				components = append(components, *buildingResource)
+			}
+			if production != nil {
+				components = append(components, *production)
+			}
+			if originalCapacityProvider(codBuilding) {
+				state.AddIslandCapacityProvider(islandID)
+			}
+			if importedVisualAnimates(codBuilding) && production == nil {
 				components = append(components, game.BuildingAnimationComp{})
 			}
 			if !importedVisualBlocksBuild(codBuilding.Kind) {
@@ -181,6 +196,50 @@ func importedVisualBlocksBuild(kind buildingscod.Kind) bool {
 
 func importedVisualAnimates(codBuilding *buildingscod.Building) bool {
 	return codBuilding.AnimationTime > 0 && codBuilding.AnimationAmount > 1
+}
+
+func originalCapacityProvider(codBuilding *buildingscod.Building) bool {
+	return codBuilding.BuildSample == buildingscod.BuildSampleWarehouse || codBuilding.BuildSample == buildingscod.BuildSampleMarket
+}
+
+func originalResourceComponents(codBuilding *buildingscod.Building) (*game.BuildingResourceComp, *game.OriginalProductionComp) {
+	p := codBuilding.HouseProduction
+	produces := originalWareName(p.Ware)
+	if produces == "" || p.Interval <= 0 {
+		return nil, nil
+	}
+	capacity := float64(p.Maxlager)
+	if capacity <= 0 {
+		capacity = 1
+	}
+	produceAmount := float64(p.Prodmenge)
+	if produceAmount <= 0 {
+		produceAmount = 1
+	}
+	inputs := make(map[string]float64)
+	if raw := originalRawMaterialName(p.Rohstoff); raw != "" {
+		amount := float64(p.Rohmenge)
+		if amount <= 0 {
+			amount = 1
+		}
+		inputs[raw] = amount
+	}
+	if material := originalMaterialName(p.Workstoff); material != "" {
+		amount := float64(p.Workmenge)
+		if amount <= 0 {
+			amount = 1
+		}
+		inputs[material] += amount
+	}
+	return &game.BuildingResourceComp{
+			Wares:    make(map[string]float64),
+			Capacity: capacity,
+		}, &game.OriginalProductionComp{
+			Produces:      produces,
+			ProduceAmount: produceAmount,
+			Inputs:        inputs,
+			Interval:      float64(p.Interval),
+		}
 }
 
 func importedVisualDrawOffsetY(positionOffset int) int {
@@ -203,6 +262,33 @@ func positiveSize(width, height int) (int, int) {
 		height = 1
 	}
 	return width, height
+}
+
+func originalWareName(ware buildingscod.Ware) string {
+	switch ware {
+	case "", buildingscod.WareUnset, buildingscod.WareNoWare, buildingscod.WareAll:
+		return ""
+	default:
+		return string(ware)
+	}
+}
+
+func originalRawMaterialName(raw buildingscod.RawMaterial) string {
+	switch raw {
+	case "", buildingscod.RawMaterialUnset, buildingscod.RawMaterialNoWare, buildingscod.RawMaterialAll:
+		return ""
+	default:
+		return string(raw)
+	}
+}
+
+func originalMaterialName(material buildingscod.Material) string {
+	switch material {
+	case "", buildingscod.MaterialUnset:
+		return ""
+	default:
+		return string(material)
+	}
 }
 
 func tileTypeForKind(kind buildingscod.Kind) mapgen.TileType {

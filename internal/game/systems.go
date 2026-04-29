@@ -16,9 +16,17 @@ func (gs *GameState) UpdateProduction(dt float64) {
 		if !ok {
 			continue
 		}
+		if p.Stock < p.MaxStock {
+			gs.World.Set(id, BuildingAnimationComp{})
+		} else {
+			gs.World.Remove(id, "game.BuildingAnimationComp")
+		}
 		p.Stock += p.Rate * dt
 		if p.Stock > p.MaxStock {
 			p.Stock = p.MaxStock
+		}
+		if p.Stock >= p.MaxStock {
+			gs.World.Remove(id, "game.BuildingAnimationComp")
 		}
 		ecs.SetComponent(gs.World, id, *p)
 	}

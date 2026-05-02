@@ -57,6 +57,23 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 2, CenterY: 2})
 	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)
 
+	if _, ok := ecs.GetComponent[ProducerComp](gs.World, id); ok {
+		t.Fatal("placed woodcutter should use original COD production, not legacy ProducerComp")
+	}
+	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	if !ok {
+		t.Fatal("placed woodcutter missing original production")
+	}
+	if prod.Produces != "Wood" || prod.Interval != 8 || prod.ProduceAmount != 1 {
+		t.Fatalf("placed woodcutter production = %+v, want COD wood every 8", *prod)
+	}
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("placed woodcutter missing building resources")
+	}
+	if res.Capacity != 10 {
+		t.Fatalf("placed woodcutter capacity = %.0f, want COD cap 10", res.Capacity)
+	}
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("placed producer should not animate before production update")
 	}
@@ -66,7 +83,16 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 		t.Fatal("placed producer should animate while stock has capacity")
 	}
 
-	gs.UpdateProduction(100)
+	gs.UpdateProduction(7)
+	res, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("placed woodcutter missing building resources after tick")
+	}
+	if got := res.Wares["Wood"]; got != 1 {
+		t.Fatalf("wood after one COD interval = %.0f, want 1", got)
+	}
+
+	gs.UpdateProduction(72)
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("placed producer should stop animating when stock is full")
 	}

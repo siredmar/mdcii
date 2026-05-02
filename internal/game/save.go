@@ -12,12 +12,13 @@ import (
 
 // SaveData is the top-level serialization format.
 type SaveData struct {
-	MapSeed   int64         `json:"map_seed"`
-	MapWidth  int           `json:"map_width"`
-	MapHeight int           `json:"map_height"`
-	Rotation  int           `json:"rotation"`
-	BuildRot  int           `json:"build_rotation"`
-	Entities  []SavedEntity `json:"entities"`
+	MapSeed   int64             `json:"map_seed"`
+	MapWidth  int               `json:"map_width"`
+	MapHeight int               `json:"map_height"`
+	MapTiles  []mapgen.TileType `json:"map_tiles,omitempty"`
+	Rotation  int               `json:"rotation"`
+	BuildRot  int               `json:"build_rotation"`
+	Entities  []SavedEntity     `json:"entities"`
 }
 
 // SavedEntity stores one entity and all its components.
@@ -32,6 +33,7 @@ func (gs *GameState) SaveGame(filename string) error {
 		MapSeed:   gs.Map.Seed,
 		MapWidth:  gs.Map.Width,
 		MapHeight: gs.Map.Height,
+		MapTiles:  flattenMapTiles(gs.Map),
 		Rotation:  gs.Rotation,
 		BuildRot:  gs.BuildRotation,
 	}
@@ -77,8 +79,11 @@ func LoadGame(filename string) (*GameState, error) {
 		return nil, fmt.Errorf("unmarshal save data: %w", err)
 	}
 
-	m := mapgen.GenerateMap(sd.MapWidth, sd.MapHeight, sd.MapSeed)
-	gs := NewGameState(m)
+	m, err := mapFromSaveData(sd)
+	if err != nil {
+		return nil, err
+	}
+	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
 	gs.Rotation = sd.Rotation
 	gs.BuildRotation = sd.BuildRot
 
@@ -96,6 +101,34 @@ func LoadGame(filename string) (*GameState, error) {
 	}
 
 	return gs, nil
+}
+
+func flattenMapTiles(m *mapgen.GameMap) []mapgen.TileType {
+	tiles := make([]mapgen.TileType, 0, m.Width*m.Height)
+	for y := 0; y < m.Height; y++ {
+		tiles = append(tiles, m.Tiles[y]...)
+	}
+	return tiles
+}
+
+func mapFromSaveData(sd SaveData) (*mapgen.GameMap, error) {
+	if len(sd.MapTiles) == 0 {
+		return mapgen.GenerateMap(sd.MapWidth, sd.MapHeight, sd.MapSeed), nil
+	}
+	if len(sd.MapTiles) != sd.MapWidth*sd.MapHeight {
+		return nil, fmt.Errorf("invalid map tile count: got %d, want %d", len(sd.MapTiles), sd.MapWidth*sd.MapHeight)
+	}
+	m := &mapgen.GameMap{
+		Width:  sd.MapWidth,
+		Height: sd.MapHeight,
+		Seed:   sd.MapSeed,
+		Tiles:  make([][]mapgen.TileType, sd.MapHeight),
+	}
+	for y := 0; y < sd.MapHeight; y++ {
+		m.Tiles[y] = make([]mapgen.TileType, sd.MapWidth)
+		copy(m.Tiles[y], sd.MapTiles[y*sd.MapWidth:(y+1)*sd.MapWidth])
+	}
+	return m, nil
 }
 
 // componentRegistry maps serialized type names to their reflect.Type for deserialization.

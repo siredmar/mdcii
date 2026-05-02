@@ -170,6 +170,34 @@ func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 	}
 }
 
+func TestGetBuildingAtTileReturnsUniqueEntityForFullFootprint(t *testing.T) {
+	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs.World.Spawn(BuildRangeComp{Range: 20, CenterX: 5, CenterY: 5})
+	id := gs.PlaceBuildingRotated(core.Marketplace, 2, 3, 0)
+
+	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building comp")
+	}
+	for dy := 0; dy < bc.Height; dy++ {
+		for dx := 0; dx < bc.Width; dx++ {
+			got, found := gs.GetBuildingAtTile(2+dx, 3+dy)
+			if !found || got != id {
+				t.Fatalf("building at footprint tile %d,%d = %d found=%v, want %d", 2+dx, 3+dy, got, found, id)
+			}
+		}
+	}
+
+	visualID := gs.World.Spawn(
+		PositionComp{X: 0, Y: 0},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		NonBlockingComp{},
+	)
+	if got, found := gs.GetBuildingAtTile(0, 0); found {
+		t.Fatalf("non-blocking visual %d selected as building %d", visualID, got)
+	}
+}
+
 func TestUpdateBuildingAnimationsAdvancesFrame(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501}, BuildingAnimationComp{})

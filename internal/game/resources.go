@@ -34,11 +34,6 @@ func (gs *GameState) RemoveIslandCapacityProvider(islandID int) {
 	if res.Capacity < 0 {
 		res.Capacity = 0
 	}
-	for ware, amount := range res.Wares {
-		if amount > res.Capacity {
-			res.Wares[ware] = res.Capacity
-		}
-	}
 	ecs.SetComponent(gs.World, id, *res)
 }
 

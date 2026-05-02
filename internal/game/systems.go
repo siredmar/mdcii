@@ -341,16 +341,22 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 
 // cartDepositGoods deposits carried goods into the home building's storage.
 func (gs *GameState) cartDepositGoods(cart *CartComp) {
+	deposited := cart.Amount
 	st, ok := ecs.GetComponent[StorageComp](gs.World, cart.OwnerID)
 	if ok {
 		if st.Wares == nil {
 			st.Wares = make(map[core.WareType]float64)
 		}
+		before := st.Wares[cart.Carrying]
 		st.Wares[cart.Carrying] += cart.Amount
 		if st.Capacity > 0 && st.Wares[cart.Carrying] > st.Capacity {
 			st.Wares[cart.Carrying] = st.Capacity
 		}
+		deposited = st.Wares[cart.Carrying] - before
 		ecs.SetComponent(gs.World, cart.OwnerID, *st)
+	}
+	if ic, ok := ecs.GetComponent[IslandComp](gs.World, cart.OwnerID); ok {
+		gs.AddIslandWare(ic.IslandID, cart.Carrying, deposited)
 	}
 
 	cart.Carrying = 0

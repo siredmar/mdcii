@@ -225,9 +225,6 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 		if !ok {
 			continue
 		}
-		if _, ok := originalCartWareType(prod.Produces); !ok {
-			continue
-		}
 		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
 		if !ok || res.Wares[prod.Produces] < 1.0 {
 			continue
@@ -327,6 +324,7 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	ecs.SetComponent(gs.World, cart.TargetID, *p)
 
 	cart.Carrying = p.Produces
+	cart.CarryingWare = core.WareNames[p.Produces]
 	cart.Amount = amount
 
 	reversed := make([]core.TileCoord, len(cart.Path))
@@ -346,12 +344,6 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 		cart.Path = nil
 		return
 	}
-	wareType, ok := originalCartWareType(prod.Produces)
-	if !ok {
-		cart.State = CartIdle
-		cart.Path = nil
-		return
-	}
 	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, cart.TargetID)
 	if !ok || res.Wares[prod.Produces] < 1.0 {
 		cart.State = CartIdle
@@ -366,7 +358,11 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 	res.Wares[prod.Produces] -= amount
 	ecs.SetComponent(gs.World, cart.TargetID, *res)
 
-	cart.Carrying = wareType
+	cart.Carrying = 0
+	if wareType, ok := originalCartWareType(prod.Produces); ok {
+		cart.Carrying = wareType
+	}
+	cart.CarryingWare = prod.Produces
 	cart.Amount = amount
 	reversed := make([]core.TileCoord, len(cart.Path))
 	for i, tc := range cart.Path {
@@ -391,27 +387,41 @@ func originalCartWareType(ware string) (core.WareType, bool) {
 	}
 }
 
+func cartWareName(cart *CartComp) string {
+	if cart.CarryingWare != "" {
+		return cart.CarryingWare
+	}
+	return core.WareNames[cart.Carrying]
+}
+
 // cartDepositGoods deposits carried goods into the home building's storage.
 func (gs *GameState) cartDepositGoods(cart *CartComp) {
 	deposited := cart.Amount
+	wareName := cartWareName(cart)
+	storageWare, canStoreLegacy := originalCartWareType(wareName)
+	if wareName == core.WareNames[cart.Carrying] && wareName != "" {
+		storageWare = cart.Carrying
+		canStoreLegacy = true
+	}
 	st, ok := ecs.GetComponent[StorageComp](gs.World, cart.OwnerID)
-	if ok {
+	if ok && canStoreLegacy {
 		if st.Wares == nil {
 			st.Wares = make(map[core.WareType]float64)
 		}
-		before := st.Wares[cart.Carrying]
-		st.Wares[cart.Carrying] += cart.Amount
-		if st.Capacity > 0 && st.Wares[cart.Carrying] > st.Capacity {
-			st.Wares[cart.Carrying] = st.Capacity
+		before := st.Wares[storageWare]
+		st.Wares[storageWare] += cart.Amount
+		if st.Capacity > 0 && st.Wares[storageWare] > st.Capacity {
+			st.Wares[storageWare] = st.Capacity
 		}
-		deposited = st.Wares[cart.Carrying] - before
+		deposited = st.Wares[storageWare] - before
 		ecs.SetComponent(gs.World, cart.OwnerID, *st)
 	}
 	if ic, ok := ecs.GetComponent[IslandComp](gs.World, cart.OwnerID); ok {
-		gs.AddIslandWare(ic.IslandID, cart.Carrying, deposited)
+		gs.AddIslandWareName(ic.IslandID, wareName, deposited)
 	}
 
 	cart.Carrying = 0
+	cart.CarryingWare = ""
 	cart.Amount = 0
 	cart.Path = nil
 	cart.PathIdx = 0

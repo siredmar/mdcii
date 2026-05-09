@@ -80,3 +80,24 @@ func (gs *GameState) AddIslandWare(islandID int, ware core.WareType, amount floa
 	ecs.SetComponent(gs.World, id, *res)
 	return amount
 }
+
+func (gs *GameState) RemoveIslandWare(islandID int, ware core.WareType, amount float64) float64 {
+	if amount <= 0 {
+		return 0
+	}
+	res, id, ok := gs.IslandResources(islandID)
+	if !ok {
+		return 0
+	}
+	name := core.WareNames[ware]
+	if name == "" {
+		return 0
+	}
+	available := res.Wares[name]
+	if amount > available {
+		amount = available
+	}
+	res.Wares[name] -= amount
+	ecs.SetComponent(gs.World, id, *res)
+	return amount
+}

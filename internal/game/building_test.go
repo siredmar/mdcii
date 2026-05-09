@@ -372,16 +372,16 @@ func TestOriginalProductionUsesIslandStorage(t *testing.T) {
 	if got := resComp.Wares["Wood"]; got != 0 {
 		t.Fatalf("expected wood consumed from island, got %.0f", got)
 	}
-	if got := resComp.Wares["Iron"]; got != 1 {
-		t.Fatalf("expected iron deposited on island, got %.0f", got)
+	if got := resComp.Wares["Iron"]; got != 0 {
+		t.Fatalf("expected iron to stay local until carried, got island iron %.0f", got)
 	}
 
 	local, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing building resources")
 	}
-	if got := local.Wares["Iron"]; got != 0 {
-		t.Fatalf("expected produced iron moved from building to island, got %.0f", got)
+	if got := local.Wares["Iron"]; got != 1 {
+		t.Fatalf("expected produced iron in building storage, got %.0f", got)
 	}
 }
 
@@ -426,8 +426,15 @@ func TestOriginalProductionRequiresAllInputs(t *testing.T) {
 	if !ok {
 		t.Fatal("expected island resources after production")
 	}
-	if resComp.Wares["Iron"] != 1 || resComp.Wares["IronOre"] != 0 || resComp.Wares["Wood"] != 0 {
-		t.Fatalf("smelter wares after providing wood = %+v, want iron=1 ore=0 wood=0", resComp.Wares)
+	if resComp.Wares["Iron"] != 0 || resComp.Wares["IronOre"] != 0 || resComp.Wares["Wood"] != 0 {
+		t.Fatalf("smelter island wares after providing wood = %+v, want iron=0 ore=0 wood=0", resComp.Wares)
+	}
+	local, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing smelter resources")
+	}
+	if local.Wares["Iron"] != 1 {
+		t.Fatalf("smelter local iron = %.0f, want 1", local.Wares["Iron"])
 	}
 }
 
@@ -494,6 +501,46 @@ func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
 	}
 	if got := res.Wares["Wood"]; got != 50 {
 		t.Fatalf("island wood should cap at 50, got %.0f", got)
+	}
+}
+
+func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+	)
+	gs.AddIslandCapacityProvider(1)
+	targetID := gs.World.Spawn(
+		BuildingResourceComp{Wares: map[string]float64{"Wood": 8}, Capacity: 10},
+		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+	)
+
+	cart := &CartComp{
+		OwnerID:  ownerID,
+		TargetID: targetID,
+		Path:     []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 2}},
+	}
+	gs.cartPickupGoods(cart)
+
+	if cart.State != CartReturning || cart.Carrying != core.Wood || cart.Amount != 5 {
+		t.Fatalf("cart after pickup = %+v, want returning with 5 wood", *cart)
+	}
+	producerRes, ok := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
+	if !ok {
+		t.Fatal("missing producer resources")
+	}
+	if got := producerRes.Wares["Wood"]; got != 3 {
+		t.Fatalf("producer wood after pickup = %.0f, want 3", got)
+	}
+
+	gs.cartDepositGoods(cart)
+	islandRes, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	if got := islandRes.Wares["Wood"]; got != 5 {
+		t.Fatalf("island wood after original pickup deposit = %.0f, want 5", got)
 	}
 }
 

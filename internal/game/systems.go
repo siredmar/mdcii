@@ -46,7 +46,6 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 			continue
 		}
 		islandRes, islandResID, _ := gs.originalProductionIslandResources(id)
-		gs.moveOriginalOutputToIsland(prod, res, islandRes)
 
 		canProduce := originalCanProduce(prod, res, islandRes)
 		prod.Active = canProduce
@@ -72,7 +71,6 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 			if res.Capacity > 0 && res.Wares[prod.Produces] > res.Capacity {
 				res.Wares[prod.Produces] = res.Capacity
 			}
-			gs.moveOriginalOutputToIsland(prod, res, islandRes)
 		}
 		prod.Active = originalCanProduce(prod, res, islandRes)
 		gs.setOriginalProductionAnimation(id, prod.Active)
@@ -156,32 +154,6 @@ func consumeOriginalDeposit(prod *OriginalProductionComp) {
 	}
 }
 
-func (gs *GameState) moveOriginalOutputToIsland(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) {
-	if islandRes == nil || prod.Produces == "" {
-		return
-	}
-	if res.Wares == nil {
-		res.Wares = make(map[string]float64)
-	}
-	if islandRes.Wares == nil {
-		islandRes.Wares = make(map[string]float64)
-	}
-	stock := res.Wares[prod.Produces]
-	if stock <= 0 {
-		return
-	}
-	space := math.Inf(1)
-	if islandRes.Capacity > 0 {
-		space = islandRes.Capacity - islandRes.Wares[prod.Produces]
-	}
-	if space <= 0 {
-		return
-	}
-	amount := math.Min(stock, space)
-	res.Wares[prod.Produces] -= amount
-	islandRes.Wares[prod.Produces] += amount
-}
-
 func (gs *GameState) setOriginalProductionAnimation(id ecs.EntityID, active bool) {
 	if active {
 		gs.World.Set(id, BuildingAnimationComp{})
@@ -247,7 +219,36 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 	}
 	homeTile := core.TileCoord{X: homePos.X, Y: homePos.Y}
 
-	prodIDs := gs.World.Query("game.ProducerComp", "game.PositionComp")
+	prodIDs := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp")
+	for _, pid := range prodIDs {
+		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, pid)
+		if !ok {
+			continue
+		}
+		if _, ok := originalCartWareType(prod.Produces); !ok {
+			continue
+		}
+		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
+		if !ok || res.Wares[prod.Produces] < 1.0 {
+			continue
+		}
+		pos, ok := ecs.GetComponent[PositionComp](gs.World, pid)
+		if !ok {
+			continue
+		}
+		target := core.TileCoord{X: pos.X, Y: pos.Y}
+		path := gs.FindPath(homeTile, target)
+		if path != nil {
+			cart.State = CartGoingToProducer
+			cart.TargetID = pid
+			cart.Path = path
+			cart.PathIdx = 0
+			cart.Progress = 0
+			return
+		}
+	}
+
+	prodIDs = gs.World.Query("game.ProducerComp", "game.PositionComp")
 	for _, pid := range prodIDs {
 		p, ok := ecs.GetComponent[ProducerComp](gs.World, pid)
 		if !ok || p.Stock < 1.0 {
@@ -314,8 +315,7 @@ func (gs *GameState) cartMoveAlongPath(cartID ecs.EntityID, cart *CartComp, dt f
 func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	p, ok := ecs.GetComponent[ProducerComp](gs.World, cart.TargetID)
 	if !ok {
-		cart.State = CartIdle
-		cart.Path = nil
+		gs.cartPickupOriginalGoods(cart)
 		return
 	}
 
@@ -337,6 +337,58 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	cart.PathIdx = 0
 	cart.Progress = 0
 	cart.State = CartReturning
+}
+
+func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
+	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, cart.TargetID)
+	if !ok {
+		cart.State = CartIdle
+		cart.Path = nil
+		return
+	}
+	wareType, ok := originalCartWareType(prod.Produces)
+	if !ok {
+		cart.State = CartIdle
+		cart.Path = nil
+		return
+	}
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, cart.TargetID)
+	if !ok || res.Wares[prod.Produces] < 1.0 {
+		cart.State = CartIdle
+		cart.Path = nil
+		return
+	}
+
+	amount := res.Wares[prod.Produces]
+	if amount > 5.0 {
+		amount = 5.0
+	}
+	res.Wares[prod.Produces] -= amount
+	ecs.SetComponent(gs.World, cart.TargetID, *res)
+
+	cart.Carrying = wareType
+	cart.Amount = amount
+	reversed := make([]core.TileCoord, len(cart.Path))
+	for i, tc := range cart.Path {
+		reversed[len(cart.Path)-1-i] = tc
+	}
+	cart.Path = reversed
+	cart.PathIdx = 0
+	cart.Progress = 0
+	cart.State = CartReturning
+}
+
+func originalCartWareType(ware string) (core.WareType, bool) {
+	switch ware {
+	case "Wood":
+		return core.Wood, true
+	case "Food":
+		return core.Food, true
+	case "Stones", "Stone":
+		return core.Stone, true
+	default:
+		return 0, false
+	}
 }
 
 // cartDepositGoods deposits carried goods into the home building's storage.

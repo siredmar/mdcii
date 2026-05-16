@@ -74,6 +74,13 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 	if res.Capacity != 10 {
 		t.Fatalf("placed woodcutter capacity = %.0f, want COD cap 10", res.Capacity)
 	}
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("placed woodcutter missing visual")
+	}
+	if vis.AnimationFrameDuration != 2 {
+		t.Fatalf("placed woodcutter animation frame duration = %.1f, want 2s from COD interval/frames", vis.AnimationFrameDuration)
+	}
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("placed producer should not animate before production update")
 	}

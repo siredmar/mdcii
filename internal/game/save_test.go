@@ -85,6 +85,47 @@ func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 	}
 }
 
+func TestSaveLoadPreservesCartOriginalWareState(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.World.Spawn(
+		CartComp{
+			State:        CartReturning,
+			OwnerID:      7,
+			TargetID:     9,
+			Path:         []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
+			PathIdx:      1,
+			Progress:     0.5,
+			Speed:        2,
+			CarryingWare: "Iron",
+			Amount:       5,
+		},
+	)
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ids := loaded.World.Query("game.CartComp")
+	if len(ids) != 1 {
+		t.Fatalf("loaded cart count = %d, want 1", len(ids))
+	}
+	cart, ok := ecs.GetComponent[CartComp](loaded.World, ids[0])
+	if !ok {
+		t.Fatal("missing cart component")
+	}
+	if cart.State != CartReturning || cart.OwnerID != 7 || cart.TargetID != 9 || cart.PathIdx != 1 || cart.Progress != 0.5 || cart.Speed != 2 || cart.CarryingWare != "Iron" || cart.Amount != 5 {
+		t.Fatalf("loaded cart = %+v, want saved original ware state", *cart)
+	}
+	if len(cart.Path) != 2 || cart.Path[0] != (core.TileCoord{X: 1, Y: 1}) || cart.Path[1] != (core.TileCoord{X: 2, Y: 1}) {
+		t.Fatalf("loaded cart path = %+v, want saved path", cart.Path)
+	}
+}
+
 func TestSaveLoadPreservesMapTiles(t *testing.T) {
 	m := testMap(3, 2, mapgen.TileWater)
 	m.SetTile(0, 0, mapgen.TileGrass)

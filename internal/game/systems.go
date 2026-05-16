@@ -51,6 +51,7 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 		prod.Active = canProduce
 		gs.setOriginalProductionAnimation(id, canProduce)
 		if !canProduce || prod.Interval <= 0 {
+			prod.Elapsed = 0
 			ecs.SetComponent(gs.World, id, *prod)
 			ecs.SetComponent(gs.World, id, *res)
 			if islandRes != nil && islandResID != 0 {

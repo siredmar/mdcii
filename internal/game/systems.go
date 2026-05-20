@@ -226,6 +226,9 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 		if !ok {
 			continue
 		}
+		if gs.cartDepositSpace(cart.OwnerID, prod.Produces) < 1.0 {
+			continue
+		}
 		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
 		if !ok || res.Wares[prod.Produces] < 1.0 {
 			continue
@@ -250,6 +253,9 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 	for _, pid := range prodIDs {
 		p, ok := ecs.GetComponent[ProducerComp](gs.World, pid)
 		if !ok || p.Stock < 1.0 {
+			continue
+		}
+		if gs.cartDepositSpace(cart.OwnerID, core.WareNames[p.Produces]) < 1.0 {
 			continue
 		}
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, pid)
@@ -321,6 +327,14 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	if amount > 5.0 {
 		amount = 5.0
 	}
+	if space := gs.cartDepositSpace(cart.OwnerID, core.WareNames[p.Produces]); amount > space {
+		amount = space
+	}
+	if amount <= 0 {
+		cart.State = CartIdle
+		cart.Path = nil
+		return
+	}
 	p.Stock -= amount
 	ecs.SetComponent(gs.World, cart.TargetID, *p)
 
@@ -355,6 +369,14 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 	amount := res.Wares[prod.Produces]
 	if amount > 5.0 {
 		amount = 5.0
+	}
+	if space := gs.cartDepositSpace(cart.OwnerID, prod.Produces); amount > space {
+		amount = space
+	}
+	if amount <= 0 {
+		cart.State = CartIdle
+		cart.Path = nil
+		return
 	}
 	res.Wares[prod.Produces] -= amount
 	ecs.SetComponent(gs.World, cart.TargetID, *res)
@@ -393,6 +415,25 @@ func cartWareName(cart *CartComp) string {
 		return cart.CarryingWare
 	}
 	return core.WareNames[cart.Carrying]
+}
+
+func (gs *GameState) cartDepositSpace(ownerID ecs.EntityID, ware string) float64 {
+	if ware == "" {
+		return 0
+	}
+	ic, ok := ecs.GetComponent[IslandComp](gs.World, ownerID)
+	if !ok {
+		return math.Inf(1)
+	}
+	res, _, ok := gs.IslandResources(ic.IslandID)
+	if !ok {
+		return 0
+	}
+	space := res.Capacity - res.Wares[ware]
+	if space < 0 {
+		return 0
+	}
+	return space
 }
 
 // cartDepositGoods deposits carried goods into the home building's storage.

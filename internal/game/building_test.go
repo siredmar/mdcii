@@ -661,6 +661,83 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	}
 }
 
+func TestCartPickupOriginalGoodsRespectsIslandCapacity(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+	)
+	gs.AddIslandCapacityProvider(1)
+	islandRes, resID, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	islandRes.Wares["Iron"] = 48
+	ecs.SetComponent(gs.World, resID, *islandRes)
+	targetID := gs.World.Spawn(
+		BuildingResourceComp{Wares: map[string]float64{"Iron": 6}, Capacity: 10},
+		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
+	)
+
+	cart := &CartComp{
+		OwnerID:  ownerID,
+		TargetID: targetID,
+		Path:     []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
+	}
+	gs.cartPickupGoods(cart)
+
+	if cart.State != CartReturning || cart.CarryingWare != "Iron" || cart.Amount != 2 {
+		t.Fatalf("cart after capped pickup = %+v, want returning with 2 iron", *cart)
+	}
+	producerRes, ok := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
+	if !ok {
+		t.Fatal("missing producer resources")
+	}
+	if got := producerRes.Wares["Iron"]; got != 4 {
+		t.Fatalf("producer iron after capped pickup = %.0f, want 4", got)
+	}
+
+	gs.cartDepositGoods(cart)
+	islandRes, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources after deposit")
+	}
+	if got := islandRes.Wares["Iron"]; got != 50 {
+		t.Fatalf("island iron after capped deposit = %.0f, want 50", got)
+	}
+}
+
+func TestCartDoesNotPickupOriginalGoodsWhenIslandStorageFull(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(IslandComp{IslandID: 1})
+	gs.AddIslandCapacityProvider(1)
+	islandRes, resID, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	islandRes.Wares["Iron"] = 50
+	ecs.SetComponent(gs.World, resID, *islandRes)
+	targetID := gs.World.Spawn(
+		PositionComp{X: 3, Y: 1},
+		BuildingResourceComp{Wares: map[string]float64{"Iron": 6}, Capacity: 10},
+		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
+	)
+
+	cart := &CartComp{OwnerID: ownerID, TargetID: targetID, Path: []core.TileCoord{{X: 1, Y: 1}, {X: 3, Y: 1}}}
+	gs.cartPickupGoods(cart)
+
+	if cart.State != CartIdle || cart.Amount != 0 || cart.CarryingWare != "" {
+		t.Fatalf("cart after full-storage pickup = %+v, want idle empty", *cart)
+	}
+	producerRes, ok := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
+	if !ok {
+		t.Fatal("missing producer resources")
+	}
+	if got := producerRes.Wares["Iron"]; got != 6 {
+		t.Fatalf("producer iron after refused pickup = %.0f, want 6", got)
+	}
+}
+
 func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
@@ -714,6 +791,7 @@ func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
 		PositionComp{X: 1, Y: 1},
 		IslandComp{IslandID: 1},
 	)
+	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 1},
 		BuildingResourceComp{Wares: map[string]float64{"Iron": 1}, Capacity: 10},

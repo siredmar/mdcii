@@ -547,6 +547,51 @@ func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
 	}
 }
 
+func TestDeleteImportedCapacityProviders(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	warehouseID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 2101, Kind: "Headquarters", BuildSample: "Warehouse"},
+	)
+	marketID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 2103, Kind: "Building", BuildSample: "Market"},
+	)
+	gs.AddIslandCapacityProvider(1)
+	gs.AddIslandCapacityProvider(1)
+	res, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources")
+	}
+	res.Wares["Wood"] = 80
+
+	gs.DeleteBuilding(marketID)
+	res, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources after imported market delete")
+	}
+	if res.Providers != 1 || res.Capacity != 50 {
+		t.Fatalf("after imported market delete providers=%d capacity=%.0f, want 1/50", res.Providers, res.Capacity)
+	}
+	if res.Wares["Wood"] != 80 {
+		t.Fatalf("stored wood changed after imported market delete: %.0f, want 80", res.Wares["Wood"])
+	}
+
+	gs.DeleteBuilding(warehouseID)
+	res, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources after imported warehouse delete")
+	}
+	if res.Providers != 0 || res.Capacity != 0 {
+		t.Fatalf("after imported warehouse delete providers=%d capacity=%.0f, want 0/0", res.Providers, res.Capacity)
+	}
+	if res.Wares["Wood"] != 80 {
+		t.Fatalf("stored wood changed after imported warehouse delete: %.0f, want 80", res.Wares["Wood"])
+	}
+}
+
 func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(

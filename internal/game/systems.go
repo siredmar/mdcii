@@ -74,6 +74,9 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 			}
 		}
 		prod.Active = originalCanProduce(prod, res, islandRes)
+		if !prod.Active {
+			prod.Elapsed = 0
+		}
 		gs.setOriginalProductionAnimation(id, prod.Active)
 		ecs.SetComponent(gs.World, id, *prod)
 		ecs.SetComponent(gs.World, id, *res)

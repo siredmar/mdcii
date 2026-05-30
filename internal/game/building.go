@@ -229,11 +229,9 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 
 	if buildingProvidesIslandCapacity(bc, id, gs.World) && hasIsland {
 		gs.RemoveIslandCapacityProvider(ic.IslandID)
-		if bc.Type == core.Harbor {
-			if info, ok := gs.Islands[ic.IslandID]; ok && info.HarborID == id {
-				info.HasHarbor = false
-				info.HarborID = 0
-			}
+		if info, ok := gs.Islands[ic.IslandID]; ok && info.HarborID == id {
+			info.HasHarbor = false
+			info.HarborID = 0
 		}
 	}
 
@@ -245,6 +243,36 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 	}
 
 	gs.World.Despawn(id)
+}
+
+// ConfigureCapacityProviderBuilding attaches storage, build-range, and carts to a
+// building that contributes island capacity.
+func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID, x, y, width, height int, btype core.BuildingType) {
+	def, ok := core.BuildingDefs[btype]
+	if !ok {
+		return
+	}
+	gs.AddIslandCapacityProvider(islandID)
+	gs.World.Set(id, StorageComp{
+		Wares:    make(map[core.WareType]float64),
+		Capacity: 50,
+	})
+	gs.World.Set(id, BuildRangeComp{
+		Range:   def.BuildRange,
+		CenterX: x + width/2,
+		CenterY: y + height/2,
+	})
+	cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
+	gs.World.Set(id, HarborComp{
+		MaxCarts: def.MaxCarts,
+		CartIDs:  cartIDs,
+	})
+	if btype == core.Harbor {
+		if info, ok := gs.Islands[islandID]; ok {
+			info.HasHarbor = true
+			info.HarborID = id
+		}
+	}
 }
 
 func buildingProvidesIslandCapacity(bc *BuildingComp, id ecs.EntityID, world *ecs.World) bool {

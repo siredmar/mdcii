@@ -131,6 +131,11 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if islandRes.Capacity != 100 || islandRes.Providers != 2 {
 		t.Fatalf("island capacity = %v providers = %d, want 100 and 2", islandRes.Capacity, islandRes.Providers)
 	}
+	warehouseID := entityForOriginalCODID(t, state, 2101)
+	assertImportedCapacityProvider(t, state, warehouseID, 1, true)
+	marketID := entityForOriginalCODID(t, state, 2103)
+	assertImportedCapacityProvider(t, state, marketID, 1, false)
+
 	producerID := entityForOriginalCODID(t, state, 501)
 	prod, ok := ecs.GetComponent[game.OriginalProductionComp](state.World, producerID)
 	if !ok {
@@ -145,6 +150,43 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	}
 	if buildingRes.Capacity != 6 {
 		t.Fatalf("producer capacity = %v, want 6", buildingRes.Capacity)
+	}
+}
+
+func assertImportedCapacityProvider(t *testing.T, state *game.GameState, id ecs.EntityID, islandID int, warehouse bool) {
+	t.Helper()
+
+	storage, ok := ecs.GetComponent[game.StorageComp](state.World, id)
+	if !ok {
+		t.Fatalf("imported provider %d missing storage", id)
+	}
+	if storage.Capacity != 50 {
+		t.Fatalf("imported provider %d storage capacity = %.0f, want 50", id, storage.Capacity)
+	}
+	if _, ok := ecs.GetComponent[game.BuildRangeComp](state.World, id); !ok {
+		t.Fatalf("imported provider %d missing build range", id)
+	}
+	harbor, ok := ecs.GetComponent[game.HarborComp](state.World, id)
+	if !ok {
+		t.Fatalf("imported provider %d missing harbor/cart component", id)
+	}
+	if harbor.MaxCarts != 2 || len(harbor.CartIDs) != 2 {
+		t.Fatalf("imported provider %d carts = max %d ids %v, want two carts", id, harbor.MaxCarts, harbor.CartIDs)
+	}
+	for _, cartID := range harbor.CartIDs {
+		cart, ok := ecs.GetComponent[game.CartComp](state.World, cartID)
+		if !ok {
+			t.Fatalf("imported provider cart %d missing cart component", cartID)
+		}
+		if cart.OwnerID != id {
+			t.Fatalf("imported provider cart %d owner = %d, want %d", cartID, cart.OwnerID, id)
+		}
+	}
+	if warehouse {
+		info, ok := state.Islands[islandID]
+		if !ok || !info.HasHarbor || info.HarborID != id {
+			t.Fatalf("imported warehouse harbor info = %+v ok=%v, want harbor id %d", info, ok, id)
+		}
 	}
 }
 

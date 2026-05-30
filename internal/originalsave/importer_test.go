@@ -401,6 +401,35 @@ func assertImportedSavegameState(t *testing.T, state *game.GameState, atlasObj *
 		}
 		assertVisualHasAtlasFrames(t, id, vis, atlasObj)
 	}
+	assertNoBlockingFootprintOverlap(t, state)
+}
+
+func assertNoBlockingFootprintOverlap(t *testing.T, state *game.GameState) {
+	t.Helper()
+
+	occupied := make(map[core.TileCoord]ecs.EntityID)
+	for _, id := range state.World.Query("game.PositionComp", "game.BuildingComp") {
+		if _, nonBlocking := ecs.GetComponent[game.NonBlockingComp](state.World, id); nonBlocking {
+			continue
+		}
+		pos, ok := ecs.GetComponent[game.PositionComp](state.World, id)
+		if !ok {
+			t.Fatalf("blocking entity %d missing position", id)
+		}
+		bc, ok := ecs.GetComponent[game.BuildingComp](state.World, id)
+		if !ok {
+			t.Fatalf("blocking entity %d missing building", id)
+		}
+		for dy := 0; dy < bc.Height; dy++ {
+			for dx := 0; dx < bc.Width; dx++ {
+				tile := core.TileCoord{X: pos.X + dx, Y: pos.Y + dy}
+				if other, exists := occupied[tile]; exists {
+					t.Fatalf("blocking footprints overlap at %v: entities %d and %d", tile, other, id)
+				}
+				occupied[tile] = id
+			}
+		}
+	}
 }
 
 func assertVisualHasAtlasFrames(t *testing.T, id ecs.EntityID, vis *game.BuildingVisualComp, atlasObj *atlas.TextureAtlas) {

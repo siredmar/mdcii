@@ -153,6 +153,57 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	}
 }
 
+func TestImportedCapacityProviderServesIslandResourcesAfterSaveLoad(t *testing.T) {
+	island := &chunks.Island5{}
+	island.Width = 2
+	island.Height = 1
+	fields := []chunks.Field{
+		{Id: 2101, Posx: 0, Posy: 0},
+		{Id: 166, Posx: 1, Posy: 0},
+	}
+	island.Layers.Top = &chunks.IslandHouse{
+		Size:   chunks.IslandDimensions{Width: 2, Height: 1},
+		Fields: fields,
+	}
+	catalog := &buildingscod.Buildings{
+		Buildings: map[int]*buildingscod.Building{
+			166:  {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		},
+	}
+	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
+	warehouseID := entityForOriginalCODID(t, state, 2101)
+	shipID := state.World.Spawn(game.StorageComp{
+		Wares:    map[core.WareType]float64{core.Wood: 10},
+		Capacity: 50,
+	})
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := state.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := game.LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	loaded.TransferWaresToHarbor(shipID, warehouseID, core.Wood, 10)
+	islandRes, _, ok := loaded.IslandResources(1)
+	if !ok {
+		t.Fatal("missing loaded island resources")
+	}
+	if got := islandRes.Wares["Wood"]; got != 10 {
+		t.Fatalf("loaded island wood after imported warehouse unload = %.0f, want 10", got)
+	}
+	warehouseStore, ok := ecs.GetComponent[game.StorageComp](loaded.World, warehouseID)
+	if !ok {
+		t.Fatal("missing loaded warehouse storage")
+	}
+	if got := warehouseStore.Wares[core.Wood]; got != 10 {
+		t.Fatalf("loaded warehouse mirror wood = %.0f, want 10", got)
+	}
+}
+
 func assertImportedCapacityProvider(t *testing.T, state *game.GameState, id ecs.EntityID, islandID int, warehouse bool) {
 	t.Helper()
 

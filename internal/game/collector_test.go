@@ -110,7 +110,7 @@ func TestProducerCollectorFetchesInputFromMarketplaceStock(t *testing.T) {
 	}
 }
 
-func TestHubDoesNotServiceProducerOutsideItsRange(t *testing.T) {
+func TestHubServicesRoadConnectedProducerRegardlessOfDistance(t *testing.T) {
 	gs := NewGameState(testMap(40, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
@@ -118,7 +118,8 @@ func TestHubDoesNotServiceProducerOutsideItsRange(t *testing.T) {
 	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
 	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
 
-	// Producer well outside the hub's range (x=30), road-connected.
+	// Producer well outside the hub's Euclidean range (x=30) but wired into the
+	// hub's road network. Carts travel on roads, so it must be serviced.
 	farProducer := gs.World.Spawn(
 		PositionComp{X: 30, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -136,8 +137,40 @@ func TestHubDoesNotServiceProducerOutsideItsRange(t *testing.T) {
 	}
 
 	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, farProducer)
+	if res.Outbox["Wood"] >= 5 {
+		t.Fatalf("road-connected producer should be serviced by hub, outbox = %.0f, want < 5", res.Outbox["Wood"])
+	}
+}
+
+func TestHubDoesNotServiceRoadDisconnectedProducer(t *testing.T) {
+	gs := NewGameState(testMap(40, 10, mapgen.TileGrass))
+	gs.DebugInfiniteResources = false
+
+	// Marketplace hub at (1,4), wired to its own road stub so the hub itself is
+	// on the road network and can dispatch carts.
+	gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
+	gs.PlaceRoad(5, 5) // adjacent to the marketplace footprint (x1..4,y4..6)
+	gs.PlaceRoad(5, 6)
+
+	// Producer with its own road stub that is NOT linked to the hub's network
+	// (a gap between x6 and x28 leaves the two road segments disconnected).
+	isolated := gs.World.Spawn(
+		PositionComp{X: 30, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
+		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+	)
+	gs.PlaceRoad(29, 5) // adjacent to the producer but its own island of road
+	gs.RefreshRoadConnections()
+
+	for i := 0; i < 300; i++ {
+		gs.UpdateCarts(0.5)
+	}
+
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, isolated)
 	if res.Outbox["Wood"] != 5 {
-		t.Fatalf("out-of-range producer should not be serviced by hub, outbox = %.0f, want 5", res.Outbox["Wood"])
+		t.Fatalf("road-disconnected producer should not be serviced by hub, outbox = %.0f, want 5", res.Outbox["Wood"])
 	}
 }
 

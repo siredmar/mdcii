@@ -83,20 +83,63 @@ func (gs *GameState) buildingWithinRadius(aID, bID ecs.EntityID, radius float64)
 }
 
 // hubReaches reports whether a marketplace/harbor hub can service the target
-// building: the target must lie within the hub's build-range radius. Hubs
-// without a BuildRangeComp (unbounded) reach everything on the island.
+// building: the target must have a road tile adjacent to its footprint that is
+// reachable, over the road network, from the hub. Carts travel on roads, so
+// road connectivity — not a Euclidean radius — decides serviceability. This
+// keeps placement (allowed anywhere in build range) and logistics consistent:
+// any producer you wire into the hub's road network gets serviced.
 func (gs *GameState) hubReaches(hubID, targetID ecs.EntityID) bool {
-	br, ok := ecs.GetComponent[BuildRangeComp](gs.World, hubID)
-	if !ok || br.Range <= 0 {
-		return true
-	}
-	tp, ok := ecs.GetComponent[PositionComp](gs.World, targetID)
-	if !ok {
+	reachable := gs.hubReachableRoadTiles(hubID)
+	if len(reachable) == 0 {
 		return false
 	}
-	dx := tp.X - br.CenterX
-	dy := tp.Y - br.CenterY
-	return dx*dx+dy*dy <= br.Range*br.Range
+	for _, t := range gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(targetID)) {
+		if reachable[t] {
+			return true
+		}
+	}
+	return false
+}
+
+// hubReachableRoadTiles returns the set of road tiles reachable from the hub's
+// footprint via a flood over connected road tiles. The result is cached per hub
+// and invalidated whenever the road network changes (see invalidateHubReach).
+func (gs *GameState) hubReachableRoadTiles(hubID ecs.EntityID) map[core.TileCoord]bool {
+	if gs.hubReach == nil {
+		gs.hubReach = make(map[ecs.EntityID]map[core.TileCoord]bool)
+	}
+	if set, ok := gs.hubReach[hubID]; ok {
+		return set
+	}
+
+	set := make(map[core.TileCoord]bool)
+	queue := make([]core.TileCoord, 0)
+	for _, o := range gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(hubID)) {
+		if !set[o] {
+			set[o] = true
+			queue = append(queue, o)
+		}
+	}
+	dirs := [4]core.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
+	for i := 0; i < len(queue); i++ {
+		cur := queue[i]
+		for _, d := range dirs {
+			n := core.TileCoord{X: cur.X + d.X, Y: cur.Y + d.Y}
+			if set[n] || !gs.Map.InBounds(n.X, n.Y) || !gs.HasRoad(n.X, n.Y) {
+				continue
+			}
+			set[n] = true
+			queue = append(queue, n)
+		}
+	}
+	gs.hubReach[hubID] = set
+	return set
+}
+
+// invalidateHubReach clears the cached per-hub road-reachability sets. Called
+// whenever the road network changes.
+func (gs *GameState) invalidateHubReach() {
+	gs.hubReach = nil
 }
 
 // updateProducerCollector drives one producer-owned collector cart: when idle,

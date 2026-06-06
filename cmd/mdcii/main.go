@@ -74,6 +74,15 @@ type Game struct {
 	// showIslandResources toggles the full island-resource overlay (all islands,
 	// all wares). Toggled with the R key.
 	showIslandResources bool
+
+	// Influence-radius overlay context, recomputed each frame (see
+	// computeRadiusOverlay). When active, the covered area is outlined in white
+	// and everything outside it is shadowed grey. radiusR2 is the squared
+	// radius in tiles; the center is in map-tile coordinates.
+	radiusActive  bool
+	radiusCenterX float64
+	radiusCenterY float64
+	radiusR2      float64
 }
 
 type tileKey struct {
@@ -649,9 +658,11 @@ func (g *Game) updateInfoBar() {
 func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{0x11, 0x22, 0x33, 0xFF})
 
+	g.computeRadiusOverlay()
 	g.drawTerrain(screen)
 	g.drawActors(screen)
 	g.drawBuildPreview(screen)
+	g.drawRadiusOverlay(screen)
 
 	// UI
 	g.infoBar.Draw(screen)
@@ -936,6 +947,10 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 			return actorDraw{}, false
 		}
 		img, anchorX, anchorY, drawX, drawY := img, anchorX, anchorY, drawX, drawY
+		shadowed := !g.pointInRadius(
+			float64(pos.X)+float64(bc.Width)/2-0.5,
+			float64(pos.Y)+float64(bc.Height)/2-0.5,
+		)
 		return actorDraw{
 			depth: g.buildingDepth(pos, bc),
 			layer: buildingRenderLayer(entry),
@@ -944,6 +959,9 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 				op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
 				op.GeoM.Scale(g.zoom, g.zoom)
 				op.GeoM.Translate(drawX, drawY)
+				if shadowed {
+					op.ColorScale.Scale(radiusShadowScale, radiusShadowScale, radiusShadowScale, 1)
+				}
 				screen.DrawImage(img, op)
 			},
 		}, true
@@ -1020,6 +1038,7 @@ func (g *Game) collectShipDraws() []actorDraw {
 			iw, ih := img.Bounds().Dx(), img.Bounds().Dy()
 			img, drawX, drawY := img, drawX, drawY
 			selected := g.state.SelectedShip == id
+			shadowed := g.worldPointOutsideRadius(wp.X, wp.Y)
 			actors = append(actors, actorDraw{
 				depth: wp.Y,
 				layer: 2,
@@ -1030,6 +1049,8 @@ func (g *Game) collectShipDraws() []actorDraw {
 					op.GeoM.Translate(drawX, drawY)
 					if selected {
 						op.ColorScale.Scale(1.3, 1.3, 1.3, 1)
+					} else if shadowed {
+						op.ColorScale.Scale(radiusShadowScale, radiusShadowScale, radiusShadowScale, 1)
 					}
 					screen.DrawImage(img, op)
 				},
@@ -1064,6 +1085,14 @@ func (g *Game) collectCartDraws() []actorDraw {
 		clr := color.RGBA{0xE0, 0x20, 0x20, 0xFF}
 		if cart.Kind == game.CartProducerCollector {
 			clr = color.RGBA{0xF5, 0xD0, 0x20, 0xFF}
+		}
+		if g.worldPointOutsideRadius(wp.X, wp.Y) {
+			clr = color.RGBA{
+				R: uint8(float64(clr.R) * radiusShadowScale),
+				G: uint8(float64(clr.G) * radiusShadowScale),
+				B: uint8(float64(clr.B) * radiusShadowScale),
+				A: clr.A,
+			}
 		}
 		actors = append(actors, actorDraw{
 			depth: wp.Y,
@@ -1173,6 +1202,175 @@ func (g *Game) drawAtlasBuildPreview(screen *ebiten.Image, tx, ty int, canPlace 
 		op.ColorScale.Scale(1, 0.35, 0.35, 0.7)
 	}
 	screen.DrawImage(img, op)
+}
+
+// defaultInfluenceRadius is the coverage radius (in tiles) shown for buildings
+// that do not define an explicit build range (houses, producers, ...).
+const defaultInfluenceRadius = 8.0
+
+// influenceRadius returns the coverage radius (in tiles) to visualize for a
+// building type. Hubs use their configured build range; everything else falls
+// back to defaultInfluenceRadius. An explicit override (>0) always wins.
+func influenceRadius(btype core.BuildingType, override float64) float64 {
+	if override > 0 {
+		return override
+	}
+	if def, ok := core.BuildingDefs[btype]; ok && def.BuildRange > 0 {
+		return float64(def.BuildRange)
+	}
+	return defaultInfluenceRadius
+}
+
+// computeRadiusOverlay determines whether an influence-radius overlay should be
+// shown this frame and, if so, records its center (map-tile coordinates) and
+// squared radius. Shown for the current build preview (build mode) and for the
+// selected building (normal mode). Must run before drawActors so out-of-radius
+// sprites can be shadowed.
+func (g *Game) computeRadiusOverlay() {
+	g.radiusActive = false
+
+	var centerX, centerY, radius float64
+	switch {
+	case g.state.Mode == game.ModeBuild && !g.isMouseOnUI():
+		mx, my := ebiten.CursorPosition()
+		worldX := float64(mx)/g.zoom + g.camX
+		worldY := float64(my)/g.zoom + g.camY
+		vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+		tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
+		def := core.BuildingDefs[g.state.SelectedBuildingType]
+		pw, ph := game.RotatedFootprint(def.Width, def.Height, g.state.BuildRotation)
+		centerX = float64(tx) + float64(pw)/2 - 0.5
+		centerY = float64(ty) + float64(ph)/2 - 0.5
+		radius = influenceRadius(g.state.SelectedBuildingType, 0)
+
+	case g.state.SelectedBuilding != 0:
+		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, g.state.SelectedBuilding)
+		if !ok {
+			return
+		}
+		bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, g.state.SelectedBuilding)
+		if !ok || bc.Type == core.Road {
+			return
+		}
+		centerX = float64(pos.X) + float64(bc.Width)/2 - 0.5
+		centerY = float64(pos.Y) + float64(bc.Height)/2 - 0.5
+		override := 0.0
+		if br, ok := ecs.GetComponent[game.BuildRangeComp](g.state.World, g.state.SelectedBuilding); ok && br.Range > 0 {
+			override = float64(br.Range)
+		}
+		radius = influenceRadius(bc.Type, override)
+
+	default:
+		return
+	}
+
+	if radius <= 0 {
+		return
+	}
+	g.radiusActive = true
+	g.radiusCenterX = centerX
+	g.radiusCenterY = centerY
+	g.radiusR2 = radius * radius
+}
+
+// pointInRadius reports whether a point in map-tile coordinates lies within the
+// active influence radius. Safe to call when no overlay is active (returns
+// true, so nothing is shadowed).
+func (g *Game) pointInRadius(mx, my float64) bool {
+	if !g.radiusActive {
+		return true
+	}
+	dx := mx - g.radiusCenterX
+	dy := my - g.radiusCenterY
+	return dx*dx+dy*dy <= g.radiusR2
+}
+
+// worldPointOutsideRadius reports whether a world-space pixel position (view
+// space, as stored in WorldPosComp) falls outside the active radius. Used to
+// shadow moving actors (ships, carts).
+func (g *Game) worldPointOutsideRadius(worldX, worldY float64) bool {
+	if !g.radiusActive {
+		return false
+	}
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	mx, my := viewTileToMapTile(vx, vy, g.state.Map.Width, g.state.Map.Height, (4-g.state.Rotation)%4)
+	return !g.pointInRadius(float64(mx), float64(my))
+}
+
+// radiusShadowScale is the RGB multiplier applied to out-of-radius sprites so
+// they read as shadowed relative to the fully-lit covered area.
+const radiusShadowScale = 0.55
+
+// drawRadiusOverlay renders the coverage visualization using the context set by
+// computeRadiusOverlay: out-of-radius visible tiles are shadowed grey, and the
+// border between in and out tiles is stroked white along the isometric tile
+// edges. Sprite shadowing is handled separately in the actor draws.
+func (g *Game) drawRadiusOverlay(screen *ebiten.Image) {
+	if !g.radiusActive {
+		return
+	}
+	rot := g.state.Rotation
+	m := g.state.Map
+	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
+	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, renderplan.TerrainCullMargin)
+
+	inRadius := func(vx, vy int) bool {
+		mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
+		return g.pointInRadius(float64(mx), float64(my))
+	}
+
+	hw := float64(core.TileWidth) / 2 * g.zoom
+	hh := float64(core.TileHeight) / 2 * g.zoom
+
+	var shadow vector.Path
+	var outline vector.Path
+
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			sx, sy := iso.TileToScreen(vx, vy, 0)
+			dX := (sx - g.camX) * g.zoom
+			dY := (sy - g.camY) * g.zoom
+			top := [2]float32{float32(dX), float32(dY)}
+			right := [2]float32{float32(dX + hw), float32(dY + hh)}
+			bottom := [2]float32{float32(dX), float32(dY + 2*hh)}
+			left := [2]float32{float32(dX - hw), float32(dY + hh)}
+
+			if !inRadius(vx, vy) {
+				shadow.MoveTo(top[0], top[1])
+				shadow.LineTo(right[0], right[1])
+				shadow.LineTo(bottom[0], bottom[1])
+				shadow.LineTo(left[0], left[1])
+				shadow.Close()
+				continue
+			}
+
+			// Stroke the edges shared with out-of-radius view neighbors. The
+			// view-space neighbor -> diamond-edge mapping is fixed regardless of
+			// map rotation (rotation is folded into the view/map conversion).
+			addEdge := func(nvx, nvy int, a, b [2]float32) {
+				if !inRadius(nvx, nvy) {
+					outline.MoveTo(a[0], a[1])
+					outline.LineTo(b[0], b[1])
+				}
+			}
+			addEdge(vx, vy-1, top, right)    // up-right neighbor
+			addEdge(vx+1, vy, right, bottom) // down-right neighbor
+			addEdge(vx, vy+1, bottom, left)  // down-left neighbor
+			addEdge(vx-1, vy, left, top)     // up-left neighbor
+		}
+	}
+
+	shadowOp := &vector.DrawPathOptions{}
+	shadowOp.ColorScale.ScaleWithColor(color.RGBA{0x00, 0x00, 0x00, 0x66})
+	vector.FillPath(screen, &shadow, nil, shadowOp)
+
+	strokeW := float32(2 * g.zoom)
+	if strokeW < 1.5 {
+		strokeW = 1.5
+	}
+	outlineOp := &vector.DrawPathOptions{AntiAlias: true}
+	outlineOp.ColorScale.ScaleWithColor(color.RGBA{0xFF, 0xFF, 0xFF, 0xFF})
+	vector.StrokePath(screen, &outline, &vector.StrokeOptions{Width: strokeW}, outlineOp)
 }
 
 func (g *Game) drawShipInfo(screen *ebiten.Image) {

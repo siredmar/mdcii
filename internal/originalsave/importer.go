@@ -67,6 +67,7 @@ func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Bu
 	for _, island := range parser.Islands5 {
 		spawnIslandVisuals(state, island, buildingCatalog)
 	}
+	importKontor2Stock(state, parser)
 	return state
 }
 
@@ -255,6 +256,90 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 			DepositResource: originalOreDepositResource(p),
 			Interval:        float64(p.Interval),
 		}
+}
+
+func importKontor2Stock(state *game.GameState, parser *gam.GamParser) {
+	if parser.Kontor2 == nil {
+		return
+	}
+	islandsByOriginalNumber := make(map[int]*chunks.Island5)
+	for _, island := range parser.Islands5 {
+		islandsByOriginalNumber[island.IslandNumber] = island
+	}
+	for _, entry := range parser.Kontor2.Entries {
+		island, ok := islandsByOriginalNumber[entry.IslandNumber]
+		if !ok {
+			continue
+		}
+		wx, wy := island.Posx+entry.LocalX, island.Posy+entry.LocalY
+		if !state.Map.InBounds(wx, wy) {
+			continue
+		}
+		islandID := state.IslandIDs[wy][wx]
+		if islandID == 0 {
+			continue
+		}
+		for _, slot := range entry.StockSlots {
+			ware := originalKontorWareName(slot.WareCode)
+			if ware == "" {
+				continue
+			}
+			state.AddIslandWareName(islandID, ware, slot.Tons())
+		}
+	}
+}
+
+func originalKontorWareName(code uint16) string {
+	switch code {
+	case 0x0961:
+		return string(buildingscod.WareIronOre)
+	case 0x0965:
+		return string(buildingscod.WareGold)
+	case 0x05e1:
+		return string(buildingscod.WareWool)
+	case 0x05e7:
+		return string(buildingscod.WareSugarCane)
+	case 0x05e3:
+		return string(buildingscod.WareTobacco)
+	case 0x05e9:
+		return string(buildingscod.WareMeat)
+	case 0x05df:
+		return string(buildingscod.WareGrain)
+	case 0x01f5:
+		return string(buildingscod.WareFlour)
+	case 0x0209:
+		return string(buildingscod.WareIron)
+	case 0x0205:
+		return string(buildingscod.WareSwords)
+	case 0x0211:
+		return string(buildingscod.WareMusket)
+	case 0x020f:
+		return string(buildingscod.WareCannons)
+	case 0x0433:
+		return string(buildingscod.WareFood)
+	case 0x020d:
+		return string(buildingscod.WareTobaccoGoods)
+	case 0x05dd:
+		return string(buildingscod.WareSpices)
+	case 0x05e5:
+		return string(buildingscod.WareCocoa)
+	case 0x0207:
+		return string(buildingscod.WareAlcohol)
+	case 0x01fb:
+		return string(buildingscod.WareCloth)
+	case 0x01f9:
+		return string(buildingscod.WareClothing)
+	case 0x0215:
+		return string(buildingscod.WareJewelry)
+	case 0x0203:
+		return string(buildingscod.WareTool)
+	case 0x07d1:
+		return string(buildingscod.WareWood)
+	case 0x0201:
+		return string(buildingscod.WareStones)
+	default:
+		return ""
+	}
 }
 
 func originalProductionIsRawSource(kind buildingscod.Prodtyp) bool {

@@ -10,7 +10,7 @@ import (
 
 // UpdateProduction updates all producer buildings, increasing stock over time.
 func (gs *GameState) UpdateProduction(dt float64) {
-	ids := gs.World.Query("game.ProducerComp")
+	ids := gs.World.QueryUnsorted("game.ProducerComp")
 	for _, id := range ids {
 		p, ok := ecs.GetComponent[ProducerComp](gs.World, id)
 		if !ok {
@@ -35,7 +35,7 @@ func (gs *GameState) UpdateProduction(dt float64) {
 
 // UpdateOriginalProduction advances decoded haeuser.cod producers.
 func (gs *GameState) UpdateOriginalProduction(dt float64) {
-	ids := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp")
+	ids := gs.World.QueryUnsorted("game.OriginalProductionComp", "game.BuildingResourceComp")
 	for _, id := range ids {
 		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
 		if !ok {
@@ -241,21 +241,42 @@ func (gs *GameState) setOriginalProductionAnimation(id ecs.EntityID, prod *Origi
 }
 
 func (gs *GameState) UpdateBuildingAnimations(dt float64) {
-	ids := gs.World.Query("game.BuildingAnimationComp", "game.BuildingVisualComp")
+	if gs.animTimers == nil {
+		gs.animTimers = make(map[ecs.EntityID]*buildingAnimTimer)
+	}
+	ids := gs.World.QueryUnsorted("game.BuildingAnimationComp", "game.BuildingVisualComp")
 	for _, id := range ids {
-		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
-		if !ok {
+		timer := gs.animTimers[id]
+		if timer == nil {
+			vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+			if !ok {
+				continue
+			}
+			duration := vis.AnimationFrameDuration
+			if duration <= 0 {
+				duration = defaultBuildingAnimationFrameDuration
+			}
+			timer = &buildingAnimTimer{duration: duration}
+			gs.animTimers[id] = timer
+		}
+
+		timer.elapsed += dt
+		if timer.elapsed < timer.duration {
+			// No frame boundary crossed this tick: skip the ECS read/write.
 			continue
 		}
-		vis.AnimationElapsed += dt
-		frameDuration := vis.AnimationFrameDuration
-		if frameDuration <= 0 {
-			frameDuration = defaultBuildingAnimationFrameDuration
+		advance := 0
+		for timer.elapsed >= timer.duration {
+			timer.elapsed -= timer.duration
+			advance++
 		}
-		for vis.AnimationElapsed >= frameDuration {
-			vis.AnimationElapsed -= frameDuration
-			vis.AnimationFrame++
+
+		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+		if !ok {
+			delete(gs.animTimers, id)
+			continue
 		}
+		vis.AnimationFrame += advance
 		gs.World.Set(id, *vis)
 	}
 }

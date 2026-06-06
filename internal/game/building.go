@@ -144,6 +144,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 			capacity:               10,
 			interval:               8,
 			animationFrameDuration: 2,
+			animationMode:          AnimationOnProduce,
 		})
 
 	case core.House:
@@ -162,6 +163,7 @@ type placedOriginalProduction struct {
 	capacity               float64
 	interval               float64
 	animationFrameDuration float64
+	animationMode          AnimationMode
 }
 
 func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedOriginalProduction) {
@@ -185,6 +187,7 @@ func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedO
 		ProduceAmount: recipe.produceAmount,
 		Inputs:        make(map[string]float64),
 		Interval:      recipe.interval,
+		AnimationMode: recipe.animationMode,
 	})
 }
 

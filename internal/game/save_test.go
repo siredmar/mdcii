@@ -107,6 +107,37 @@ func TestSaveLoadContinuesOriginalProduction(t *testing.T) {
 	}
 }
 
+func TestSaveLoadPreservesProductionAnimationMode(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	producerID := gs.World.Spawn(
+		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
+			Interval:      2,
+			AnimationMode: AnimationOnProduce,
+		},
+	)
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	prod, ok := ecs.GetComponent[OriginalProductionComp](loaded.World, producerID)
+	if !ok {
+		t.Fatal("missing loaded production component")
+	}
+	if prod.AnimationMode != AnimationOnProduce {
+		t.Fatalf("loaded animation mode = %v, want on-produce", prod.AnimationMode)
+	}
+}
+
 func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.World.Spawn(

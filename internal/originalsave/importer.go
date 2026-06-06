@@ -68,6 +68,10 @@ func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Bu
 		spawnIslandVisuals(state, island, buildingCatalog)
 	}
 	importKontor2Stock(state, parser)
+	// Roads are spawned directly during island import, so populate the tile
+	// index that HasRoad/FindPath rely on, then compute building connectivity.
+	state.RebuildRoadIndex()
+	state.RefreshRoadConnections()
 	return state
 }
 
@@ -150,10 +154,15 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			if production != nil && production.DepositResource != "" {
 				production.DepositRemaining = originalDepositStock(island, x, y, claimedDeposits)
 			}
+			buildingType := core.House
+			isRoad := codBuilding.Kind.IsRoad()
+			if isRoad {
+				buildingType = core.Road
+			}
 			components := []any{
 				game.PositionComp{X: wx, Y: wy},
 				game.BuildingComp{
-					Type:     core.House,
+					Type:     buildingType,
 					Width:    drawW,
 					Height:   drawH,
 					Rotation: rot,
@@ -183,6 +192,12 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			}
 			if importedVisualAnimates(codBuilding) && production == nil {
 				components = append(components, game.BuildingAnimationComp{})
+			}
+			if isRoad {
+				// Imported roads must participate in pathfinding just like
+				// player-placed ones. Connection flags are recomputed after
+				// import via RebuildRoadIndex/RefreshRoadConnections.
+				components = append(components, game.RoadComp{})
 			}
 			if !importedVisualBlocksBuild(codBuilding.Kind) {
 				components = append(components, game.NonBlockingComp{})
@@ -248,6 +263,8 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 	}
 	return &game.BuildingResourceComp{
 			Wares:    make(map[string]float64),
+			Inbox:    make(map[string]float64),
+			Outbox:   make(map[string]float64),
 			Capacity: capacity,
 		}, &game.OriginalProductionComp{
 			Produces:        produces,
@@ -256,6 +273,7 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 			DepositResource: originalOreDepositResource(p),
 			Interval:        float64(p.Interval),
 			AnimationMode:   originalAnimationMode(codBuilding),
+			Radius:          float64(p.Radius),
 		}
 }
 
@@ -400,7 +418,10 @@ func importedVisualAnimationFrameDuration(animationTime int) float64 {
 	if animationTime <= 0 {
 		return 0
 	}
-	return float64(animationTime) / 10
+	// AnimTime is milliseconds per frame in haeuser.cod (mill=90, windmill=130),
+	// so convert to seconds. The previous /10 made mills advance one frame every
+	// ~9s instead of ~0.09s.
+	return float64(animationTime) / 1000
 }
 
 func positiveSize(width, height int) (int, int) {

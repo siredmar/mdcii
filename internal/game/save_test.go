@@ -49,17 +49,11 @@ func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
 
 func TestSaveLoadContinuesOriginalProduction(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.World.Spawn(IslandResourceComp{
-		IslandID:  1,
-		Wares:     map[string]float64{"IronOre": 1, "Wood": 1},
-		Capacity:  50,
-		Providers: 1,
-	})
 	producerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 1},
 		BuildingAnimationComp{},
-		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
+		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
@@ -95,15 +89,11 @@ func TestSaveLoadContinuesOriginalProduction(t *testing.T) {
 	if !ok {
 		t.Fatal("missing loaded building resources")
 	}
-	if local.Wares["Iron"] != 1 {
-		t.Fatalf("loaded producer local iron = %.0f, want 1", local.Wares["Iron"])
+	if local.Outbox["Iron"] != 1 {
+		t.Fatalf("loaded producer outbox iron = %.0f, want 1", local.Outbox["Iron"])
 	}
-	islandRes, _, ok := loaded.IslandResources(1)
-	if !ok {
-		t.Fatal("missing loaded island resources")
-	}
-	if islandRes.Wares["IronOre"] != 0 || islandRes.Wares["Wood"] != 0 {
-		t.Fatalf("loaded island wares after production = %+v, want consumed inputs", islandRes.Wares)
+	if local.Inbox["IronOre"] != 0 || local.Inbox["Wood"] != 0 {
+		t.Fatalf("loaded producer inbox after production = %+v, want consumed inputs", local.Inbox)
 	}
 }
 
@@ -214,6 +204,62 @@ func TestSaveLoadPreservesCartOriginalWareState(t *testing.T) {
 	}
 	if len(cart.Path) != 2 || cart.Path[0] != (core.TileCoord{X: 1, Y: 1}) || cart.Path[1] != (core.TileCoord{X: 2, Y: 1}) {
 		t.Fatalf("loaded cart path = %+v, want saved path", cart.Path)
+	}
+}
+
+func TestSaveLoadPreservesInboxOutbox(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	producerID := gs.World.Spawn(
+		BuildingResourceComp{
+			Wares:    map[string]float64{"Iron": 1},
+			Inbox:    map[string]float64{"IronOre": 3, "Wood": 2},
+			Outbox:   map[string]float64{"Iron": 4},
+			Capacity: 10,
+		},
+		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 2},
+	)
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, ok := ecs.GetComponent[BuildingResourceComp](loaded.World, producerID)
+	if !ok {
+		t.Fatal("missing loaded building resources")
+	}
+	if res.Inbox["IronOre"] != 3 || res.Inbox["Wood"] != 2 {
+		t.Fatalf("loaded inbox = %+v, want IronOre=3 Wood=2", res.Inbox)
+	}
+	if res.Outbox["Iron"] != 4 {
+		t.Fatalf("loaded outbox = %+v, want Iron=4", res.Outbox)
+	}
+}
+
+func TestLoadGameRebuildsRoadIndex(t *testing.T) {
+	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs.PlaceRoad(2, 2)
+	gs.PlaceRoad(3, 2)
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !loaded.HasRoad(2, 2) || !loaded.HasRoad(3, 2) {
+		t.Fatal("loaded game should rebuild the road index for placed roads")
+	}
+	path2 := loaded.FindPath(core.TileCoord{X: 2, Y: 2}, core.TileCoord{X: 3, Y: 2})
+	if len(path2) != 2 {
+		t.Fatalf("loaded road path = %v, want 2 tiles", path2)
 	}
 }
 

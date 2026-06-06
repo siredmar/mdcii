@@ -71,8 +71,8 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 	if !ok {
 		t.Fatal("placed woodcutter missing building resources")
 	}
-	if res.Capacity != 10 {
-		t.Fatalf("placed woodcutter capacity = %.0f, want COD cap 10", res.Capacity)
+	if res.Capacity != 4 {
+		t.Fatalf("placed woodcutter capacity = %.0f, want 4 (matching the 4 animation frames)", res.Capacity)
 	}
 	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
 	if !ok {
@@ -101,7 +101,7 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 	if !ok {
 		t.Fatal("placed woodcutter missing building resources after tick")
 	}
-	if got := res.Wares["Wood"]; got != 1 {
+	if got := res.Outbox["Wood"]; got != 1 {
 		t.Fatalf("wood after one COD interval = %.0f, want 1", got)
 	}
 	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 1 {
@@ -113,11 +113,11 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 		t.Fatal("on-produce producer should never carry BuildingAnimationComp")
 	}
 	res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, id)
-	if got := res.Wares["Wood"]; got != 10 {
-		t.Fatalf("wood at capacity = %.0f, want 10", got)
+	if got := res.Outbox["Wood"]; got != 4 {
+		t.Fatalf("wood at capacity = %.0f, want 4 (matching the 4 animation frames)", got)
 	}
-	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 10 {
-		t.Fatalf("on-produce frame at capacity = %d, want one per produced unit (10)", vis.AnimationFrame)
+	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 4 {
+		t.Fatalf("on-produce frame at capacity = %d, want one per produced unit (4)", vis.AnimationFrame)
 	}
 }
 
@@ -304,7 +304,7 @@ func TestUpdateOriginalProductionContinuousModeAnimatesOverTime(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 501, AnimationFrameDuration: 0.1},
-		BuildingResourceComp{Wares: map[string]float64{"Grain": 10}, Capacity: 5},
+		BuildingResourceComp{Inbox: map[string]float64{"Grain": 10}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:      "Flour",
 			ProduceAmount: 1,
@@ -340,7 +340,7 @@ func TestUpdateOriginalProductionOnProduceStepsFramePerUnit(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 0.1},
-		BuildingResourceComp{Wares: map[string]float64{"IronOre": 5, "Wood": 5}, Capacity: 10},
+		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 5, "Wood": 5}, Capacity: 10},
 		OriginalProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
@@ -374,11 +374,59 @@ func TestUpdateOriginalProductionOnProduceStepsFramePerUnit(t *testing.T) {
 	}
 }
 
+func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.DebugInfiniteResources = true
+
+	continuousID := gs.World.Spawn(
+		BuildingVisualComp{AtlasID: 501, AnimationFrameDuration: 0.1},
+		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:      "Flour",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"Grain": 2},
+			Interval:      2,
+			AnimationMode: AnimationContinuous,
+		},
+	)
+	onProduceID := gs.World.Spawn(
+		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 0.1},
+		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 3},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
+			Interval:      2,
+			AnimationMode: AnimationOnProduce,
+		},
+	)
+
+	// 5s at 2s interval -> 2 completed cycles for each, despite no inputs stocked.
+	gs.UpdateOriginalProduction(5)
+
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, continuousID); !ok {
+		t.Fatal("continuous debug producer should animate while producing")
+	}
+	prod, _ := ecs.GetComponent[OriginalProductionComp](gs.World, continuousID)
+	if !prod.Active {
+		t.Fatal("continuous debug producer should stay active with infinite resources")
+	}
+
+	vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, onProduceID)
+	if vis.AnimationFrame != 2 {
+		t.Fatalf("on-produce debug frame after 2 cycles = %d, want 2", vis.AnimationFrame)
+	}
+	prod, _ = ecs.GetComponent[OriginalProductionComp](gs.World, onProduceID)
+	if !prod.Active {
+		t.Fatal("on-produce debug producer should stay active with infinite resources")
+	}
+}
+
 func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 501},
-		BuildingResourceComp{Wares: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
+		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
@@ -395,8 +443,8 @@ func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T
 	if !ok {
 		t.Fatal("missing building resources")
 	}
-	if res.Wares["Iron"] != 0 {
-		t.Fatalf("iron after 1s = %v, want 0", res.Wares["Iron"])
+	if res.Outbox["Iron"] != 0 {
+		t.Fatalf("iron after 1s = %v, want 0", res.Outbox["Iron"])
 	}
 
 	gs.UpdateOriginalProduction(1)
@@ -404,8 +452,8 @@ func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T
 	if !ok {
 		t.Fatal("missing building resources")
 	}
-	if res.Wares["Iron"] != 1 || res.Wares["IronOre"] != 0 || res.Wares["Wood"] != 0 {
-		t.Fatalf("wares after production = %+v, want iron=1 ore=0 wood=0", res.Wares)
+	if res.Outbox["Iron"] != 1 || res.Inbox["IronOre"] != 0 || res.Inbox["Wood"] != 0 {
+		t.Fatalf("wares after production = inbox %+v outbox %+v, want iron=1 ore=0 wood=0", res.Inbox, res.Outbox)
 	}
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("producer should stop animating when inputs are exhausted")
@@ -415,7 +463,7 @@ func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T
 func TestUpdateOriginalProductionStopsAtLocalCapacity(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
-		BuildingResourceComp{Wares: map[string]float64{"Wood": 4}, Capacity: 5},
+		BuildingResourceComp{Outbox: map[string]float64{"Wood": 4}, Capacity: 5},
 		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
 	)
 
@@ -425,8 +473,8 @@ func TestUpdateOriginalProductionStopsAtLocalCapacity(t *testing.T) {
 	if !ok {
 		t.Fatal("missing building resources")
 	}
-	if res.Wares["Wood"] != 5 {
-		t.Fatalf("wood stock = %v, want capped at 5", res.Wares["Wood"])
+	if res.Outbox["Wood"] != 5 {
+		t.Fatalf("wood stock = %v, want capped at 5", res.Outbox["Wood"])
 	}
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("producer should stop animating at local capacity")
@@ -440,21 +488,93 @@ func TestUpdateOriginalProductionStopsAtLocalCapacity(t *testing.T) {
 	}
 }
 
-func TestOriginalProductionUsesIslandStorage(t *testing.T) {
+func TestProductionStartsWithMinimumOnePerInput(t *testing.T) {
+	// Recipe needs 3 IronOre + 2 Wood per cycle, but the building only holds
+	// 1 of each. Production must still run once (min 1 per good satisfied),
+	// consuming what's available without going negative.
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(
+		BuildingResourceComp{
+			Inbox:    map[string]float64{"IronOre": 1, "Wood": 1},
+			Outbox:   map[string]float64{},
+			Capacity: 5,
+		},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 3, "Wood": 2},
+			Interval:      1,
+		},
+	)
+
+	gs.UpdateOriginalProduction(1)
+
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if res.Outbox["Iron"] != 1 {
+		t.Fatalf("iron produced with partial inputs = %.0f, want 1", res.Outbox["Iron"])
+	}
+	if res.Inbox["IronOre"] != 0 || res.Inbox["Wood"] != 0 {
+		t.Fatalf("inbox after partial consume = %+v, want both drained to 0 (not negative)", res.Inbox)
+	}
+
+	// With inbox empty, no further production.
+	gs.UpdateOriginalProduction(1)
+	res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if res.Outbox["Iron"] != 1 {
+		t.Fatalf("iron after empty inbox = %.0f, want still 1", res.Outbox["Iron"])
+	}
+}
+
+func TestProductionStopsWhenOutboxFull(t *testing.T) {
+	// Outbox already at capacity: production must not run even with inputs.
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(
+		BuildingResourceComp{
+			Inbox:    map[string]float64{"Grain": 10},
+			Outbox:   map[string]float64{"Flour": 5},
+			Capacity: 5,
+		},
+		OriginalProductionComp{
+			Produces:      "Flour",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"Grain": 1},
+			Interval:      1,
+		},
+	)
+
+	gs.UpdateOriginalProduction(3)
+
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if res.Outbox["Flour"] != 5 {
+		t.Fatalf("flour = %.0f, want stay at full capacity 5", res.Outbox["Flour"])
+	}
+	if res.Inbox["Grain"] != 10 {
+		t.Fatalf("grain consumed while outbox full = %.0f, want untouched 10", res.Inbox["Grain"])
+	}
+	prod, _ := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	if prod.Active {
+		t.Fatal("producer should be inactive while outbox is full")
+	}
+}
+
+func TestOriginalProductionConsumesInboxNotIslandStorage(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.AddIslandCapacityProvider(1)
 	resComp, resID, ok := gs.IslandResources(1)
 	if !ok {
 		t.Fatal("expected island resources")
 	}
-	resComp.Wares["IronOre"] = 1
-	resComp.Wares["Wood"] = 1
+	// Island stock must not be consumed directly by production; only delivered
+	// Inbox inputs are. Transport (carts) is responsible for moving island
+	// stock into the producer Inbox.
+	resComp.Wares["IronOre"] = 5
+	resComp.Wares["Wood"] = 5
 	ecs.SetComponent(gs.World, resID, *resComp)
 
 	id := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingVisualComp{AtlasID: 501},
-		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
+		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
@@ -469,39 +589,35 @@ func TestOriginalProductionUsesIslandStorage(t *testing.T) {
 	if !ok {
 		t.Fatal("expected island resources after production")
 	}
-	if got := resComp.Wares["IronOre"]; got != 0 {
-		t.Fatalf("expected iron ore consumed from island, got %.0f", got)
+	if got := resComp.Wares["IronOre"]; got != 5 {
+		t.Fatalf("island iron ore should be untouched by production, got %.0f", got)
 	}
-	if got := resComp.Wares["Wood"]; got != 0 {
-		t.Fatalf("expected wood consumed from island, got %.0f", got)
-	}
-	if got := resComp.Wares["Iron"]; got != 0 {
-		t.Fatalf("expected iron to stay local until carried, got island iron %.0f", got)
+	if got := resComp.Wares["Wood"]; got != 5 {
+		t.Fatalf("island wood should be untouched by production, got %.0f", got)
 	}
 
 	local, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing building resources")
 	}
-	if got := local.Wares["Iron"]; got != 1 {
-		t.Fatalf("expected produced iron in building storage, got %.0f", got)
+	if got := local.Inbox["IronOre"]; got != 0 {
+		t.Fatalf("expected inbox iron ore consumed, got %.0f", got)
+	}
+	if got := local.Inbox["Wood"]; got != 0 {
+		t.Fatalf("expected inbox wood consumed, got %.0f", got)
+	}
+	if got := local.Outbox["Iron"]; got != 1 {
+		t.Fatalf("expected produced iron in outbox, got %.0f", got)
 	}
 }
 
 func TestOriginalProductionRequiresAllInputs(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.AddIslandCapacityProvider(1)
-	resComp, resID, ok := gs.IslandResources(1)
-	if !ok {
-		t.Fatal("expected island resources")
-	}
-	resComp.Wares["IronOre"] = 1
-	ecs.SetComponent(gs.World, resID, *resComp)
 
 	id := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingVisualComp{AtlasID: 521},
-		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
+		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
@@ -514,30 +630,26 @@ func TestOriginalProductionRequiresAllInputs(t *testing.T) {
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("smelter should not animate without wood")
 	}
-	resComp, _, ok = gs.IslandResources(1)
-	if !ok {
-		t.Fatal("expected island resources after blocked production")
-	}
-	if resComp.Wares["Iron"] != 0 || resComp.Wares["IronOre"] != 1 {
-		t.Fatalf("blocked smelter changed island wares: %+v", resComp.Wares)
-	}
-
-	resComp.Wares["Wood"] = 1
-	ecs.SetComponent(gs.World, resID, *resComp)
-	gs.UpdateOriginalProduction(1)
-	resComp, _, ok = gs.IslandResources(1)
-	if !ok {
-		t.Fatal("expected island resources after production")
-	}
-	if resComp.Wares["Iron"] != 0 || resComp.Wares["IronOre"] != 0 || resComp.Wares["Wood"] != 0 {
-		t.Fatalf("smelter island wares after providing wood = %+v, want iron=0 ore=0 wood=0", resComp.Wares)
-	}
 	local, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing smelter resources")
 	}
-	if local.Wares["Iron"] != 1 {
-		t.Fatalf("smelter local iron = %.0f, want 1", local.Wares["Iron"])
+	if local.Outbox["Iron"] != 0 || local.Inbox["IronOre"] != 1 {
+		t.Fatalf("blocked smelter changed wares: inbox %+v outbox %+v", local.Inbox, local.Outbox)
+	}
+
+	local.Inbox["Wood"] = 1
+	ecs.SetComponent(gs.World, id, *local)
+	gs.UpdateOriginalProduction(1)
+	local, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing smelter resources after providing wood")
+	}
+	if local.Inbox["IronOre"] != 0 || local.Inbox["Wood"] != 0 {
+		t.Fatalf("smelter inbox after producing = %+v, want ore=0 wood=0", local.Inbox)
+	}
+	if local.Outbox["Iron"] != 1 {
+		t.Fatalf("smelter outbox iron = %.0f, want 1", local.Outbox["Iron"])
 	}
 }
 
@@ -545,7 +657,7 @@ func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 521},
-		BuildingResourceComp{Wares: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
+		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
@@ -566,7 +678,7 @@ func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
 	if !ok {
 		t.Fatal("missing building resources")
 	}
-	res.Wares["Wood"] = 0
+	res.Inbox["Wood"] = 0
 	ecs.SetComponent(gs.World, id, *res)
 
 	gs.UpdateOriginalProduction(1)
@@ -585,15 +697,15 @@ func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
 	if !ok {
 		t.Fatal("missing building resources after inactive tick")
 	}
-	res.Wares["Wood"] = 1
+	res.Inbox["Wood"] = 1
 	ecs.SetComponent(gs.World, id, *res)
 	gs.UpdateOriginalProduction(1)
 	res, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing building resources after restart")
 	}
-	if res.Wares["Iron"] != 0 {
-		t.Fatalf("iron after resumed half interval = %.0f, want 0", res.Wares["Iron"])
+	if res.Outbox["Iron"] != 0 {
+		t.Fatalf("iron after resumed half interval = %.0f, want 0", res.Outbox["Iron"])
 	}
 }
 
@@ -824,7 +936,7 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	)
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
-		BuildingResourceComp{Wares: map[string]float64{"Wood": 8}, Capacity: 10},
+		BuildingResourceComp{Outbox: map[string]float64{"Wood": 13}, Capacity: 20},
 		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 
@@ -835,14 +947,14 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	}
 	gs.cartPickupGoods(cart)
 
-	if cart.State != CartReturning || cart.Carrying != core.Wood || cart.Amount != 5 {
-		t.Fatalf("cart after pickup = %+v, want returning with 5 wood", *cart)
+	if cart.State != CartReturning || cart.Carrying != core.Wood || cart.Amount != 10 {
+		t.Fatalf("cart after pickup = %+v, want returning with 10 wood", *cart)
 	}
 	producerRes, ok := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
 	if !ok {
 		t.Fatal("missing producer resources")
 	}
-	if got := producerRes.Wares["Wood"]; got != 3 {
+	if got := producerRes.Outbox["Wood"]; got != 3 {
 		t.Fatalf("producer wood after pickup = %.0f, want 3", got)
 	}
 
@@ -851,8 +963,8 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	if !ok {
 		t.Fatal("missing island resources")
 	}
-	if got := islandRes.Wares["Wood"]; got != 5 {
-		t.Fatalf("island wood after original pickup deposit = %.0f, want 5", got)
+	if got := islandRes.Wares["Wood"]; got != 10 {
+		t.Fatalf("island wood after original pickup deposit = %.0f, want 10", got)
 	}
 }
 
@@ -870,7 +982,7 @@ func TestCartPickupOriginalGoodsRespectsIslandCapacity(t *testing.T) {
 	islandRes.Wares["Iron"] = 48
 	ecs.SetComponent(gs.World, resID, *islandRes)
 	targetID := gs.World.Spawn(
-		BuildingResourceComp{Wares: map[string]float64{"Iron": 6}, Capacity: 10},
+		BuildingResourceComp{Outbox: map[string]float64{"Iron": 6}, Capacity: 10},
 		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 
@@ -888,7 +1000,7 @@ func TestCartPickupOriginalGoodsRespectsIslandCapacity(t *testing.T) {
 	if !ok {
 		t.Fatal("missing producer resources")
 	}
-	if got := producerRes.Wares["Iron"]; got != 4 {
+	if got := producerRes.Outbox["Iron"]; got != 4 {
 		t.Fatalf("producer iron after capped pickup = %.0f, want 4", got)
 	}
 
@@ -914,7 +1026,7 @@ func TestCartDoesNotPickupOriginalGoodsWhenIslandStorageFull(t *testing.T) {
 	ecs.SetComponent(gs.World, resID, *islandRes)
 	targetID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 1},
-		BuildingResourceComp{Wares: map[string]float64{"Iron": 6}, Capacity: 10},
+		BuildingResourceComp{Outbox: map[string]float64{"Iron": 6}, Capacity: 10},
 		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 
@@ -928,7 +1040,7 @@ func TestCartDoesNotPickupOriginalGoodsWhenIslandStorageFull(t *testing.T) {
 	if !ok {
 		t.Fatal("missing producer resources")
 	}
-	if got := producerRes.Wares["Iron"]; got != 6 {
+	if got := producerRes.Outbox["Iron"]; got != 6 {
 		t.Fatalf("producer iron after refused pickup = %.0f, want 6", got)
 	}
 }
@@ -941,7 +1053,7 @@ func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 	)
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
-		BuildingResourceComp{Wares: map[string]float64{"Iron": 6}, Capacity: 10},
+		BuildingResourceComp{Outbox: map[string]float64{"Iron": 6}, Capacity: 10},
 		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 
@@ -952,15 +1064,15 @@ func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 	}
 	gs.cartPickupGoods(cart)
 
-	if cart.State != CartReturning || cart.Carrying != 0 || cart.CarryingWare != "Iron" || cart.Amount != 5 {
-		t.Fatalf("cart after iron pickup = %+v, want returning with 5 iron", *cart)
+	if cart.State != CartReturning || cart.Carrying != 0 || cart.CarryingWare != "Iron" || cart.Amount != 6 {
+		t.Fatalf("cart after iron pickup = %+v, want returning with 6 iron", *cart)
 	}
 	producerRes, ok := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
 	if !ok {
 		t.Fatal("missing producer resources")
 	}
-	if got := producerRes.Wares["Iron"]; got != 1 {
-		t.Fatalf("producer iron after pickup = %.0f, want 1", got)
+	if got := producerRes.Outbox["Iron"]; got != 0 {
+		t.Fatalf("producer iron after pickup = %.0f, want 0", got)
 	}
 
 	gs.cartDepositGoods(cart)
@@ -968,8 +1080,8 @@ func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 	if !ok {
 		t.Fatal("missing island resources")
 	}
-	if got := islandRes.Wares["Iron"]; got != 5 {
-		t.Fatalf("island iron after original pickup deposit = %.0f, want 5", got)
+	if got := islandRes.Wares["Iron"]; got != 6 {
+		t.Fatalf("island iron after original pickup deposit = %.0f, want 6", got)
 	}
 	storage, ok := ecs.GetComponent[StorageComp](gs.World, ownerID)
 	if !ok {
@@ -989,7 +1101,7 @@ func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 1},
-		BuildingResourceComp{Wares: map[string]float64{"Iron": 1}, Capacity: 10},
+		BuildingResourceComp{Outbox: map[string]float64{"Iron": 1}, Capacity: 10},
 		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 	gs.PlaceRoad(2, 1)
@@ -1000,6 +1112,326 @@ func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
 
 	if cart.State != CartGoingToProducer || cart.TargetID != targetID || len(cart.Path) == 0 {
 		t.Fatalf("cart did not target iron producer: %+v", *cart)
+	}
+}
+
+func TestCartDeliversInputToStarvedConnectedProducer(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		IslandComp{IslandID: 1},
+	)
+	gs.AddIslandCapacityProvider(1)
+	// Island holds an input the producer needs.
+	gs.AddIslandWareName(1, "IronOre", 25)
+	targetID := gs.World.Spawn(
+		PositionComp{X: 3, Y: 1},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1},
+			Interval:      8,
+		},
+	)
+	gs.PlaceRoad(2, 1)
+
+	cart := &CartComp{OwnerID: ownerID}
+	cartID := gs.World.Spawn(*cart)
+
+	if !gs.cartFindDelivery(cartID, cart) {
+		t.Fatal("expected a delivery job to the starved producer")
+	}
+	if cart.State != CartDeliveringToProducer || cart.TargetID != targetID {
+		t.Fatalf("cart delivery job = %+v, want delivering to %d", *cart, targetID)
+	}
+	if cart.DeliverWare != "IronOre" {
+		t.Fatalf("delivery ware = %q, want IronOre", cart.DeliverWare)
+	}
+	if cart.DeliverAmount != cartMaxLoad {
+		t.Fatalf("delivery amount = %.0f, want capped at %.0f", cart.DeliverAmount, cartMaxLoad)
+	}
+	// Island stock was reserved (debited) when the cart loaded.
+	islandRes, _, _ := gs.IslandResources(1)
+	if got := islandRes.Wares["IronOre"]; got != 15 {
+		t.Fatalf("island ore after reservation = %.0f, want 15", got)
+	}
+
+	// Arrive and deposit into the producer's Inbox.
+	gs.cartDeliverToProducer(cart)
+	if cart.State != CartReturningEmpty {
+		t.Fatalf("cart after delivery = %v, want returning empty", cart.State)
+	}
+	if cart.DeliverWare != "" || cart.DeliverAmount != 0 {
+		t.Fatalf("cart delivery fields not cleared: %+v", *cart)
+	}
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
+	if got := res.Inbox["IronOre"]; got != 10 {
+		t.Fatalf("producer inbox ore after delivery = %.0f, want 10", got)
+	}
+}
+
+func TestCartDeliveryIgnoresDisconnectedProducer(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		IslandComp{IslandID: 1},
+	)
+	gs.AddIslandCapacityProvider(1)
+	gs.AddIslandWareName(1, "IronOre", 25)
+	// Producer far away, no road connecting it to the hub.
+	gs.World.Spawn(
+		PositionComp{X: 6, Y: 6},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Inbox: map[string]float64{}, Capacity: 20},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1},
+			Interval:      8,
+		},
+	)
+
+	cart := &CartComp{OwnerID: ownerID}
+	cartID := gs.World.Spawn(*cart)
+
+	if gs.cartFindDelivery(cartID, cart) {
+		t.Fatalf("expected no delivery to disconnected producer, got %+v", *cart)
+	}
+	// Island stock untouched.
+	islandRes, _, _ := gs.IslandResources(1)
+	if got := islandRes.Wares["IronOre"]; got != 25 {
+		t.Fatalf("island ore after refused delivery = %.0f, want 25", got)
+	}
+}
+
+func TestCartDeliveryStopsWhenInboxSatisfied(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		IslandComp{IslandID: 1},
+	)
+	gs.AddIslandCapacityProvider(1)
+	gs.AddIslandWareName(1, "IronOre", 25)
+	// Inbox already holds one full cycle's worth of input; no delivery needed.
+	gs.World.Spawn(
+		PositionComp{X: 3, Y: 1},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1}, Capacity: 20},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1},
+			Interval:      8,
+		},
+	)
+	gs.PlaceRoad(2, 1)
+
+	cart := &CartComp{OwnerID: ownerID}
+	cartID := gs.World.Spawn(*cart)
+
+	if gs.cartFindDelivery(cartID, cart) {
+		t.Fatalf("expected no delivery when inbox already satisfied, got %+v", *cart)
+	}
+}
+
+func TestCartDeliveryReturnsReservedLoadWhenTargetGone(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		IslandComp{IslandID: 1},
+	)
+	gs.AddIslandCapacityProvider(1)
+	// Island holds 15; the cart's 10-ton load was already debited on loading.
+	gs.AddIslandWareName(1, "IronOre", 15)
+
+	// Cart mid-delivery whose target no longer exists.
+	cart := &CartComp{
+		OwnerID:       ownerID,
+		TargetID:      99999,
+		DeliverWare:   "IronOre",
+		DeliverAmount: 10,
+		Path:          []core.TileCoord{{X: 1, Y: 1}, {X: 3, Y: 1}},
+		State:         CartDeliveringToProducer,
+	}
+	gs.cartDeliverToProducer(cart)
+
+	if cart.State != CartReturningEmpty {
+		t.Fatalf("cart state = %v, want returning empty", cart.State)
+	}
+	islandRes, _, _ := gs.IslandResources(1)
+	if got := islandRes.Wares["IronOre"]; got != 25 {
+		t.Fatalf("island ore after returning reserved load = %.0f, want 25 restored", got)
+	}
+}
+
+func TestTransportSustainsProductionWithoutDebugInfinite(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.DebugInfiniteResources = false
+
+	// Marketplace with carts as the transport hub.
+	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 1, 0)
+	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
+
+	// Seed the island with an input the smelter consumes.
+	gs.AddIslandWareName(1, "IronOre", 40)
+
+	// A smelter that turns IronOre into Iron, placed a few tiles away.
+	smelterID := gs.World.Spawn(
+		PositionComp{X: 6, Y: 1},
+		IslandComp{IslandID: 1},
+		BuildingVisualComp{AtlasID: 521},
+		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1},
+			Interval:      2,
+		},
+	)
+
+	// Connect the market to the smelter with a straight road.
+	for x := marketPos.X; x <= 6; x++ {
+		gs.PlaceRoad(x, 1)
+	}
+
+	// Run the simulation: carts deliver ore, producer runs, carts collect iron.
+	for i := 0; i < 400; i++ {
+		gs.UpdateCarts(0.5)
+		gs.UpdateOriginalProduction(0.5)
+	}
+
+	// The smelter must have received ore and produced iron.
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, smelterID)
+	if !ok {
+		t.Fatal("missing smelter resources")
+	}
+	islandRes, _, _ := gs.IslandResources(1)
+
+	// Either iron is sitting in the island store (collected) or in the outbox,
+	// and island ore has been drawn down by deliveries — production ran purely
+	// on transport, with no DebugInfiniteResources.
+	producedIron := islandRes.Wares["Iron"] + res.Outbox["Iron"]
+	if producedIron <= 0 {
+		t.Fatalf("expected iron produced via transport, got island=%.0f outbox=%.0f",
+			islandRes.Wares["Iron"], res.Outbox["Iron"])
+	}
+	if islandRes.Wares["IronOre"] >= 40 {
+		t.Fatalf("expected island ore consumed by deliveries, still have %.0f", islandRes.Wares["IronOre"])
+	}
+}
+
+func TestTransportStartsFullProductionChainFromScratch(t *testing.T) {
+	gs := NewGameState(testMap(16, 8, mapgen.TileGrass))
+	gs.DebugInfiniteResources = false
+
+	// Transport hub with carts.
+	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 1, 0)
+	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
+
+	// Stage 1: a mine that produces IronOre from nothing (raw source).
+	mineID := gs.World.Spawn(
+		PositionComp{X: 6, Y: 1},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
+		OriginalProductionComp{
+			Produces:      "IronOre",
+			ProduceAmount: 1,
+			Interval:      2,
+		},
+	)
+
+	// Stage 2: a smelter that consumes IronOre and produces Iron.
+	smelterID := gs.World.Spawn(
+		PositionComp{X: 10, Y: 1},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1},
+			Interval:      2,
+		},
+	)
+
+	// One connected road spine linking the hub to both producers.
+	for x := marketPos.X; x <= 10; x++ {
+		gs.PlaceRoad(x, 1)
+	}
+
+	// Nothing is pre-seeded: the mine must produce ore, carts move it to the
+	// island, carts deliver it into the smelter's inbox, and the smelter must
+	// then produce iron — the whole chain bootstrapped by transport alone.
+	for i := 0; i < 2000; i++ {
+		gs.UpdateOriginalProduction(0.5)
+		gs.UpdateCarts(0.5)
+	}
+
+	mineRes, _ := ecs.GetComponent[BuildingResourceComp](gs.World, mineID)
+	smelterRes, _ := ecs.GetComponent[BuildingResourceComp](gs.World, smelterID)
+	islandRes, _, _ := gs.IslandResources(1)
+
+	oreProduced := islandRes.Wares["IronOre"] + mineRes.Outbox["IronOre"] + smelterRes.Inbox["IronOre"]
+	if oreProduced <= 0 {
+		t.Fatalf("stage 1 failed: no ore produced/moved (island=%.0f mineOut=%.0f smelterIn=%.0f)",
+			islandRes.Wares["IronOre"], mineRes.Outbox["IronOre"], smelterRes.Inbox["IronOre"])
+	}
+
+	ironProduced := islandRes.Wares["Iron"] + smelterRes.Outbox["Iron"]
+	if ironProduced <= 0 {
+		t.Fatalf("stage 2 failed: smelter never produced iron (island=%.0f smelterOut=%.0f); "+
+			"chain did not fully start", islandRes.Wares["Iron"], smelterRes.Outbox["Iron"])
+	}
+}
+
+func TestPlacedProducerAndMarketAutoTransportOverRoad(t *testing.T) {
+	// Mirrors the app: place a marketplace (spawns carts) and a woodcutter via
+	// the same placement API mouse clicks use, connect them with a road, then
+	// drive the exact system loop from Game.Update. No manual seeding, no debug
+	// flag — collection must start automatically because the two are
+	// road-connected.
+	gs := NewGameState(testMap(20, 12, mapgen.TileGrass))
+	gs.DebugInfiniteResources = false
+
+	marketID := gs.PlaceBuildingRotated(core.Marketplace, 2, 2, 0)
+	if marketID == 0 {
+		t.Fatal("failed to place marketplace")
+	}
+	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
+
+	// Woodcutter within the marketplace build range, a few tiles east.
+	woodcutterX, woodcutterY := 9, 3
+	wcID := gs.PlaceBuilding(core.Woodcutter, woodcutterX, woodcutterY)
+	if wcID == 0 {
+		t.Fatal("failed to place woodcutter")
+	}
+
+	// Road spine from the marketplace tile to the woodcutter.
+	roadY := marketPos.Y
+	for x := marketPos.X; x <= woodcutterX; x++ {
+		gs.PlaceRoad(x, roadY)
+	}
+	gs.PlaceRoad(woodcutterX, roadY+1) // step onto the woodcutter's row
+
+	// Drive the app's real system order for a while.
+	for i := 0; i < 2000; i++ {
+		gs.UpdateProduction(0.5)
+		gs.UpdateCarts(0.5)
+	}
+
+	islandRes, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	wcRes, _ := ecs.GetComponent[BuildingResourceComp](gs.World, wcID)
+
+	// The woodcutter produced wood into its outbox and carts moved it to the
+	// island store — the marketplace's carts serviced a road-connected producer
+	// automatically.
+	if islandRes.Wares["Wood"] <= 0 {
+		t.Fatalf("expected wood collected to island store, got island=%.0f outbox=%.0f",
+			islandRes.Wares["Wood"], wcRes.Outbox["Wood"])
 	}
 }
 

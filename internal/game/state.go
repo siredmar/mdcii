@@ -49,6 +49,18 @@ type GameState struct {
 	// per neighbor). Maintained in PlaceRoad/DeleteRoad and rebuilt after a
 	// load or import via RebuildRoadIndex.
 	roadIndex map[core.TileCoord]ecs.EntityID
+
+	// animTimers tracks continuous building-animation timing outside the ECS so
+	// UpdateBuildingAnimations only pays for a component read/write when a frame
+	// actually advances instead of every tick for every animated building.
+	animTimers map[ecs.EntityID]*buildingAnimTimer
+}
+
+// buildingAnimTimer holds the per-building elapsed accumulator and cached frame
+// duration for time-based (continuous) sprite animations.
+type buildingAnimTimer struct {
+	elapsed  float64
+	duration float64
 }
 
 // GameStateOptions controls optional world bootstrap behavior.

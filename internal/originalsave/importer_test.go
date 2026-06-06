@@ -388,6 +388,45 @@ func TestOriginalResourceComponentsClassifiesStoredAndNaturalInputs(t *testing.T
 	}
 }
 
+func TestOriginalResourceComponentsMapsAnimationModeFromAnicontflg(t *testing.T) {
+	mill := &buildingscod.Building{
+		HouseProduction: buildingscod.HouseProductionType{
+			Kind:       buildingscod.ProdtypCraftsmanship,
+			Ware:       buildingscod.WareFlour,
+			Rohstoff:   buildingscod.RawMaterialGrain,
+			Rohmenge:   2,
+			Prodmenge:  1,
+			Maxlager:   6,
+			Interval:   18,
+			Anicontflg: 1,
+		},
+	}
+	if _, prod := originalResourceComponents(mill); prod == nil {
+		t.Fatal("mill should become a producer")
+	} else if prod.AnimationMode != game.AnimationContinuous {
+		t.Fatalf("mill animation mode = %v, want continuous for Anicontflg==1", prod.AnimationMode)
+	}
+
+	smelter := &buildingscod.Building{
+		HouseProduction: buildingscod.HouseProductionType{
+			Ware:       buildingscod.WareIron,
+			Rohstoff:   buildingscod.RawMaterialIronOre,
+			Rohmenge:   1,
+			Workstoff:  buildingscod.MaterialWood,
+			Workmenge:  1,
+			Prodmenge:  1,
+			Maxlager:   5,
+			Interval:   29,
+			Anicontflg: 0,
+		},
+	}
+	if _, prod := originalResourceComponents(smelter); prod == nil {
+		t.Fatal("smelter should become a producer")
+	} else if prod.AnimationMode != game.AnimationOnProduce {
+		t.Fatalf("smelter animation mode = %v, want on-produce for Anicontflg==0", prod.AnimationMode)
+	}
+}
+
 func TestImportedBuildingIsClickableAcrossFullFootprint(t *testing.T) {
 	island := &chunks.Island5{}
 	island.Width = 4

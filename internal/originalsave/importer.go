@@ -255,7 +255,18 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 			Inputs:          inputs,
 			DepositResource: originalOreDepositResource(p),
 			Interval:        float64(p.Interval),
+			AnimationMode:   originalAnimationMode(codBuilding),
 		}
+}
+
+// originalAnimationMode maps the decoded haeuser.cod Anicontflg onto the
+// engine's animation modes: continuous (sails spin while working) when the
+// flag is set, otherwise good-based (sprite ticks per produced unit).
+func originalAnimationMode(codBuilding *buildingscod.Building) game.AnimationMode {
+	if codBuilding.HouseProduction.Anicontflg == 1 {
+		return game.AnimationContinuous
+	}
+	return game.AnimationOnProduce
 }
 
 func importKontor2Stock(state *game.GameState, parser *gam.GamParser) {

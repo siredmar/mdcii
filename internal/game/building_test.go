@@ -81,13 +81,19 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 	if vis.AnimationFrameDuration != 2 {
 		t.Fatalf("placed woodcutter animation frame duration = %.1f, want 2s from COD interval/frames", vis.AnimationFrameDuration)
 	}
+	if prod.AnimationMode != AnimationOnProduce {
+		t.Fatalf("placed woodcutter animation mode = %v, want on-produce", prod.AnimationMode)
+	}
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
-		t.Fatal("placed producer should not animate before production update")
+		t.Fatal("on-produce producer should never carry BuildingAnimationComp")
 	}
 
 	gs.UpdateProduction(1)
-	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); !ok {
-		t.Fatal("placed producer should animate while stock has capacity")
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("on-produce producer should never carry BuildingAnimationComp")
+	}
+	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 0 {
+		t.Fatalf("on-produce frame before first unit = %d, want 0", vis.AnimationFrame)
 	}
 
 	gs.UpdateProduction(7)
@@ -98,10 +104,20 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 	if got := res.Wares["Wood"]; got != 1 {
 		t.Fatalf("wood after one COD interval = %.0f, want 1", got)
 	}
+	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 1 {
+		t.Fatalf("on-produce frame after first unit = %d, want 1", vis.AnimationFrame)
+	}
 
 	gs.UpdateProduction(72)
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
-		t.Fatal("placed producer should stop animating when stock is full")
+		t.Fatal("on-produce producer should never carry BuildingAnimationComp")
+	}
+	res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if got := res.Wares["Wood"]; got != 10 {
+		t.Fatalf("wood at capacity = %.0f, want 10", got)
+	}
+	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 10 {
+		t.Fatalf("on-produce frame at capacity = %d, want one per produced unit (10)", vis.AnimationFrame)
 	}
 }
 
@@ -281,6 +297,80 @@ func TestUpdateBuildingAnimationsUsesPerVisualFrameDuration(t *testing.T) {
 	}
 	if vis.AnimationFrame != 1 {
 		t.Fatalf("animation frame after 130ms = %d, want 1", vis.AnimationFrame)
+	}
+}
+
+func TestUpdateOriginalProductionContinuousModeAnimatesOverTime(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(
+		BuildingVisualComp{AtlasID: 501, AnimationFrameDuration: 0.1},
+		BuildingResourceComp{Wares: map[string]float64{"Grain": 10}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:      "Flour",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"Grain": 1},
+			Interval:      2,
+			AnimationMode: AnimationContinuous,
+		},
+	)
+
+	gs.UpdateOriginalProduction(1)
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); !ok {
+		t.Fatal("continuous producer should carry BuildingAnimationComp while producing")
+	}
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp")
+	}
+	if vis.AnimationFrame != 0 {
+		t.Fatalf("continuous producer frame after production tick = %d, want 0 (frames driven by time-based updater)", vis.AnimationFrame)
+	}
+
+	gs.UpdateBuildingAnimations(0.25)
+	vis, ok = ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp after animation update")
+	}
+	if vis.AnimationFrame != 2 {
+		t.Fatalf("continuous producer frame after 0.25s = %d, want 2", vis.AnimationFrame)
+	}
+}
+
+func TestUpdateOriginalProductionOnProduceStepsFramePerUnit(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(
+		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 0.1},
+		BuildingResourceComp{Wares: map[string]float64{"IronOre": 5, "Wood": 5}, Capacity: 10},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
+			Interval:      2,
+			AnimationMode: AnimationOnProduce,
+		},
+	)
+
+	// 5s at 2s interval -> 2 completed production cycles.
+	gs.UpdateOriginalProduction(5)
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("on-produce producer must not carry BuildingAnimationComp")
+	}
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp")
+	}
+	if vis.AnimationFrame != 2 {
+		t.Fatalf("on-produce frame after 2 cycles = %d, want 2", vis.AnimationFrame)
+	}
+
+	// Time-based updater must not touch a producer without BuildingAnimationComp.
+	gs.UpdateBuildingAnimations(1)
+	vis, ok = ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp after animation update")
+	}
+	if vis.AnimationFrame != 2 {
+		t.Fatalf("on-produce frame after time-based update = %d, want unchanged 2", vis.AnimationFrame)
 	}
 }
 

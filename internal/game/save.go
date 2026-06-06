@@ -100,6 +100,11 @@ func LoadGame(filename string) (*GameState, error) {
 		}
 	}
 
+	// Roads were spawned directly (not via PlaceRoad), so repopulate the index
+	// that HasRoad/FindPath rely on, then recompute building road-connectivity.
+	gs.RebuildRoadIndex()
+	gs.RefreshRoadConnections()
+
 	return gs, nil
 }
 
@@ -152,6 +157,7 @@ var componentRegistry = map[string]reflect.Type{
 	"game.ShipComp":               reflect.TypeOf(ShipComp{}),
 	"game.SelectableComp":         reflect.TypeOf(SelectableComp{}),
 	"game.RoadComp":               reflect.TypeOf(RoadComp{}),
+	"game.RoadConnectionComp":     reflect.TypeOf(RoadConnectionComp{}),
 	"game.SettlementComp":         reflect.TypeOf(SettlementComp{}),
 }
 

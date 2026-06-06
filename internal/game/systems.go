@@ -47,7 +47,16 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 		}
 		islandRes, islandResID, _ := gs.originalProductionIslandResources(id)
 
-		canProduce := originalCanProduce(prod, res, islandRes)
+		// Inputs are delivered into res.Inbox and output collected from
+		// res.Outbox by carts. Only in debug mode do we let island stock cover
+		// inputs directly, so production never hard-stalls before transport is
+		// wired up.
+		fallback := gs.DebugInfiniteResources
+		if fallback {
+			debugReplenishOriginalProduction(prod, res)
+		}
+
+		canProduce := originalCanProduce(prod, res, islandRes, fallback)
 		prod.Active = canProduce
 		gs.setOriginalProductionAnimation(id, prod, canProduce)
 		if !canProduce || prod.Interval <= 0 {
@@ -61,16 +70,22 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 		}
 
 		prod.Elapsed += dt
-		for prod.Elapsed >= prod.Interval && originalCanProduce(prod, res, islandRes) {
-			prod.Elapsed -= prod.Interval
-			consumeOriginalInputs(prod, res, islandRes)
-			consumeOriginalDeposit(prod)
-			if res.Wares == nil {
-				res.Wares = make(map[string]float64)
+		for prod.Elapsed >= prod.Interval {
+			if fallback {
+				debugReplenishOriginalProduction(prod, res)
 			}
-			res.Wares[prod.Produces] += prod.ProduceAmount
-			if res.Capacity > 0 && res.Wares[prod.Produces] > res.Capacity {
-				res.Wares[prod.Produces] = res.Capacity
+			if !originalCanProduce(prod, res, islandRes, fallback) {
+				break
+			}
+			prod.Elapsed -= prod.Interval
+			consumeOriginalInputs(prod, res, islandRes, fallback)
+			consumeOriginalDeposit(prod)
+			if res.Outbox == nil {
+				res.Outbox = make(map[string]float64)
+			}
+			res.Outbox[prod.Produces] += prod.ProduceAmount
+			if res.Capacity > 0 && res.Outbox[prod.Produces] > res.Capacity {
+				res.Outbox[prod.Produces] = res.Capacity
 			}
 			if prod.AnimationMode == AnimationOnProduce {
 				if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
@@ -79,7 +94,10 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 				}
 			}
 		}
-		prod.Active = originalCanProduce(prod, res, islandRes)
+		if fallback {
+			debugReplenishOriginalProduction(prod, res)
+		}
+		prod.Active = originalCanProduce(prod, res, islandRes, fallback)
 		if !prod.Active {
 			prod.Elapsed = 0
 		}
@@ -100,52 +118,95 @@ func (gs *GameState) originalProductionIslandResources(id ecs.EntityID) (*Island
 	return gs.IslandResources(ic.IslandID)
 }
 
-func originalCanProduce(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) bool {
-	if prod.Produces == "" || prod.ProduceAmount <= 0 {
-		return false
+// debugReplenishOriginalProduction tops up a producer's delivered input stock
+// and drains its produced output so it can run continuously without a working
+// resource-transport chain. Used only when DebugInfiniteResources is set.
+func debugReplenishOriginalProduction(prod *OriginalProductionComp, res *BuildingResourceComp) {
+	if res.Inbox == nil {
+		res.Inbox = make(map[string]float64)
 	}
-	if res.Wares == nil {
-		res.Wares = make(map[string]float64)
-	}
-	if res.Capacity > 0 && res.Wares[prod.Produces]+prod.ProduceAmount > res.Capacity {
-		return false
-	}
-	if prod.DepositResource != "" && prod.DepositRemaining < prod.ProduceAmount {
-		return false
+	if res.Outbox == nil {
+		res.Outbox = make(map[string]float64)
 	}
 	for ware, amount := range prod.Inputs {
 		if amount <= 0 {
 			continue
 		}
-		available := res.Wares[ware]
-		if islandRes != nil {
+		if res.Inbox[ware] < amount {
+			res.Inbox[ware] = amount
+		}
+	}
+	// Keep space free for the next unit so local capacity never blocks output.
+	if prod.Produces != "" {
+		res.Outbox[prod.Produces] = 0
+	}
+	// Never let a depleted ore deposit stall the debug producer.
+	if prod.DepositResource != "" && prod.DepositRemaining < prod.ProduceAmount {
+		prod.DepositRemaining = prod.ProduceAmount
+	}
+}
+
+// originalCanProduce reports whether a producer can run one cycle. Inputs are
+// drawn from res.Inbox; when fallback is true (debug mode), island stock may
+// also cover an input shortfall.
+func originalCanProduce(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp, fallback bool) bool {
+	if prod.Produces == "" || prod.ProduceAmount <= 0 {
+		return false
+	}
+	if res.Inbox == nil {
+		res.Inbox = make(map[string]float64)
+	}
+	if res.Outbox == nil {
+		res.Outbox = make(map[string]float64)
+	}
+	// Stop producing once the produced ware's outbox slot is full.
+	if res.Capacity > 0 && res.Outbox[prod.Produces] >= res.Capacity {
+		return false
+	}
+	if prod.DepositResource != "" && prod.DepositRemaining < prod.ProduceAmount {
+		return false
+	}
+	// Start/continue as soon as at least one unit of every required input is
+	// present (min 1 per good), rather than a full recipe's worth. Consumption
+	// is clamped to what's available (see consumeOriginalInputs).
+	for ware, amount := range prod.Inputs {
+		if amount <= 0 {
+			continue
+		}
+		available := res.Inbox[ware]
+		if fallback && islandRes != nil {
 			if islandRes.Wares == nil {
 				islandRes.Wares = make(map[string]float64)
 			}
 			available += islandRes.Wares[ware]
 		}
-		if available < amount {
+		if available < 1 {
 			return false
 		}
 	}
 	return true
 }
 
-func consumeOriginalInputs(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) {
-	if res.Wares == nil {
-		res.Wares = make(map[string]float64)
+// consumeOriginalInputs draws one cycle's inputs from res.Inbox; when fallback
+// is true (debug mode), any shortfall is drawn from island stock.
+func consumeOriginalInputs(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp, fallback bool) {
+	if res.Inbox == nil {
+		res.Inbox = make(map[string]float64)
 	}
-	if islandRes != nil && islandRes.Wares == nil {
+	if fallback && islandRes != nil && islandRes.Wares == nil {
 		islandRes.Wares = make(map[string]float64)
 	}
 	for ware, amount := range prod.Inputs {
 		if amount <= 0 {
 			continue
 		}
-		fromLocal := math.Min(res.Wares[ware], amount)
-		res.Wares[ware] -= fromLocal
+		fromLocal := math.Min(res.Inbox[ware], amount)
+		res.Inbox[ware] -= fromLocal
+		if res.Inbox[ware] < 0 {
+			res.Inbox[ware] = 0
+		}
 		remaining := amount - fromLocal
-		if islandRes != nil && remaining > 0 {
+		if fallback && islandRes != nil && remaining > 0 {
 			islandRes.Wares[ware] -= remaining
 			if islandRes.Wares[ware] < 0 {
 				islandRes.Wares[ware] = 0
@@ -201,8 +262,14 @@ func (gs *GameState) UpdateBuildingAnimations(dt float64) {
 
 const defaultBuildingAnimationFrameDuration = 0.085
 
+// cartMaxLoad is the maximum tonnage a single cart carries in one run. Each
+// cart hauls one ware type (tracked via Carrying/CarryingWare) up to this cap.
+const cartMaxLoad = 10.0
+
 // UpdateCarts moves carts along roads between producers and their home buildings.
 func (gs *GameState) UpdateCarts(dt float64) {
+	gs.ensureProducerCollectors()
+
 	ids := gs.World.Query("game.CartComp")
 	for _, id := range ids {
 		cart, ok := ecs.GetComponent[CartComp](gs.World, id)
@@ -210,9 +277,19 @@ func (gs *GameState) UpdateCarts(dt float64) {
 			continue
 		}
 
+		if cart.Kind == CartProducerCollector {
+			gs.updateProducerCollector(id, cart, dt)
+			ecs.SetComponent(gs.World, id, *cart)
+			continue
+		}
+
 		switch cart.State {
 		case CartIdle:
-			gs.cartFindProducer(id, cart)
+			// Prefer delivering a needed input to a starved, road-connected
+			// producer; otherwise collect finished goods.
+			if !gs.cartFindDelivery(id, cart) {
+				gs.cartFindProducer(id, cart)
+			}
 		case CartGoingToProducer:
 			gs.cartMoveAlongPath(id, cart, dt)
 			if cart.PathIdx >= len(cart.Path) {
@@ -223,21 +300,57 @@ func (gs *GameState) UpdateCarts(dt float64) {
 			if cart.PathIdx >= len(cart.Path) {
 				gs.cartDepositGoods(cart)
 			}
+		case CartDeliveringToProducer:
+			gs.cartMoveAlongPath(id, cart, dt)
+			if cart.PathIdx >= len(cart.Path) {
+				gs.cartDeliverToProducer(cart)
+			}
+		case CartReturningEmpty:
+			gs.cartMoveAlongPath(id, cart, dt)
+			if cart.PathIdx >= len(cart.Path) {
+				cart.Path = nil
+				cart.PathIdx = 0
+				cart.Progress = 0
+				cart.State = CartIdle
+			}
 		}
 		ecs.SetComponent(gs.World, id, *cart)
 	}
 }
 
-// cartFindProducer searches for a producer with stock and a valid road path.
+// claimedCartTargets returns the set of building entities already targeted by a
+// non-idle cart other than excludeID. Used so two carts never head to the same
+// building for the same job.
+func (gs *GameState) claimedCartTargets(excludeID ecs.EntityID) map[ecs.EntityID]bool {
+	claimed := make(map[ecs.EntityID]bool)
+	for _, id := range gs.World.Query("game.CartComp") {
+		if id == excludeID {
+			continue
+		}
+		other, ok := ecs.GetComponent[CartComp](gs.World, id)
+		if !ok || other.State == CartIdle || other.TargetID == 0 {
+			continue
+		}
+		claimed[other.TargetID] = true
+	}
+	return claimed
+}
+
+// cartFindProducer searches for a road-connected producer with collectable
+// output and routes the cart to it via the shortest road path between the two
+// buildings' footprints.
 func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
-	homePos, ok := ecs.GetComponent[PositionComp](gs.World, cart.OwnerID)
-	if !ok {
+	if !gs.IsBuildingRoadConnected(cart.OwnerID) {
 		return
 	}
-	homeTile := core.TileCoord{X: homePos.X, Y: homePos.Y}
+
+	claimed := gs.claimedCartTargets(cartID)
 
 	prodIDs := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp")
 	for _, pid := range prodIDs {
+		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
+			continue
+		}
 		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, pid)
 		if !ok {
 			continue
@@ -246,15 +359,10 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 			continue
 		}
 		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
-		if !ok || res.Wares[prod.Produces] < 1.0 {
+		if !ok || res.Outbox[prod.Produces] < 1.0 {
 			continue
 		}
-		pos, ok := ecs.GetComponent[PositionComp](gs.World, pid)
-		if !ok {
-			continue
-		}
-		target := core.TileCoord{X: pos.X, Y: pos.Y}
-		path := gs.FindPath(homeTile, target)
+		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
 		if path != nil {
 			cart.State = CartGoingToProducer
 			cart.TargetID = pid
@@ -267,6 +375,9 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 
 	prodIDs = gs.World.Query("game.ProducerComp", "game.PositionComp")
 	for _, pid := range prodIDs {
+		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
+			continue
+		}
 		p, ok := ecs.GetComponent[ProducerComp](gs.World, pid)
 		if !ok || p.Stock < 1.0 {
 			continue
@@ -274,12 +385,7 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 		if gs.cartDepositSpace(cart.OwnerID, core.WareNames[p.Produces]) < 1.0 {
 			continue
 		}
-		pos, ok := ecs.GetComponent[PositionComp](gs.World, pid)
-		if !ok {
-			continue
-		}
-		target := core.TileCoord{X: pos.X, Y: pos.Y}
-		path := gs.FindPath(homeTile, target)
+		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
 		if path != nil {
 			cart.State = CartGoingToProducer
 			cart.TargetID = pid
@@ -289,6 +395,137 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 			return
 		}
 	}
+}
+
+// cartFindDelivery looks for a road-connected producer whose Inbox is short of
+// a required input the island can supply, loads up to cartMaxLoad of one ware
+// from island stock, and dispatches the cart to deliver it. Returns true when
+// a delivery job was assigned.
+func (gs *GameState) cartFindDelivery(cartID ecs.EntityID, cart *CartComp) bool {
+	if !gs.IsBuildingRoadConnected(cart.OwnerID) {
+		return false
+	}
+	ownerIsland, ok := ecs.GetComponent[IslandComp](gs.World, cart.OwnerID)
+	if !ok {
+		return false
+	}
+	islandRes, _, ok := gs.IslandResources(ownerIsland.IslandID)
+	if !ok {
+		return false
+	}
+
+	claimed := gs.claimedCartTargets(cartID)
+
+	prodIDs := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp")
+	for _, pid := range prodIDs {
+		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
+			continue
+		}
+		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, pid)
+		if !ok || len(prod.Inputs) == 0 {
+			continue
+		}
+		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
+		if !ok {
+			continue
+		}
+		ware, amount := gs.cartDeliveryNeed(prod, res, islandRes)
+		if ware == "" || amount <= 0 {
+			continue
+		}
+		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
+		if path == nil {
+			continue
+		}
+		// Reserve the load from island stock now so a second cart can't claim
+		// the same units before it's deposited.
+		loaded := gs.RemoveIslandWareName(ownerIsland.IslandID, ware, amount)
+		if loaded <= 0 {
+			continue
+		}
+		cart.State = CartDeliveringToProducer
+		cart.TargetID = pid
+		cart.DeliverWare = ware
+		cart.DeliverAmount = loaded
+		cart.Path = path
+		cart.PathIdx = 0
+		cart.Progress = 0
+		return true
+	}
+	return false
+}
+
+// cartDeliveryNeed returns one input ware the producer is short of (Inbox below
+// one production cycle's requirement) that island stock can supply, plus the
+// amount to deliver (capped at cartMaxLoad and available island stock).
+func (gs *GameState) cartDeliveryNeed(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) (string, float64) {
+	if res.Inbox == nil {
+		res.Inbox = make(map[string]float64)
+	}
+	if islandRes.Wares == nil {
+		islandRes.Wares = make(map[string]float64)
+	}
+	for ware, need := range prod.Inputs {
+		if need <= 0 {
+			continue
+		}
+		// Target a small buffer (one cycle) in the Inbox; deliver only when it
+		// has dropped below that and the producer has room to accept more.
+		have := res.Inbox[ware]
+		if have >= need {
+			continue
+		}
+		available := islandRes.Wares[ware]
+		if available <= 0 {
+			continue
+		}
+		// Cap the delivery so the Inbox never exceeds the building capacity.
+		want := cartMaxLoad
+		if res.Capacity > 0 {
+			room := res.Capacity - have
+			if room < want {
+				want = room
+			}
+		}
+		if want > available {
+			want = available
+		}
+		if want <= 0 {
+			continue
+		}
+		return ware, want
+	}
+	return "", 0
+}
+
+// cartDeliverToProducer deposits the carried input into the target producer's
+// Inbox on arrival, then sends the cart home empty.
+func (gs *GameState) cartDeliverToProducer(cart *CartComp) {
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, cart.TargetID)
+	if ok && cart.DeliverWare != "" && cart.DeliverAmount > 0 {
+		if res.Inbox == nil {
+			res.Inbox = make(map[string]float64)
+		}
+		res.Inbox[cart.DeliverWare] += cart.DeliverAmount
+		ecs.SetComponent(gs.World, cart.TargetID, *res)
+	} else if cart.DeliverWare != "" && cart.DeliverAmount > 0 {
+		// Target vanished mid-trip; return the reserved load to island stock.
+		if ic, ok := ecs.GetComponent[IslandComp](gs.World, cart.OwnerID); ok {
+			gs.AddIslandWareName(ic.IslandID, cart.DeliverWare, cart.DeliverAmount)
+		}
+	}
+
+	cart.DeliverWare = ""
+	cart.DeliverAmount = 0
+
+	reversed := make([]core.TileCoord, len(cart.Path))
+	for i, tc := range cart.Path {
+		reversed[len(cart.Path)-1-i] = tc
+	}
+	cart.Path = reversed
+	cart.PathIdx = 0
+	cart.Progress = 0
+	cart.State = CartReturningEmpty
 }
 
 // cartMoveAlongPath advances a cart along its path by dt seconds.
@@ -340,8 +577,8 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	}
 
 	amount := p.Stock
-	if amount > 5.0 {
-		amount = 5.0
+	if amount > cartMaxLoad {
+		amount = cartMaxLoad
 	}
 	if space := gs.cartDepositSpace(cart.OwnerID, core.WareNames[p.Produces]); amount > space {
 		amount = space
@@ -376,15 +613,15 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 		return
 	}
 	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, cart.TargetID)
-	if !ok || res.Wares[prod.Produces] < 1.0 {
+	if !ok || res.Outbox[prod.Produces] < 1.0 {
 		cart.State = CartIdle
 		cart.Path = nil
 		return
 	}
 
-	amount := res.Wares[prod.Produces]
-	if amount > 5.0 {
-		amount = 5.0
+	amount := res.Outbox[prod.Produces]
+	if amount > cartMaxLoad {
+		amount = cartMaxLoad
 	}
 	if space := gs.cartDepositSpace(cart.OwnerID, prod.Produces); amount > space {
 		amount = space
@@ -394,7 +631,7 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 		cart.Path = nil
 		return
 	}
-	res.Wares[prod.Produces] -= amount
+	res.Outbox[prod.Produces] -= amount
 	ecs.SetComponent(gs.World, cart.TargetID, *res)
 
 	cart.Carrying = 0

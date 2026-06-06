@@ -70,6 +70,10 @@ type Game struct {
 	buildingRenderIndex      map[tileKey][]buildingRenderEntry
 	buildingRenderIndexDirty bool
 	terrainChunks            map[int]map[tileKey]terrainChunk
+
+	// showIslandResources toggles the full island-resource overlay (all islands,
+	// all wares). Toggled with the R key.
+	showIslandResources bool
 }
 
 type tileKey struct {
@@ -78,13 +82,12 @@ type tileKey struct {
 }
 
 type buildingRenderEntry struct {
-	id             ecs.EntityID
-	pos            game.PositionComp
-	building       game.BuildingComp
-	visual         game.BuildingVisualComp
-	hasVisual      bool
-	animatedVisual bool
-	nonBlocking    bool
+	id          ecs.EntityID
+	pos         game.PositionComp
+	building    game.BuildingComp
+	visual      game.BuildingVisualComp
+	hasVisual   bool
+	nonBlocking bool
 }
 
 type terrainChunk struct {
@@ -96,8 +99,9 @@ type terrainChunk struct {
 }
 
 type GameOptions struct {
-	OriginalGameDir string
-	OriginalSave    string
+	OriginalGameDir        string
+	OriginalSave           string
+	DebugInfiniteResources bool
 }
 
 func NewGame(opts GameOptions) *Game {
@@ -123,6 +127,7 @@ func NewGame(opts GameOptions) *Game {
 		seed := time.Now().UnixNano()
 		state = game.NewGameState(mapgen.GenerateMap(mapSize, mapSize, seed))
 	}
+	state.DebugInfiniteResources = opts.DebugInfiniteResources
 	configureBuildingVisuals(state, hasAnimationID(ani))
 
 	atlas := gfx.NewSpriteAtlas(ani)
@@ -496,6 +501,11 @@ func (g *Game) Update() error {
 		}
 	}
 
+	// Toggle the full island-resource overlay.
+	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
+		g.showIslandResources = !g.showIslandResources
+	}
+
 	// Escape to normal mode
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
 		g.state.Mode = game.ModeNormal
@@ -657,6 +667,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	// Selected ship info
 	g.drawShipInfo(screen)
 	g.drawBuildingInfo(screen)
+	g.drawIslandResourcesOverlay(screen)
 
 	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), screenW-80, screenH-16)
 }
@@ -833,7 +844,6 @@ func (g *Game) ensureBuildingRenderIndex() {
 		if vis, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id); ok {
 			entry.visual = *vis
 			entry.hasVisual = true
-			_, entry.animatedVisual = ecs.GetComponent[game.BuildingAnimationComp](g.state.World, id)
 		}
 		if _, ok := ecs.GetComponent[game.NonBlockingComp](g.state.World, id); ok {
 			entry.nonBlocking = true
@@ -965,10 +975,11 @@ func (g *Game) atlasBuildingFrame(entry buildingRenderEntry, bc *game.BuildingCo
 		return nil, 0, 0
 	}
 	vis := entry.visual
-	if entry.animatedVisual {
-		if current, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, entry.id); ok {
-			vis.AnimationFrame = current.AnimationFrame
-		}
+	// Always read the live frame: producers advance their frame either via the
+	// time-based updater (continuous) or per produced unit (on-produce), and in
+	// neither case is the cached render-index frame kept in sync.
+	if current, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, entry.id); ok {
+		vis.AnimationFrame = current.AnimationFrame
 	}
 	return g.atlasBuildingImage(vis.AtlasID, bc.Rotation, viewRotation, vis.AnimationFrame)
 }
@@ -1029,7 +1040,6 @@ func (g *Game) collectShipDraws() []actorDraw {
 }
 
 func (g *Game) collectCartDraws() []actorDraw {
-	rot := g.state.Rotation
 	ids := g.state.World.Query("game.CartComp", "game.WorldPosComp")
 	actors := make([]actorDraw, 0, len(ids))
 	for _, id := range ids {
@@ -1045,21 +1055,23 @@ func (g *Game) collectCartDraws() []actorDraw {
 		drawX := (wp.X - g.camX) * g.zoom
 		drawY := (wp.Y - g.camY) * g.zoom
 
-		img := g.atlas.Cart[rot]
-		if img != nil {
-			img, drawX, drawY := img, drawX, drawY
-			actors = append(actors, actorDraw{
-				depth: wp.Y,
-				layer: 2,
-				draw: func(screen *ebiten.Image) {
-					op := &ebiten.DrawImageOptions{}
-					op.GeoM.Translate(-float64(img.Bounds().Dx())/2, -float64(img.Bounds().Dy())/2)
-					op.GeoM.Scale(g.zoom, g.zoom)
-					op.GeoM.Translate(drawX, drawY)
-					screen.DrawImage(img, op)
-				},
-			})
+		// Hub carts render red; producer-owned input collectors render yellow.
+		cx, cy := drawX, drawY
+		radius := float32(4 * g.zoom)
+		if radius < 3 {
+			radius = 3
 		}
+		clr := color.RGBA{0xE0, 0x20, 0x20, 0xFF}
+		if cart.Kind == game.CartProducerCollector {
+			clr = color.RGBA{0xF5, 0xD0, 0x20, 0xFF}
+		}
+		actors = append(actors, actorDraw{
+			depth: wp.Y,
+			layer: 2,
+			draw: func(screen *ebiten.Image) {
+				vector.DrawFilledCircle(screen, float32(cx), float32(cy), radius, clr, true)
+			},
+		})
 	}
 	return actors
 }
@@ -1191,12 +1203,20 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 
 	x := screenW - 260
 	y := 190
-	vector.DrawFilledRect(screen, float32(x-5), float32(y-5), 255, 150, color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
+	vector.DrawFilledRect(screen, float32(x-5), float32(y-5), 255, 220, color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
 	ebitenutil.DebugPrintAt(screen, "Building:", x, y)
 	y += 16
 
 	if orig, ok := ecs.GetComponent[game.OriginalBuildingComp](g.state.World, g.state.SelectedBuilding); ok {
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("COD %d %s", orig.CODID, orig.BuildSample), x, y)
+		y += 14
+	}
+	if rc, ok := ecs.GetComponent[game.RoadConnectionComp](g.state.World, g.state.SelectedBuilding); ok {
+		status := "NOT road-connected"
+		if rc.Connected {
+			status = "road-connected"
+		}
+		ebitenutil.DebugPrintAt(screen, status, x, y)
 		y += 14
 	}
 	if prod, ok := ecs.GetComponent[game.OriginalProductionComp](g.state.World, g.state.SelectedBuilding); ok {
@@ -1212,39 +1232,111 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 		y += 14
 	}
 	if res, ok := ecs.GetComponent[game.BuildingResourceComp](g.state.World, g.state.SelectedBuilding); ok {
-		keys := make([]string, 0, len(res.Wares))
-		for ware := range res.Wares {
-			keys = append(keys, ware)
-		}
-		sort.Strings(keys)
-		for _, ware := range keys {
-			ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s: %.0f/%.0f", ware, res.Wares[ware], res.Capacity), x, y)
-			y += 14
-			if y > 325 {
-				break
-			}
-		}
+		y = drawBuildingWareSection(screen, "Inbox:", res.Inbox, res.Capacity, x, y)
+		y = drawBuildingWareSection(screen, "Outbox:", res.Outbox, res.Capacity, x, y)
+		y = drawBuildingWareSection(screen, "Stock:", res.Wares, res.Capacity, x, y)
 	}
 	if island, ok := ecs.GetComponent[game.IslandComp](g.state.World, g.state.SelectedBuilding); ok {
-		if islandRes, _, ok := g.state.IslandResources(island.IslandID); ok {
-			ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Island %d cap %.0f", island.IslandID, islandRes.Capacity), x, y)
-			y += 14
-			keys := make([]string, 0, len(islandRes.Wares))
-			for ware, amount := range islandRes.Wares {
-				if amount > 0 {
-					keys = append(keys, ware)
-				}
-			}
-			sort.Strings(keys)
-			for _, ware := range keys {
-				ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s: %.0f", ware, islandRes.Wares[ware]), x, y)
-				y += 14
-				if y > 325 {
-					break
-				}
-			}
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Island %d", island.IslandID), x, y)
+	}
+}
+
+// drawIslandResourcesOverlay renders a scroll-free listing of every stored
+// resource on the current island (the view center's island, or the selected
+// building's island). Toggled with the R key.
+func (g *Game) drawIslandResourcesOverlay(screen *ebiten.Image) {
+	if !g.showIslandResources {
+		return
+	}
+
+	currentID := g.currentIslandID()
+	wares := g.state.AllWareNames()
+
+	var res *game.IslandResourceComp
+	if currentID != 0 {
+		if r, _, ok := g.state.IslandResources(currentID); ok {
+			res = r
 		}
 	}
+
+	x := 20
+	y := 20
+	const lineH = 14
+
+	// Pre-measure: title + hint + island header + one line per ware.
+	lines := 3
+	if len(wares) == 0 {
+		lines++
+	} else {
+		lines += len(wares)
+	}
+	panelH := float32(lines*lineH + 16)
+	vector.DrawFilledRect(screen, float32(x-8), float32(y-8), 320, panelH, color.RGBA{0x11, 0x11, 0x11, 0xE0}, false)
+
+	ebitenutil.DebugPrintAt(screen, "Island Resources", x, y)
+	y += lineH
+	ebitenutil.DebugPrintAt(screen, "press R to hide", x, y)
+	y += lineH
+
+	if currentID == 0 || res == nil {
+		ebitenutil.DebugPrintAt(screen, "no island in view", x, y)
+		return
+	}
+
+	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Island %d %s  cap %.0f  providers %d",
+		res.IslandID, g.state.IslandName(res.IslandID), res.Capacity, res.Providers), x, y)
+	y += lineH
+
+	if len(wares) == 0 {
+		ebitenutil.DebugPrintAt(screen, "  (no resources in game)", x, y)
+		return
+	}
+	for _, ware := range wares {
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("  %s: %.0f", ware, res.Wares[ware]), x, y)
+		y += lineH
+	}
+}
+
+// currentIslandID returns the island the player is currently focused on: the
+// selected building's island if any, otherwise the island under the tile at the
+// center of the viewport (0 if that is open water).
+func (g *Game) currentIslandID() int {
+	if g.state.SelectedBuilding != 0 {
+		if ic, ok := ecs.GetComponent[game.IslandComp](g.state.World, g.state.SelectedBuilding); ok && ic.IslandID != 0 {
+			return ic.IslandID
+		}
+	}
+	// Tile under the screen center.
+	worldX := float64(screenW)/2/g.zoom + g.camX
+	worldY := float64(screenH)/2/g.zoom + g.camY
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
+	return g.state.IslandIDAtTile(tx, ty)
+}
+
+// drawBuildingWareSection renders a header followed by the sorted
+// "ware: amount/capacity" lines for one of a building's ware maps
+// (Inbox/Outbox/legacy Stock), returning the next y offset. Empty maps render
+// nothing so the panel stays compact.
+func drawBuildingWareSection(screen *ebiten.Image, header string, wares map[string]float64, capacity float64, x, y int) int {
+	if len(wares) == 0 {
+		return y
+	}
+	keys := make([]string, 0, len(wares))
+	for ware := range wares {
+		keys = append(keys, ware)
+	}
+	sort.Strings(keys)
+	ebitenutil.DebugPrintAt(screen, header, x, y)
+	y += 14
+	for _, ware := range keys {
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("  %s: %.0f/%.0f", ware, wares[ware], capacity), x, y)
+		y += 14
+		if y > 380 {
+			break
+		}
+	}
+	return y
 }
 
 func productionProgressPercent(prod *game.OriginalProductionComp) float64 {
@@ -1386,6 +1478,7 @@ func main() {
 	originalGameDir := flag.String("anno-dir", "/home/armin/games/anno1602", "original Anno 1602 installation directory")
 	originalSave := flag.String("gam", "", "original Anno 1602 .gam/.szs savegame or scenario path to load")
 	validateGam := flag.Bool("validate-gam", false, "validate original savegame import and atlas frames without opening a window")
+	debugInfiniteResources := flag.Bool("debug-infinite-resources", false, "keep every producer supplied and drained so production animations run without a resource-transport chain")
 	flag.Parse()
 
 	if *validateGam {
@@ -1400,8 +1493,9 @@ func main() {
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
 	g := NewGame(GameOptions{
-		OriginalGameDir: *originalGameDir,
-		OriginalSave:    *originalSave,
+		OriginalGameDir:        *originalGameDir,
+		OriginalSave:           *originalSave,
+		DebugInfiniteResources: *debugInfiniteResources,
 	})
 
 	if err := ebiten.RunGame(g); err != nil {

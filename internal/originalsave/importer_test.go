@@ -81,8 +81,8 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if !ok {
 		t.Fatal("missing visual component")
 	}
-	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || vis.AnimationFrameDuration != 13 || vis.DrawOffsetY != 0 || !vis.HasAnchorOffset {
-		t.Fatalf("visual = %+v, want atlas 606 frame 2, 13s frame duration, explicit anchor, and no draw offset", *vis)
+	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || vis.AnimationFrameDuration != 0.13 || vis.DrawOffsetY != 0 || !vis.HasAnchorOffset {
+		t.Fatalf("visual = %+v, want atlas 606 frame 2, 0.13s frame duration, explicit anchor, and no draw offset", *vis)
 	}
 	groundVis := visualForAtlasID(t, state, 166)
 	if groundVis.DrawOffsetY != 20 {
@@ -91,21 +91,21 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if animated := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp"); len(animated) != 1 {
 		t.Fatalf("animated imported visual count = %d, want 1", len(animated))
 	}
-	state.UpdateBuildingAnimations(12)
+	state.UpdateBuildingAnimations(0.12)
 	vis, ok = ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
 	if !ok {
 		t.Fatal("missing visual component after animation update")
 	}
 	if vis.AnimationFrame != 2 {
-		t.Fatalf("imported animation frame after 12s = %d, want 2", vis.AnimationFrame)
+		t.Fatalf("imported animation frame after 0.12s = %d, want 2", vis.AnimationFrame)
 	}
-	state.UpdateBuildingAnimations(1)
+	state.UpdateBuildingAnimations(0.01)
 	vis, ok = ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
 	if !ok {
 		t.Fatal("missing visual component after second animation update")
 	}
 	if vis.AnimationFrame != 3 {
-		t.Fatalf("imported animation frame after 13s = %d, want 3", vis.AnimationFrame)
+		t.Fatalf("imported animation frame after 0.13s = %d, want 3", vis.AnimationFrame)
 	}
 
 	if generatedTrees := countBuildingType(state, core.Tree); generatedTrees != 0 {
@@ -273,8 +273,13 @@ func assertImportedCapacityProvider(t *testing.T, state *game.GameState, id ecs.
 	if !ok {
 		t.Fatalf("imported provider %d missing harbor/cart component", id)
 	}
-	if harbor.MaxCarts != 2 || len(harbor.CartIDs) != 2 {
-		t.Fatalf("imported provider %d carts = max %d ids %v, want two carts", id, harbor.MaxCarts, harbor.CartIDs)
+	// Harbors/warehouses operate 2 carts; marketplaces operate 1.
+	wantCarts := 2
+	if !warehouse {
+		wantCarts = 1
+	}
+	if harbor.MaxCarts != wantCarts || len(harbor.CartIDs) != wantCarts {
+		t.Fatalf("imported provider %d carts = max %d ids %v, want %d carts", id, harbor.MaxCarts, harbor.CartIDs, wantCarts)
 	}
 	for _, cartID := range harbor.CartIDs {
 		cart, ok := ecs.GetComponent[game.CartComp](state.World, cartID)
@@ -467,6 +472,70 @@ func TestImportedBuildingIsClickableAcrossFullFootprint(t *testing.T) {
 	}
 }
 
+func TestImportedStreetsBehaveAsRoads(t *testing.T) {
+	// Island layout (local coords): a producer at (0,0), then a row of streets
+	// at (1,0),(2,0),(3,0) reaching a warehouse hub at (4,0).
+	island := &chunks.Island5{}
+	island.Width = 5
+	island.Height = 2
+	island.Posx = 1
+	island.Posy = 1
+	fields := make([]chunks.Field, island.Width*island.Height)
+	for i := range fields {
+		fields[i] = chunks.Field{Id: 0xFFFF}
+	}
+	fields[0] = chunks.Field{Id: 501, Posx: 0, Posy: 0}  // producer (mill)
+	fields[1] = chunks.Field{Id: 300, Posx: 1, Posy: 0}  // street
+	fields[2] = chunks.Field{Id: 300, Posx: 2, Posy: 0}  // street
+	fields[3] = chunks.Field{Id: 300, Posx: 3, Posy: 0}  // street
+	fields[4] = chunks.Field{Id: 2101, Posx: 4, Posy: 0} // warehouse hub
+	island.Layers.Top = &chunks.IslandHouse{
+		Size:   chunks.IslandDimensions{Width: 5, Height: 2},
+		Fields: fields,
+	}
+	catalog := &buildingscod.Buildings{
+		Buildings: map[int]*buildingscod.Building{
+			300:  {Id: 300, Kind: buildingscod.KindStreet, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			501: {
+				Id: 501, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMill, Size: buildingscod.BuildingSize{W: 1, H: 1},
+				HouseProduction: buildingscod.HouseProductionType{
+					Ware:      buildingscod.WareFlour,
+					Rohstoff:  buildingscod.RawMaterialGrain,
+					Rohmenge:  2,
+					Prodmenge: 1,
+					Maxlager:  6,
+					Interval:  18,
+				},
+			},
+		},
+	}
+
+	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
+
+	// The three street tiles must be recognized as roads by pathfinding.
+	for x := 2; x <= 4; x++ { // world coords = local + Posx(1)
+		if !state.HasRoad(x, 1) {
+			t.Fatalf("imported street at (%d,1) is not treated as a road", x)
+		}
+	}
+
+	// The producer (world (1,1)) and the warehouse hub (world (5,1)) must both
+	// be road-connected, and a path must exist between them over the streets.
+	producerID := entityForOriginalCODID(t, state, 501)
+	hubID := entityForOriginalCODID(t, state, 2101)
+	if !state.IsBuildingRoadConnected(producerID) {
+		t.Fatal("imported producer should be road-connected via adjacent street")
+	}
+	if !state.IsBuildingRoadConnected(hubID) {
+		t.Fatal("imported warehouse hub should be road-connected via adjacent street")
+	}
+	path := state.FindRoadPathBetweenBuildings(hubID, producerID)
+	if path == nil {
+		t.Fatal("expected a road path over imported streets between hub and producer")
+	}
+}
+
 func TestGameStateFromParserImportsMineDepositStock(t *testing.T) {
 	island := &chunks.Island5{}
 	island.Width = 1
@@ -514,8 +583,8 @@ func TestGameStateFromParserImportsMineDepositStock(t *testing.T) {
 	if !ok {
 		t.Fatal("missing mine resources")
 	}
-	if res.Wares["IronOre"] != 1 {
-		t.Fatalf("mine stock = %.0f, want 1 iron ore", res.Wares["IronOre"])
+	if res.Outbox["IronOre"] != 1 {
+		t.Fatalf("mine outbox stock = %.0f, want 1 iron ore", res.Outbox["IronOre"])
 	}
 }
 

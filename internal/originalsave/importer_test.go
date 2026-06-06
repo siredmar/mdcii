@@ -204,6 +204,58 @@ func TestImportedCapacityProviderServesIslandResourcesAfterSaveLoad(t *testing.T
 	}
 }
 
+func TestGameStateFromParserImportsKontor2Stock(t *testing.T) {
+	island := &chunks.Island5{}
+	island.IslandNumber = 16
+	island.Width = 2
+	island.Height = 1
+	fields := []chunks.Field{
+		{Id: 2101, Posx: 0, Posy: 0},
+		{Id: 166, Posx: 1, Posy: 0},
+	}
+	island.Layers.Top = &chunks.IslandHouse{
+		Size:   chunks.IslandDimensions{Width: 2, Height: 1},
+		Fields: fields,
+	}
+	catalog := &buildingscod.Buildings{
+		Buildings: map[int]*buildingscod.Building{
+			166:  {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		},
+	}
+	parser := &gam.GamParser{
+		Islands5: []*chunks.Island5{island},
+		Kontor2: &chunks.Kontor2{
+			Entries: []chunks.Kontor2Entry{{
+				IslandNumber: 16,
+				LocalX:       0,
+				LocalY:       0,
+				Variant:      0,
+				StockSlots: []chunks.Kontor2StockSlot{
+					{WareCode: 0x0433, RawAmount: 352},
+					{WareCode: 0x0203, RawAmount: 800},
+					{WareCode: 0x0201, RawAmount: 32},
+				},
+			}},
+		},
+	}
+	state := GameStateFromParser(parser, catalog)
+
+	islandRes, _, ok := state.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	if islandRes.Wares["Food"] != 22 {
+		t.Fatalf("food stock = %.0f, want 22", islandRes.Wares["Food"])
+	}
+	if islandRes.Wares["Tool"] != 50 {
+		t.Fatalf("tool stock = %.0f, want 50", islandRes.Wares["Tool"])
+	}
+	if islandRes.Wares["Stones"] != 2 {
+		t.Fatalf("stone stock = %.0f, want 2", islandRes.Wares["Stones"])
+	}
+}
+
 func assertImportedCapacityProvider(t *testing.T, state *game.GameState, id ecs.EntityID, islandID int, warehouse bool) {
 	t.Helper()
 

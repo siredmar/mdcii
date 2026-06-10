@@ -275,6 +275,29 @@ func processAnimTime(value *cod.Variable) int {
 	return int(value.GetValueInt())
 }
 
+// Influence radii for the trading-post buildings are symbolic constants in
+// haeuser.cod (RADIUS_HQ for the Kontor, RADIUS_MARKT for the Markt) that the
+// original game engine resolves to hard-coded values. The COD file never
+// carries them as integers, so the parser must supply them here.
+const (
+	radiusHQValue    = 16 // RADIUS_HQ    (Kontor / harbor influence radius)
+	radiusMarktValue = 15 // RADIUS_MARKT (Markt influence radius)
+)
+
+// processRadius resolves the HAUS_PRODTYP Radius field. Most buildings store an
+// integer, but the trading-post buildings store a symbolic engine constant that
+// must be mapped to its hard-coded value.
+func processRadius(value *cod.Variable) int {
+	switch value.GetValueString() {
+	case "RADIUS_HQ":
+		return radiusHQValue
+	case "RADIUS_MARKT":
+		return radiusMarktValue
+	default:
+		return int(value.GetValueInt())
+	}
+}
+
 func processHouseProdTyp(vars *cod.Variables) HouseProductionType {
 	var prodType HouseProductionType
 
@@ -321,7 +344,7 @@ func processHouseProdTyp(vars *cod.Variables) HouseProductionType {
 		case "NoLagVoll":
 			prodType.NoLagVoll = int(variable.GetValueInt())
 		case "Radius":
-			prodType.Radius = int(variable.GetValueInt())
+			prodType.Radius = processRadius(variable)
 		case "Rohmenge":
 			prodType.Rohmenge = int(variable.GetValueInt())
 		case "Prodmenge":

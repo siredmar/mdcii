@@ -30,12 +30,6 @@ func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 		return gs.adjacentToWater(x, y, width, height)
 	}
 
-	if btype != core.Tree && btype != core.Road {
-		if !gs.IsInBuildRange(x, y) {
-			return false
-		}
-	}
-
 	return true
 }
 
@@ -89,11 +83,6 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 			Wares:    make(map[core.WareType]float64),
 			Capacity: 50,
 		})
-		gs.World.Set(id, BuildRangeComp{
-			Range:   def.BuildRange,
-			CenterX: x + width/2,
-			CenterY: y + height/2,
-		})
 		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
 		gs.World.Set(id, HarborComp{
 			MaxCarts: def.MaxCarts,
@@ -110,11 +99,6 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		gs.World.Set(id, StorageComp{
 			Wares:    make(map[core.WareType]float64),
 			Capacity: 50,
-		})
-		gs.World.Set(id, BuildRangeComp{
-			Range:   def.BuildRange,
-			CenterX: x + width/2,
-			CenterY: y + height/2,
 		})
 		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
 		gs.World.Set(id, HarborComp{
@@ -152,6 +136,17 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 
 	case core.House:
 		gs.addPopulation(islandID, 5)
+	}
+
+	// Every non-Road/Tree building carries its type's cod coverage radius,
+	// centered on its footprint, so the click overlay shows each building's own
+	// reach — not just the hubs.
+	if btype != core.Road && btype != core.Tree && def.Production.Radius > 0 {
+		gs.World.Set(id, BuildRangeComp{
+			Range:   def.Production.Radius,
+			CenterX: x + width/2,
+			CenterY: y + height/2,
+		})
 	}
 
 	// Record whether the freshly placed building already touches a road.
@@ -262,7 +257,7 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 
 // ConfigureCapacityProviderBuilding attaches storage, build-range, and carts to a
 // building that contributes island capacity.
-func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID, x, y, width, height int, btype core.BuildingType) {
+func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID, x, y, width, height int, btype core.BuildingType, radius int) {
 	def, ok := core.BuildingDefs[btype]
 	if !ok {
 		return
@@ -272,8 +267,13 @@ func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID
 		Wares:    make(map[core.WareType]float64),
 		Capacity: 50,
 	})
+	// The original Kontor/Markt carry Radius 0 in haeuser.cod; fall back to the
+	// type-level default so the imported hub still projects a build range.
+	if radius <= 0 {
+		radius = def.Production.Radius
+	}
 	gs.World.Set(id, BuildRangeComp{
-		Range:   def.BuildRange,
+		Range:   radius,
 		CenterX: x + width/2,
 		CenterY: y + height/2,
 	})
@@ -310,23 +310,6 @@ func buildingProvidesPopulation(bc *BuildingComp, id ecs.EntityID, world *ecs.Wo
 		return true
 	}
 	return orig.BuildSample == "ResidentialHouse"
-}
-
-// IsInBuildRange checks if tile (x, y) is within range of any harbor or marketplace.
-func (gs *GameState) IsInBuildRange(x, y int) bool {
-	ids := gs.World.Query("game.BuildRangeComp")
-	for _, id := range ids {
-		br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		dx := x - br.CenterX
-		dy := y - br.CenterY
-		if dx*dx+dy*dy <= br.Range*br.Range {
-			return true
-		}
-	}
-	return false
 }
 
 // buildingAt returns the entity ID of a building occupying tile (x, y), or 0 if none.

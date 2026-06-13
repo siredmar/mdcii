@@ -52,9 +52,22 @@ func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
 	}
 }
 
+func TestPlacedBuildingsCarryTypeCoverageRadius(t *testing.T) {
+	for _, btype := range []core.BuildingType{core.Woodcutter, core.House, core.FisherHut} {
+		gs := NewGameState(testMap(20, 20, mapgen.TileGrass))
+		id := gs.PlaceBuilding(btype, 5, 5)
+		br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
+		if !ok {
+			t.Fatalf("%s missing BuildRangeComp", core.BuildingDefs[btype].Name)
+		}
+		if want := core.BuildingDefs[btype].Production.Radius; br.Range != want {
+			t.Fatalf("%s build range = %d, want %d", core.BuildingDefs[btype].Name, br.Range, want)
+		}
+	}
+}
+
 func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
-	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 2, CenterY: 2})
 	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)
 
 	if _, ok := ecs.GetComponent[ProducerComp](gs.World, id); ok {
@@ -133,7 +146,6 @@ func TestLoadBuildingVisualCatalogOverridesDefaults(t *testing.T) {
 	}
 
 	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
-	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 2, CenterY: 2})
 	gs.SetBuildingVisualCatalog(catalog)
 	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)
 
@@ -194,7 +206,6 @@ func TestAtlasBuildingAnchorOffsetsStayInsideRotatedFootprints(t *testing.T) {
 
 func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
-	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 4, CenterY: 4})
 	treeID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
@@ -221,7 +232,6 @@ func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 
 func TestGetBuildingAtTileReturnsUniqueEntityForFullFootprint(t *testing.T) {
 	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
-	gs.World.Spawn(BuildRangeComp{Range: 20, CenterX: 5, CenterY: 5})
 	id := gs.PlaceBuildingRotated(core.Marketplace, 2, 3, 0)
 
 	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
@@ -761,8 +771,8 @@ func TestDeleteImportedCapacityProviders(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		OriginalBuildingComp{CODID: 2103, Kind: "Building", BuildSample: "Market"},
 	)
-	gs.ConfigureCapacityProviderBuilding(warehouseID, 1, 1, 1, 1, 1, core.Harbor)
-	gs.ConfigureCapacityProviderBuilding(marketID, 1, 2, 1, 1, 1, core.Marketplace)
+	gs.ConfigureCapacityProviderBuilding(warehouseID, 1, 1, 1, 1, 1, core.Harbor, 10)
+	gs.ConfigureCapacityProviderBuilding(marketID, 1, 2, 1, 1, 1, core.Marketplace, 8)
 	warehouseHarbor, ok := ecs.GetComponent[HarborComp](gs.World, warehouseID)
 	if !ok {
 		t.Fatal("expected imported warehouse harbor component")

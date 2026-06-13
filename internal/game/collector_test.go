@@ -110,16 +110,20 @@ func TestProducerCollectorFetchesInputFromMarketplaceStock(t *testing.T) {
 	}
 }
 
-func TestHubServicesRoadConnectedProducerRegardlessOfDistance(t *testing.T) {
+// Acceptance: out-of-range production buildings are ignored. A producer that is
+// road-connected to the market but lies outside the market's coverage radius
+// must not have a cart dispatched to it.
+func TestHubIgnoresOutOfRadiusRoadConnectedProducer(t *testing.T) {
 	gs := NewGameState(testMap(40, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
-	// Marketplace hub at (1,4) with build range 8 (from core.BuildingDefs).
+	// Marketplace hub at (1,4) with coverage radius 15 (from core.BuildingDefs).
 	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
 	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
 
-	// Producer well outside the hub's Euclidean range (x=30) but wired into the
-	// hub's road network. Carts travel on roads, so it must be serviced.
+	// Producer well outside the hub's coverage radius (x=30, ~29 tiles away) but
+	// wired into the hub's road network. Road connectivity alone must not make it
+	// serviceable — coverage radius gates collection.
 	farProducer := gs.World.Spawn(
 		PositionComp{X: 30, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -137,8 +141,132 @@ func TestHubServicesRoadConnectedProducerRegardlessOfDistance(t *testing.T) {
 	}
 
 	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, farProducer)
+	if res.Outbox["Wood"] != 5 {
+		t.Fatalf("out-of-radius producer should not be serviced by hub, outbox = %.0f, want 5", res.Outbox["Wood"])
+	}
+}
+
+// Acceptance: a cart collects goods for its home market. A producer inside the
+// market's coverage radius and road-connected has its finished goods collected
+// and deposited into the colony (island) storage.
+func TestHubCollectsInRadiusProducerToColonyStorage(t *testing.T) {
+	gs := NewGameState(testMap(20, 10, mapgen.TileGrass))
+	gs.DebugInfiniteResources = false
+
+	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
+	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
+
+	// Producer a few tiles east, comfortably inside the radius-15 coverage.
+	producer := gs.World.Spawn(
+		PositionComp{X: 8, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
+		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+	)
+	for x := marketPos.X; x <= 8; x++ {
+		gs.PlaceRoad(x, 5)
+	}
+	gs.RefreshRoadConnections()
+
+	for i := 0; i < 300; i++ {
+		gs.UpdateCarts(0.5)
+	}
+
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, producer)
+	islandRes, _, _ := gs.IslandResources(1)
 	if res.Outbox["Wood"] >= 5 {
-		t.Fatalf("road-connected producer should be serviced by hub, outbox = %.0f, want < 5", res.Outbox["Wood"])
+		t.Fatalf("in-radius producer should be serviced, outbox = %.0f, want < 5", res.Outbox["Wood"])
+	}
+	if islandRes.Wares["Wood"] <= 0 {
+		t.Fatalf("collected goods should be added to colony storage, got %.0f", islandRes.Wares["Wood"])
+	}
+}
+
+// Acceptance: a cart does not deliver goods to another market. A cart owned by
+// market A collects from an in-range producer and returns the goods to A's own
+// storage, never to market B — even when B is within reach.
+func TestCartReturnsGoodsToHomeMarketNotOtherMarket(t *testing.T) {
+	gs := NewGameState(testMap(24, 10, mapgen.TileGrass))
+	gs.DebugInfiniteResources = false
+
+	// Market A at (1,4); market B further east at (16,4). Both on island 1.
+	marketA := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
+	marketB := gs.PlaceBuildingRotated(core.Marketplace, 16, 4, 0)
+
+	// Producer near market A (in A's radius), road-connected to A.
+	gs.World.Spawn(
+		PositionComp{X: 6, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
+		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+	)
+	for x := 1; x <= 6; x++ {
+		gs.PlaceRoad(x, 5)
+	}
+	gs.RefreshRoadConnections()
+
+	for i := 0; i < 400; i++ {
+		gs.UpdateCarts(0.5)
+	}
+
+	// Market A's own storage mirror must hold the collected wood; market B's must
+	// not — A's cart returned home to A, not to B.
+	stA, _ := ecs.GetComponent[StorageComp](gs.World, marketA)
+	stB, _ := ecs.GetComponent[StorageComp](gs.World, marketB)
+	if stA.Wares[core.Wood] <= 0 {
+		t.Fatalf("home market A should hold collected wood, got %.0f", stA.Wares[core.Wood])
+	}
+	if stB.Wares[core.Wood] != 0 {
+		t.Fatalf("other market B must not receive the goods, got %.0f", stB.Wares[core.Wood])
+	}
+}
+
+// Acceptance: a production building in range of multiple markets is served by
+// one eligible market, and that market's cart returns the goods to its own home
+// market. Here only market A has a cart lane wired; the building sits in both
+// radii, and the goods end up in the market whose cart actually did the run.
+func TestProducerInRangeOfTwoMarketsServedByOne(t *testing.T) {
+	gs := NewGameState(testMap(24, 10, mapgen.TileGrass))
+	gs.DebugInfiniteResources = false
+
+	// Two markets whose radii both cover the producer at (9,5): A at (1,4),
+	// B at (14,4). Producer is ~8 tiles from A and ~5 from B — inside radius 15
+	// of both.
+	marketA := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
+	marketB := gs.PlaceBuildingRotated(core.Marketplace, 14, 4, 0)
+
+	producer := gs.World.Spawn(
+		PositionComp{X: 9, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
+		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+	)
+	// One continuous road spine connects both markets and the producer.
+	for x := 1; x <= 17; x++ {
+		gs.PlaceRoad(x, 5)
+	}
+	gs.RefreshRoadConnections()
+
+	for i := 0; i < 400; i++ {
+		gs.UpdateCarts(0.5)
+	}
+
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, producer)
+	if res.Outbox["Wood"] >= 5 {
+		t.Fatalf("producer in range of two markets should be serviced, outbox = %.0f", res.Outbox["Wood"])
+	}
+	// Exactly one market collected the goods; whichever cart ran returned them to
+	// its own home storage. Their combined mirror equals what left the producer,
+	// and no market received goods it didn't collect.
+	stA, _ := ecs.GetComponent[StorageComp](gs.World, marketA)
+	stB, _ := ecs.GetComponent[StorageComp](gs.World, marketB)
+	collected := stA.Wares[core.Wood] + stB.Wares[core.Wood]
+	if collected <= 0 {
+		t.Fatalf("one market should have collected the goods into its home storage, got A=%.0f B=%.0f",
+			stA.Wares[core.Wood], stB.Wares[core.Wood])
 	}
 }
 

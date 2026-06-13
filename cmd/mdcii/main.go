@@ -35,14 +35,16 @@ import (
 )
 
 const (
-	screenW = 1280
-	screenH = 720
-	mapSize = 100
+	// defaultScreenW/H are the device-independent window dimensions requested at
+	// startup. The actual framebuffer is physical-resolution and tracked in the
+	// Game fields (see LayoutF).
+	defaultScreenW = 1280
+	defaultScreenH = 720
+	mapSize        = 100
 
 	atlasDir         = "/tmp/atlas"
 	atlasName        = "texture-atlas"
 	bundledAtlasDir  = "assets"
-	bundledAtlasName = "gfx-stadtfld"
 	visualCatalog    = "assets/building-visuals.json"
 	terrainChunkSize = 16
 )
@@ -58,6 +60,17 @@ type Game struct {
 	camX, camY float64
 	zoom       float64
 	lastTime   time.Time
+
+	// screenW/screenH are the physical-resolution framebuffer dimensions (in
+	// physical pixels), updated every frame by LayoutF. uiScale is the OS device
+	// scale factor (e.g. 1.5 on a HiDPI/fractional display); it folds into
+	// renderScale() so the visible world span stays constant while sprites render
+	// at native resolution. lastUIScale tracks the scale the UI geometry was built
+	// with so panels/minimap rebuild only when the monitor scale changes.
+	screenW     int
+	screenH     int
+	uiScale     float64
+	lastUIScale float64
 
 	// Drag state
 	dragging   bool
@@ -115,10 +128,17 @@ type GameOptions struct {
 	OriginalGameDir        string
 	OriginalSave           string
 	DebugInfiniteResources bool
+	Tileset                core.Tileset
 }
 
 func NewGame(opts GameOptions) *Game {
-	atlasObj, err := loadTextureAtlas()
+	// Switch tile dimensions before anything reads them or builds visuals.
+	if opts.Tileset == "" {
+		opts.Tileset = core.TilesetGfx
+	}
+	core.SetTileset(opts.Tileset)
+
+	atlasObj, err := loadTextureAtlas(opts.Tileset)
 	if err != nil {
 		log.Fatalln("Error loading texture atlas:", err)
 	}
@@ -164,30 +184,50 @@ func NewGame(opts GameOptions) *Game {
 	g := &Game{
 		state:         state,
 		atlas:         atlas,
-		minimap:       ui.NewMinimap(float64(screenW-160-10), 10, 160, 160),
 		infoBar:       &ui.InfoBar{},
 		tooltip:       &ui.Tooltip{},
 		zoom:          1.0,
 		lastTime:      time.Now(),
 		minimapDirty:  true,
 		terrainChunks: make(map[int]map[tileKey]terrainChunk),
+		// Physical framebuffer defaults before the first LayoutF; scale 1 keeps the
+		// scale-1.0 path identical to the pre-DPI behavior.
+		screenW: defaultScreenW,
+		screenH: defaultScreenH,
+		uiScale: 1,
+		// lastUIScale starts at a sentinel that no real device scale equals, so the
+		// first LayoutF always rebuilds the UI at the confirmed monitor scale (even
+		// when that scale is exactly 1.0).
+		lastUIScale: -1,
 	}
+	g.minimap = ui.NewMinimap(float64(g.screenW)-(160+10)*g.uiScale, 10*g.uiScale, 160*g.uiScale, 160*g.uiScale)
 	g.markBuildingRenderIndexDirty()
 
-	// Center camera on map center
+	// Center camera on map center. The /renderScale() factor in the screen↔world
+	// paths makes the visible center identical regardless of uiScale.
 	cx, cy := iso.TileToScreen(state.Map.Width/2, state.Map.Height/2, 0)
-	g.camX = cx - float64(screenW)/2
-	g.camY = cy - float64(screenH)/2
+	g.camX = cx - float64(g.screenW)/2/g.renderScale()
+	g.camY = cy - float64(g.screenH)/2/g.renderScale()
 
 	g.buildPanel()
 	return g
 }
 
+// renderScale is the world→screen factor: the user-facing zoom multiplied by the
+// OS device scale. Folding uiScale in here means the framebuffer growing by
+// uiScale and the render factor growing by uiScale cancel in every camera/cursor
+// computation, so the visible world span stays exactly what it is at scale 1.0.
+func (g *Game) renderScale() float64 { return g.zoom * g.uiScale }
+
 func (g *Game) buildPanel() {
-	panelW := 160.0
-	panelH := 400.0
-	px := 10.0
-	py := float64(screenH) - panelH - 10
+	s := g.uiScale
+	panelW := 160.0 * s
+	panelH := 400.0 * s
+	px := 10.0 * s
+	py := float64(g.screenH) - panelH - 10*s
+	stride := 30.0 * s
+	btnPad := 5.0 * s
+	btnH := 25.0 * s
 
 	p := &ui.Panel{X: px, Y: py, W: panelW, H: panelH}
 
@@ -209,10 +249,10 @@ func (g *Game) buildPanel() {
 	for i, d := range defs {
 		dd := d
 		btn := &ui.Button{
-			X:     px + 5,
-			Y:     py + 5 + float64(i)*30,
-			W:     panelW - 10,
-			H:     25,
+			X:     px + btnPad,
+			Y:     py + btnPad + float64(i)*stride,
+			W:     panelW - 10*s,
+			H:     btnH,
 			Label: dd.label,
 			OnClick: func() {
 				if dd.mode == game.ModeDelete {
@@ -231,10 +271,10 @@ func (g *Game) buildPanel() {
 
 	// Normal mode button
 	normalBtn := &ui.Button{
-		X:     px + 5,
-		Y:     py + 5 + float64(len(defs))*30,
-		W:     panelW - 10,
-		H:     25,
+		X:     px + btnPad,
+		Y:     py + btnPad + float64(len(defs))*stride,
+		W:     panelW - 10*s,
+		H:     btnH,
 		Label: "Select",
 		OnClick: func() {
 			g.state.Mode = game.ModeNormal
@@ -245,8 +285,8 @@ func (g *Game) buildPanel() {
 
 	// Rotate buttons
 	rotL := &ui.Button{
-		X: px + 5, Y: py + 5 + float64(len(defs)+1)*30,
-		W: (panelW - 15) / 2, H: 25,
+		X: px + btnPad, Y: py + btnPad + float64(len(defs)+1)*stride,
+		W: (panelW - 15*s) / 2, H: btnH,
 		Label: "Rot L",
 		OnClick: func() {
 			if g.state.Mode == game.ModeBuild {
@@ -258,8 +298,8 @@ func (g *Game) buildPanel() {
 		},
 	}
 	rotR := &ui.Button{
-		X: px + 10 + (panelW-15)/2, Y: py + 5 + float64(len(defs)+1)*30,
-		W: (panelW - 15) / 2, H: 25,
+		X: px + 10*s + (panelW-15*s)/2, Y: py + btnPad + float64(len(defs)+1)*stride,
+		W: (panelW - 15*s) / 2, H: btnH,
 		Label: "Rot R",
 		OnClick: func() {
 			if g.state.Mode == game.ModeBuild {
@@ -274,8 +314,8 @@ func (g *Game) buildPanel() {
 
 	// Save/Load
 	saveBtn := &ui.Button{
-		X: px + 5, Y: py + 5 + float64(len(defs)+2)*30,
-		W: (panelW - 15) / 2, H: 25,
+		X: px + btnPad, Y: py + btnPad + float64(len(defs)+2)*stride,
+		W: (panelW - 15*s) / 2, H: btnH,
 		Label: "Save",
 		OnClick: func() {
 			if err := g.state.SaveGame("saves/game.json"); err != nil {
@@ -284,8 +324,8 @@ func (g *Game) buildPanel() {
 		},
 	}
 	loadBtn := &ui.Button{
-		X: px + 10 + (panelW-15)/2, Y: py + 5 + float64(len(defs)+2)*30,
-		W: (panelW - 15) / 2, H: 25,
+		X: px + 10*s + (panelW-15*s)/2, Y: py + btnPad + float64(len(defs)+2)*stride,
+		W: (panelW - 15*s) / 2, H: btnH,
 		Label: "Load",
 		OnClick: func() {
 			gs, err := game.LoadGame("saves/game.json")
@@ -365,10 +405,14 @@ func hasAnimationID(ani *animations.Animations) func(int) bool {
 	}
 }
 
-func loadTextureAtlas() (*atlas.TextureAtlas, error) {
-	atlasJSONPath := filepath.Join(atlasDir, atlasName+".json")
+func loadTextureAtlas(tileset core.Tileset) (*atlas.TextureAtlas, error) {
+	// The working atlas lives in a per-tileset directory so switching tilesets
+	// never reuses another tileset's cached (wrong-size) sheets.
+	bundledName := tileset.AtlasName()
+	workingDir := filepath.Join(atlasDir, string(tileset))
+	atlasJSONPath := filepath.Join(workingDir, atlasName+".json")
 	if b, err := os.ReadFile(atlasJSONPath); err == nil && !atlasIsCurrent(b) {
-		if err := os.RemoveAll(filepath.Dir(atlasJSONPath)); err != nil {
+		if err := os.RemoveAll(workingDir); err != nil {
 			return nil, err
 		}
 	}
@@ -377,20 +421,22 @@ func loadTextureAtlas() (*atlas.TextureAtlas, error) {
 		if !os.IsNotExist(err) {
 			return nil, err
 		}
-		fmt.Println("Atlas does not exist, creating new atlas...")
-		if err := createTextureAtlasFromBundledAssets(atlasDir, atlasName); err != nil {
+		fmt.Printf("Atlas for tileset %q does not exist, creating from bundled assets...\n", tileset)
+		if err := createTextureAtlasFromBundledAssets(workingDir, atlasName, bundledName); err != nil {
 			return nil, err
 		}
 		fmt.Println("Atlas created and exported.")
 	} else {
-		fmt.Println("Loading existing atlas...")
+		fmt.Printf("Loading existing atlas for tileset %q...\n", tileset)
 	}
 
 	atlasObj, err := atlas.LoadAtlasFromJSON(atlasJSONPath)
 	if err != nil {
 		return nil, err
 	}
-	fmt.Printf("Atlas loaded: %s (%dx%d)\n", atlasObj.AtlasMeta.Name, atlasObj.AtlasMeta.Width, atlasObj.AtlasMeta.Height)
+	fmt.Printf("Atlas loaded: %s (%dx%d), tiles %dx%d\n",
+		atlasObj.AtlasMeta.Name, atlasObj.AtlasMeta.Width, atlasObj.AtlasMeta.Height,
+		core.TileWidth, core.TileHeight)
 	return atlasObj, nil
 }
 
@@ -398,7 +444,7 @@ func atlasIsCurrent(b []byte) bool {
 	return bytes.Contains(b, []byte("\"pivotX\"")) && bytes.Contains(b, []byte("\"version\":4"))
 }
 
-func createTextureAtlasFromBundledAssets(outputDir, outputName string) error {
+func createTextureAtlasFromBundledAssets(outputDir, outputName, bundledName string) error {
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		return err
 	}
@@ -412,18 +458,18 @@ func createTextureAtlasFromBundledAssets(outputDir, outputName string) error {
 		}
 	}
 
-	bundledJSONPath := filepath.Join(bundledAtlasDir, bundledAtlasName+".json")
+	bundledJSONPath := filepath.Join(bundledAtlasDir, bundledName+".json")
 	outputJSONPath := filepath.Join(outputDir, outputName+".json")
 	if err := copyFile(outputJSONPath, bundledJSONPath); err != nil {
 		return fmt.Errorf("copy bundled atlas metadata: %w", err)
 	}
 
-	bundledPNGs, err := filepath.Glob(filepath.Join(bundledAtlasDir, bundledAtlasName+"-*.png"))
+	bundledPNGs, err := filepath.Glob(filepath.Join(bundledAtlasDir, bundledName+"-*.png"))
 	if err != nil {
 		return err
 	}
 	if len(bundledPNGs) == 0 {
-		return fmt.Errorf("no bundled atlas PNGs found in %s", bundledAtlasDir)
+		return fmt.Errorf("no bundled atlas PNGs found for %s in %s", bundledName, bundledAtlasDir)
 	}
 	for i, bundledPNGPath := range bundledPNGs {
 		outputPNGPath := filepath.Join(outputDir, fmt.Sprintf("%s-%04d.png", outputName, i))
@@ -488,8 +534,8 @@ func (g *Game) Update() error {
 	if g.dragging {
 		if ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight) {
 			mx, my := ebiten.CursorPosition()
-			g.camX = g.dragCamX - float64(mx-g.dragStartX)/g.zoom
-			g.camY = g.dragCamY - float64(my-g.dragStartY)/g.zoom
+			g.camX = g.dragCamX - float64(mx-g.dragStartX)/g.renderScale()
+			g.camY = g.dragCamY - float64(my-g.dragStartY)/g.renderScale()
 		} else {
 			g.dragging = false
 		}
@@ -577,8 +623,8 @@ func (g *Game) isMouseOnUI() bool {
 func (g *Game) handleWorldClick() {
 	mx, my := ebiten.CursorPosition()
 	// Convert screen position to world position (view space), then to map coords
-	worldX := float64(mx)/g.zoom + g.camX
-	worldY := float64(my)/g.zoom + g.camY
+	worldX := float64(mx)/g.renderScale() + g.camX
+	worldY := float64(my)/g.renderScale() + g.camY
 
 	// ScreenToTile gives us view-space tile coords; rotate to map coords
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
@@ -665,8 +711,8 @@ func (g *Game) updateInfoBar() {
 	}
 
 	mx, my := ebiten.CursorPosition()
-	worldX := float64(mx)/g.zoom + g.camX
-	worldY := float64(my)/g.zoom + g.camY
+	worldX := float64(mx)/g.renderScale() + g.camX
+	worldY := float64(my)/g.renderScale() + g.camY
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
 	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 
@@ -698,15 +744,16 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawBuildingInfo(screen)
 	g.drawIslandResourcesOverlay(screen)
 
-	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), screenW-80, screenH-16)
+	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), g.screenW-int(80*g.uiScale), g.screenH-int(16*g.uiScale))
 }
 
 func (g *Game) drawTerrain(screen *ebiten.Image) {
 	rot := g.state.Rotation
 	m := g.state.Map
 	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
-	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, renderplan.TerrainCullMargin)
+	minVX, maxVX, minVY, maxVY := g.visibleViewTileRangeWithMargin(viewW, viewH, renderplan.TerrainCullMargin)
 
+	rs := g.renderScale()
 	cacheRot := (4 - rot) % 4
 	for chunkMinVY := (minVY / terrainChunkSize) * terrainChunkSize; chunkMinVY <= maxVY; chunkMinVY += terrainChunkSize {
 		for chunkMinVX := (minVX / terrainChunkSize) * terrainChunkSize; chunkMinVX <= maxVX; chunkMinVX += terrainChunkSize {
@@ -714,15 +761,15 @@ func (g *Game) drawTerrain(screen *ebiten.Image) {
 			if chunk.img == nil {
 				continue
 			}
-			drawX := (chunk.minSX - g.camX) * g.zoom
-			drawY := (chunk.minSY - g.camY) * g.zoom
-			w := (chunk.maxSX - chunk.minSX) * g.zoom
-			h := (chunk.maxSY - chunk.minSY) * g.zoom
-			if drawX+w < 0 || drawY+h < 0 || drawX > float64(screenW) || drawY > float64(screenH) {
+			drawX := (chunk.minSX - g.camX) * rs
+			drawY := (chunk.minSY - g.camY) * rs
+			w := (chunk.maxSX - chunk.minSX) * rs
+			h := (chunk.maxSY - chunk.minSY) * rs
+			if drawX+w < 0 || drawY+h < 0 || drawX > float64(g.screenW) || drawY > float64(g.screenH) {
 				continue
 			}
 			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Scale(g.zoom, g.zoom)
+			op.GeoM.Scale(rs, rs)
 			op.GeoM.Translate(drawX, drawY)
 			screen.DrawImage(chunk.img, op)
 		}
@@ -777,6 +824,14 @@ func (g *Game) buildTerrainChunk(rot, minVX, maxVX, minVY, maxVY int) terrainChu
 			}
 			sx, sy := iso.TileToScreen(vx, vy, 0)
 			op := &ebiten.DrawImageOptions{}
+			// Terrain diamonds are generated at the gfx native size (gfx.TileWidth
+			// x gfx.TileHeight); scale them to the active tileset's tile size so
+			// they tile seamlessly on the mgfx/sgfx grids too.
+			bw := tileImg.Bounds().Dx()
+			bh := tileImg.Bounds().Dy()
+			if bw > 0 && bh > 0 {
+				op.GeoM.Scale(float64(core.TileWidth)/float64(bw), float64(core.TileHeight)/float64(bh))
+			}
 			op.GeoM.Translate(-float64(core.TileWidth)/2, 0)
 			op.GeoM.Translate(sx-minSX, sy-minSY)
 			img.DrawImage(tileImg, op)
@@ -811,12 +866,10 @@ func rotatedMapSize(mapW, mapH, rotation int) (int, int) {
 	return renderplan.RotatedMapSize(mapW, mapH, rotation)
 }
 
-func visibleViewTileRange(camX, camY, zoom float64, viewW, viewH int) (int, int, int, int) {
-	return renderplan.VisibleViewTileRange(camX, camY, zoom, viewW, viewH, screenW, screenH)
-}
-
-func visibleViewTileRangeWithMargin(camX, camY, zoom float64, viewW, viewH int, margin float64) (int, int, int, int) {
-	return renderplan.VisibleViewTileRangeWithMargin(camX, camY, zoom, viewW, viewH, screenW, screenH, margin)
+func (g *Game) visibleViewTileRangeWithMargin(viewW, viewH int, margin float64) (int, int, int, int) {
+	// Passing renderScale() + the physical framebuffer keeps the screenW/zoom
+	// ratio (hence the visible tile range) identical to the scale-1.0 behavior.
+	return renderplan.VisibleViewTileRangeWithMargin(g.camX, g.camY, g.renderScale(), viewW, viewH, g.screenW, g.screenH, margin)
 }
 
 func viewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
@@ -903,7 +956,7 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 
 	g.ensureBuildingRenderIndex()
 	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
-	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, renderplan.SpriteCullMargin)
+	minVX, maxVX, minVY, maxVY := g.visibleViewTileRangeWithMargin(viewW, viewH, renderplan.SpriteCullMargin)
 	actors := make([]actorDraw, 0, 512)
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
@@ -921,13 +974,14 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen.GameMap, vx, vy int) (actorDraw, bool) {
 	pos := &entry.pos
 	bc := &entry.building
+	rs := g.renderScale()
 	sx, sy := iso.TileToScreen(vx, vy, 0)
-	drawX := (sx - g.camX) * g.zoom
-	drawY := (sy - g.camY) * g.zoom
+	drawX := (sx - g.camX) * rs
+	drawY := (sy - g.camY) * rs
 	if entry.hasVisual {
-		drawY += float64(entry.visual.DrawOffsetY) * g.zoom
+		drawY += float64(entry.visual.DrawOffsetY) * rs
 	}
-	if !anchorNearScreen(drawX, drawY, g.zoom) {
+	if !g.anchorNearScreen(drawX, drawY) {
 		return actorDraw{}, false
 	}
 
@@ -961,10 +1015,10 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 				anchorY = g.atlas.FootprintY[bc.Type]
 			}
 		}
-		if !spriteIntersectsScreen(drawX, drawY, anchorX, anchorY, img.Bounds().Dx(), img.Bounds().Dy(), g.zoom) {
+		if !g.spriteIntersectsScreen(drawX, drawY, anchorX, anchorY, img.Bounds().Dx(), img.Bounds().Dy()) {
 			return actorDraw{}, false
 		}
-		img, anchorX, anchorY, drawX, drawY := img, anchorX, anchorY, drawX, drawY
+		img, anchorX, anchorY, drawX, drawY, rs := img, anchorX, anchorY, drawX, drawY, rs
 		shadowed := !g.pointInRadius(
 			float64(pos.X)+float64(bc.Width)/2-0.5,
 			float64(pos.Y)+float64(bc.Height)/2-0.5,
@@ -975,7 +1029,7 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 			draw: func(screen *ebiten.Image) {
 				op := &ebiten.DrawImageOptions{}
 				op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
-				op.GeoM.Scale(g.zoom, g.zoom)
+				op.GeoM.Scale(rs, rs)
 				op.GeoM.Translate(drawX, drawY)
 				if shadowed {
 					op.ColorScale.Scale(radiusShadowScale, radiusShadowScale, radiusShadowScale, 1)
@@ -994,12 +1048,12 @@ func buildingRenderLayer(entry buildingRenderEntry) int {
 	return 1
 }
 
-func anchorNearScreen(drawX, drawY, zoom float64) bool {
-	return renderplan.AnchorNearScreen(drawX, drawY, zoom, screenW, screenH)
+func (g *Game) anchorNearScreen(drawX, drawY float64) bool {
+	return renderplan.AnchorNearScreen(drawX, drawY, g.renderScale(), g.screenW, g.screenH)
 }
 
-func spriteIntersectsScreen(drawX, drawY, anchorX, anchorY float64, imgW, imgH int, zoom float64) bool {
-	return renderplan.SpriteIntersectsScreen(drawX, drawY, anchorX, anchorY, imgW, imgH, zoom, screenW, screenH)
+func (g *Game) spriteIntersectsScreen(drawX, drawY, anchorX, anchorY float64, imgW, imgH int) bool {
+	return renderplan.SpriteIntersectsScreen(drawX, drawY, anchorX, anchorY, imgW, imgH, g.renderScale(), g.screenW, g.screenH)
 }
 
 func (g *Game) buildingDepth(pos *game.PositionComp, bc *game.BuildingComp) float64 {
@@ -1048,8 +1102,9 @@ func (g *Game) collectShipDraws() []actorDraw {
 			continue
 		}
 
-		drawX := (wp.X - g.camX) * g.zoom
-		drawY := (wp.Y - g.camY) * g.zoom
+		rs := g.renderScale()
+		drawX := (wp.X - g.camX) * rs
+		drawY := (wp.Y - g.camY) * rs
 
 		img := g.atlas.Ship[rot]
 		if img != nil {
@@ -1063,7 +1118,7 @@ func (g *Game) collectShipDraws() []actorDraw {
 				draw: func(screen *ebiten.Image) {
 					op := &ebiten.DrawImageOptions{}
 					op.GeoM.Translate(-float64(iw)/2, -float64(ih)/2)
-					op.GeoM.Scale(g.zoom, g.zoom)
+					op.GeoM.Scale(rs, rs)
 					op.GeoM.Translate(drawX, drawY)
 					if selected {
 						op.ColorScale.Scale(1.3, 1.3, 1.3, 1)
@@ -1091,12 +1146,13 @@ func (g *Game) collectCartDraws() []actorDraw {
 			continue
 		}
 
-		drawX := (wp.X - g.camX) * g.zoom
-		drawY := (wp.Y - g.camY) * g.zoom
+		rs := g.renderScale()
+		drawX := (wp.X - g.camX) * rs
+		drawY := (wp.Y - g.camY) * rs
 
 		// Hub carts render red; producer-owned input collectors render yellow.
 		cx, cy := drawX, drawY
-		radius := float32(4 * g.zoom)
+		radius := float32(4 * rs)
 		if radius < 3 {
 			radius = 3
 		}
@@ -1132,8 +1188,8 @@ func (g *Game) drawBuildPreview(screen *ebiten.Image) {
 	}
 
 	mx, my := ebiten.CursorPosition()
-	worldX := float64(mx)/g.zoom + g.camX
-	worldY := float64(my)/g.zoom + g.camY
+	worldX := float64(mx)/g.renderScale() + g.camX
+	worldY := float64(my)/g.renderScale() + g.camY
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
 	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 
@@ -1167,10 +1223,10 @@ func (g *Game) drawBuildPreview(screen *ebiten.Image) {
 			ptx, pty := tx+dx, ty+dy
 			pvx, pvy := iso.RotateTile(ptx, pty, m.Width, m.Height, (4-rot)%4)
 			sx, sy := iso.TileToScreen(pvx, pvy, 0)
-			drawX := float32((sx - g.camX) * g.zoom)
-			drawY := float32((sy - g.camY) * g.zoom)
+			drawX := float32((sx - g.camX) * g.renderScale())
+			drawY := float32((sy - g.camY) * g.renderScale())
 
-			scale := float32(g.zoom)
+			scale := float32(g.renderScale())
 			hw := float32(core.TileWidth) / 2 * scale
 			hh := float32(core.TileHeight) / 2 * scale
 
@@ -1207,12 +1263,13 @@ func (g *Game) drawAtlasBuildPreview(screen *ebiten.Image, tx, ty int, canPlace 
 	offX, offY := game.AtlasBuildingAnchorTileOffset(g.state.SelectedBuildingType, g.state.BuildRotation)
 	vx, vy := iso.RotateTile(tx+offX, ty+offY, m.Width, m.Height, (4-g.state.Rotation)%4)
 	sx, sy := iso.TileToScreen(vx, vy, 0)
-	drawX := (sx - g.camX) * g.zoom
-	drawY := (sy - g.camY) * g.zoom
+	rs := g.renderScale()
+	drawX := (sx - g.camX) * rs
+	drawY := (sy - g.camY) * rs
 
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
-	op.GeoM.Scale(g.zoom, g.zoom)
+	op.GeoM.Scale(rs, rs)
 	op.GeoM.Translate(drawX, drawY)
 	if canPlace {
 		op.ColorScale.Scale(1, 1, 1, 0.7)
@@ -1275,8 +1332,8 @@ func (g *Game) computeRadiusOverlay() {
 	switch {
 	case g.state.Mode == game.ModeBuild && !g.isMouseOnUI():
 		mx, my := ebiten.CursorPosition()
-		worldX := float64(mx)/g.zoom + g.camX
-		worldY := float64(my)/g.zoom + g.camY
+		worldX := float64(mx)/g.renderScale() + g.camX
+		worldY := float64(my)/g.renderScale() + g.camY
 		vx, vy := iso.ScreenToTile(worldX, worldY, 0)
 		tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 		def := core.BuildingDefs[g.state.SelectedBuildingType]
@@ -1372,15 +1429,16 @@ func (g *Game) drawRadiusOverlay(screen *ebiten.Image) {
 	rot := g.state.Rotation
 	m := g.state.Map
 	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
-	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, renderplan.TerrainCullMargin)
+	minVX, maxVX, minVY, maxVY := g.visibleViewTileRangeWithMargin(viewW, viewH, renderplan.TerrainCullMargin)
 
 	inRadius := func(vx, vy int) bool {
 		mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
 		return g.pointInRadius(float64(mx), float64(my))
 	}
 
-	hw := float64(core.TileWidth) / 2 * g.zoom
-	hh := float64(core.TileHeight) / 2 * g.zoom
+	rs := g.renderScale()
+	hw := float64(core.TileWidth) / 2 * rs
+	hh := float64(core.TileHeight) / 2 * rs
 
 	var shadow vector.Path
 
@@ -1390,8 +1448,8 @@ func (g *Game) drawRadiusOverlay(screen *ebiten.Image) {
 				continue
 			}
 			sx, sy := iso.TileToScreen(vx, vy, 0)
-			dX := (sx - g.camX) * g.zoom
-			dY := (sy - g.camY) * g.zoom
+			dX := (sx - g.camX) * rs
+			dY := (sy - g.camY) * rs
 			shadow.MoveTo(float32(dX), float32(dY))
 			shadow.LineTo(float32(dX+hw), float32(dY+hh))
 			shadow.LineTo(float32(dX), float32(dY+2*hh))
@@ -1414,10 +1472,13 @@ func (g *Game) drawShipInfo(screen *ebiten.Image) {
 		return
 	}
 
-	x := screenW - 170
-	y := 190
-	vector.DrawFilledRect(screen, float32(x-5), float32(y-5), 165, 110, color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
+	s := g.uiScale
+	x := g.screenW - int(170*s)
+	y := int(190 * s)
+	vector.DrawFilledRect(screen, float32(x-int(5*s)), float32(y-int(5*s)), float32(165*s), float32(110*s), color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
 	ebitenutil.DebugPrintAt(screen, "Ship Cargo:", x, y)
+	// Line strides stay at the native debug-font height (sprites-only scope): the
+	// scaled box just gets generous margins on a HiDPI display.
 	y += 16
 	for wt := core.WareType(0); wt <= core.Cotton; wt++ {
 		amt := st.Wares[wt]
@@ -1431,9 +1492,10 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 		return
 	}
 
-	x := screenW - 260
-	y := 190
-	vector.DrawFilledRect(screen, float32(x-5), float32(y-5), 255, 220, color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
+	s := g.uiScale
+	x := g.screenW - int(260*s)
+	y := int(190 * s)
+	vector.DrawFilledRect(screen, float32(x-int(5*s)), float32(y-int(5*s)), float32(255*s), float32(220*s), color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
 	ebitenutil.DebugPrintAt(screen, "Building:", x, y)
 	y += 16
 
@@ -1542,8 +1604,8 @@ func (g *Game) currentIslandID() int {
 		}
 	}
 	// Tile under the screen center.
-	worldX := float64(screenW)/2/g.zoom + g.camX
-	worldY := float64(screenH)/2/g.zoom + g.camY
+	worldX := float64(g.screenW)/2/g.renderScale() + g.camX
+	worldY := float64(g.screenH)/2/g.renderScale() + g.camY
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
 	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 	return g.state.IslandIDAtTile(tx, ty)
@@ -1634,15 +1696,49 @@ func (g *Game) renderMinimap() {
 	}
 }
 
+// Layout is required by ebiten.Game but is never called once LayoutF is
+// implemented (see ebiten.LayoutFer). It returns a sane fallback anyway.
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
-	return screenW, screenH
+	return outsideWidth, outsideHeight
 }
 
-func validateOriginalSavegame(gameDir, savePath string) error {
+// LayoutF makes the framebuffer physical-resolution: it returns the outside
+// (device-independent) size multiplied by the OS device scale factor, so the
+// GPU no longer upscales a low-res logical buffer (that upscale was the "not
+// crispy" symptom). uiScale is folded into renderScale(), which keeps the
+// visible world span and the apparent size of on-screen elements identical to
+// scale 1.0 while sprites render into native pixels. Called every frame, so it
+// tracks a window dragged between monitors with different scale factors.
+func (g *Game) LayoutF(outsideWidth, outsideHeight float64) (float64, float64) {
+	s := ebiten.Monitor().DeviceScaleFactor()
+	if s <= 0 {
+		s = 1
+	}
+	g.uiScale = s
+	g.screenW = int(outsideWidth * s)
+	g.screenH = int(outsideHeight * s)
+
+	// Rebuild UI geometry when the scale changes (monitor move / first frame) so
+	// panels and the minimap keep their apparent size and stay under the physical
+	// cursor.
+	if s != g.lastUIScale {
+		g.lastUIScale = s
+		g.minimap = ui.NewMinimap(float64(g.screenW)-(160+10)*s, 10*s, 160*s, 160*s)
+		g.minimapDirty = true
+		g.buildPanel()
+		log.Printf("LayoutF: outside=%.0fx%.0f dip, deviceScale=%.3f, framebuffer=%dx%d px",
+			outsideWidth, outsideHeight, s, g.screenW, g.screenH)
+	}
+
+	return outsideWidth * s, outsideHeight * s
+}
+
+func validateOriginalSavegame(gameDir, savePath string, tileset core.Tileset) error {
 	if savePath == "" {
 		return fmt.Errorf("-gam is required with -validate-gam")
 	}
-	atlasObj, err := loadTextureAtlas()
+	core.SetTileset(tileset)
+	atlasObj, err := loadTextureAtlas(tileset)
 	if err != nil {
 		return err
 	}
@@ -1714,16 +1810,22 @@ func main() {
 	originalSave := flag.String("gam", "", "original Anno 1602 .gam/.szs savegame or scenario path to load")
 	validateGam := flag.Bool("validate-gam", false, "validate original savegame import and atlas frames without opening a window")
 	debugInfiniteResources := flag.Bool("debug-infinite-resources", false, "keep every producer supplied and drained so production animations run without a resource-transport chain")
+	tilesetFlag := flag.String("tileset", "gfx", "tileset / zoom level: gfx (large 64x32), mgfx (medium 32x16), sgfx (small 16x8)")
 	flag.Parse()
 
+	tileset, ok := core.ParseTileset(*tilesetFlag)
+	if !ok {
+		log.Fatalf("invalid -tileset %q: must be one of gfx, mgfx, sgfx", *tilesetFlag)
+	}
+
 	if *validateGam {
-		if err := validateOriginalSavegame(*originalGameDir, *originalSave); err != nil {
+		if err := validateOriginalSavegame(*originalGameDir, *originalSave, tileset); err != nil {
 			log.Fatal(err)
 		}
 		return
 	}
 
-	ebiten.SetWindowSize(screenW, screenH)
+	ebiten.SetWindowSize(defaultScreenW, defaultScreenH)
 	ebiten.SetWindowTitle("Isometric City Builder - Anno 1602 Style")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
@@ -1731,6 +1833,7 @@ func main() {
 		OriginalGameDir:        *originalGameDir,
 		OriginalSave:           *originalSave,
 		DebugInfiniteResources: *debugInfiniteResources,
+		Tileset:                tileset,
 	})
 
 	if err := ebiten.RunGame(g); err != nil {

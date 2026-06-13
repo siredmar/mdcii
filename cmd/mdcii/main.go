@@ -1363,9 +1363,8 @@ func (g *Game) worldPointOutsideRadius(worldX, worldY float64) bool {
 const radiusShadowScale = 0.55
 
 // drawRadiusOverlay renders the coverage visualization using the context set by
-// computeRadiusOverlay: out-of-radius visible tiles are shadowed grey, and the
-// border between in and out tiles is stroked white along the isometric tile
-// edges. Sprite shadowing is handled separately in the actor draws.
+// computeRadiusOverlay: out-of-radius visible tiles are shadowed with a light
+// grey wash. Sprite shadowing is handled separately in the actor draws.
 func (g *Game) drawRadiusOverlay(screen *ebiten.Image) {
 	if !g.radiusActive {
 		return
@@ -1384,54 +1383,26 @@ func (g *Game) drawRadiusOverlay(screen *ebiten.Image) {
 	hh := float64(core.TileHeight) / 2 * g.zoom
 
 	var shadow vector.Path
-	var outline vector.Path
 
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
+			if inRadius(vx, vy) {
+				continue
+			}
 			sx, sy := iso.TileToScreen(vx, vy, 0)
 			dX := (sx - g.camX) * g.zoom
 			dY := (sy - g.camY) * g.zoom
-			top := [2]float32{float32(dX), float32(dY)}
-			right := [2]float32{float32(dX + hw), float32(dY + hh)}
-			bottom := [2]float32{float32(dX), float32(dY + 2*hh)}
-			left := [2]float32{float32(dX - hw), float32(dY + hh)}
-
-			if !inRadius(vx, vy) {
-				shadow.MoveTo(top[0], top[1])
-				shadow.LineTo(right[0], right[1])
-				shadow.LineTo(bottom[0], bottom[1])
-				shadow.LineTo(left[0], left[1])
-				shadow.Close()
-				continue
-			}
-
-			// Stroke the edges shared with out-of-radius view neighbors. The
-			// view-space neighbor -> diamond-edge mapping is fixed regardless of
-			// map rotation (rotation is folded into the view/map conversion).
-			addEdge := func(nvx, nvy int, a, b [2]float32) {
-				if !inRadius(nvx, nvy) {
-					outline.MoveTo(a[0], a[1])
-					outline.LineTo(b[0], b[1])
-				}
-			}
-			addEdge(vx, vy-1, top, right)    // up-right neighbor
-			addEdge(vx+1, vy, right, bottom) // down-right neighbor
-			addEdge(vx, vy+1, bottom, left)  // down-left neighbor
-			addEdge(vx-1, vy, left, top)     // up-left neighbor
+			shadow.MoveTo(float32(dX), float32(dY))
+			shadow.LineTo(float32(dX+hw), float32(dY+hh))
+			shadow.LineTo(float32(dX), float32(dY+2*hh))
+			shadow.LineTo(float32(dX-hw), float32(dY+hh))
+			shadow.Close()
 		}
 	}
 
 	shadowOp := &vector.DrawPathOptions{}
-	shadowOp.ColorScale.ScaleWithColor(color.RGBA{0x00, 0x00, 0x00, 0x66})
+	shadowOp.ColorScale.ScaleWithColor(color.RGBA{0x00, 0x00, 0x00, 0x40})
 	vector.FillPath(screen, &shadow, nil, shadowOp)
-
-	strokeW := float32(2 * g.zoom)
-	if strokeW < 1.5 {
-		strokeW = 1.5
-	}
-	outlineOp := &vector.DrawPathOptions{AntiAlias: true}
-	outlineOp.ColorScale.ScaleWithColor(color.RGBA{0xFF, 0xFF, 0xFF, 0xFF})
-	vector.StrokePath(screen, &outline, &vector.StrokeOptions{Width: strokeW}, outlineOp)
 }
 
 func (g *Game) drawShipInfo(screen *ebiten.Image) {

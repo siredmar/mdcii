@@ -43,6 +43,7 @@ type TextureAtlas struct {
 	outputDir string      `json:"-"`
 	indexToId map[int]int `json:"-"`
 	idToIndex map[int]int `json:"-"`
+	tileSize  TileSize    `json:"-"`
 	// imagesToLoad         map[string]image.Image   `json:"-"`
 }
 
@@ -108,6 +109,16 @@ func WithImages(pngs *bsh.BshPng) TextureAtlasOption {
 func WithOutputDir(outputDir string) TextureAtlasOption {
 	return func(h *TextureAtlas) {
 		h.outputDir = outputDir
+	}
+}
+
+// WithTileSize sets the isometric tile dimensions used to stitch multi-tile
+// building footprints together. It must match the tileset the source BSH images
+// come from (gfx 64x32, mgfx 32x16, sgfx 16x8); otherwise multi-tile buildings
+// are laid out at the wrong spacing. Defaults to 64x32 when unset.
+func WithTileSize(width, height int) TextureAtlasOption {
+	return func(h *TextureAtlas) {
+		h.tileSize = TileSize{Width: width, Height: height}
 	}
 }
 
@@ -183,7 +194,7 @@ func (a *TextureAtlas) renderBuildingCanvas(b *building.Building, tileSize TileS
 				return tileHeight - gridTileHeight
 			}
 			return 0
-		}(tileImg.Bounds().Dy(), tileHeight)
+		}(tileImg.Bounds().Dy(), tileSize.Height)
 
 		draw.Draw(outputImage, image.Rect(screenX, screenY-baseOffsetY, screenX+tileImg.Bounds().Dx(), screenY-baseOffsetY+tileImg.Bounds().Dy()),
 			tileImg, image.Point{}, draw.Over)
@@ -250,11 +261,15 @@ func New(atlasWidth, atlasHeight int, buildings *buildingsCOD.Buildings, opts ..
 		outputDir: ".",
 		indexToId: make(map[int]int),
 		idToIndex: make(map[int]int),
+		tileSize:  TileSize{Width: tileWidth, Height: tileHeight},
 	}
 
 	// Loop through each option
 	for _, opt := range opts {
 		opt(atlas)
+	}
+	if atlas.tileSize.Width <= 0 || atlas.tileSize.Height <= 0 {
+		atlas.tileSize = TileSize{Width: tileWidth, Height: tileHeight}
 	}
 
 	for _, buildingCOD := range buildings.BuildingsVector {
@@ -298,7 +313,7 @@ func New(atlasWidth, atlasHeight int, buildings *buildingsCOD.Buildings, opts ..
 				} else {
 					b.BaseIndex = b.BaseIndexSaved
 				}
-				canvas, canvasAnchor := atlas.renderBuildingCanvas(b, TileSize{Width: tileWidth, Height: tileHeight})
+				canvas, canvasAnchor := atlas.renderBuildingCanvas(b, atlas.tileSize)
 				if animationStep == 0 {
 					anchor = canvasAnchor
 				}

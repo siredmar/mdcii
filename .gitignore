@@ -2,7 +2,6 @@ assets/*.png
 assets/*.json
 !assets/building-visuals.json
 !assets/gfx-stadtfld.json
-!assets/gfx-stadtfld-*.png
 saves/*.json
 bin/*
 tools/*

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"io"
 	"log"
 	"math"
 	"os"
@@ -30,6 +31,11 @@ const (
 	screenW = 1280
 	screenH = 720
 	mapSize = 100
+
+	atlasDir         = "/tmp/atlas"
+	atlasName        = "texture-atlas"
+	bundledAtlasDir  = "assets"
+	bundledAtlasName = "gfx-stadtfld"
 )
 
 type Game struct {
@@ -59,36 +65,10 @@ func NewGame() *Game {
 	gm := mapgen.GenerateMap(mapSize, mapSize, seed)
 	state := game.NewGameState(gm)
 
-	// atlasWidth := 4096
-	// atlasHeight := 4096
-	atlasJsonPath := filepath.Join("/tmp/atlas", "texture-atlas.json")
-	var atlasObj *atlas.TextureAtlas
-
-	if b, err := os.ReadFile(atlasJsonPath); err == nil {
-		// Cache invalidation: older atlases don't have pivot metadata or correct tile drawing.
-		if !bytes.Contains(b, []byte("\"pivotX\"")) || !bytes.Contains(b, []byte("\"version\": 4")) {
-			_ = os.RemoveAll(filepath.Dir(atlasJsonPath))
-		}
-	}
-
-	// if _, err := os.Stat(atlasJsonPath); os.IsNotExist(err) {
-	// 	fmt.Println("Atlas does not exist, creating new atlas...")
-	// 	atlasObj, err = atlas.New(atlasWidth, atlasHeight, buildings, atlas.WithName("texture-atlas"), atlas.WithImages(gfxStadtfldBsh), atlas.WithOutputDir("/tmp/atlas"))
-	// 	if err != nil {
-	// 		log.Fatalln("Error:", err)
-	// 	}
-	// 	if err := atlasObj.Export(); err != nil {
-	// 		log.Fatalln("Error exporting texture atlas:", err)
-	// 	}
-	// 	fmt.Println("Atlas created and exported.")
-	// } else {
-	fmt.Println("Loading existing atlas...")
-	atlasObj, err := atlas.LoadAtlasFromJSON(atlasJsonPath)
+	atlasObj, err := loadTextureAtlas()
 	if err != nil {
-		log.Fatalln("Error loading atlas:", err)
+		log.Fatalln("Error loading texture atlas:", err)
 	}
-	fmt.Printf("Atlas loaded: %s (%dx%d)\n", atlasObj.AtlasMeta.Name, atlasObj.AtlasMeta.Width, atlasObj.AtlasMeta.Height)
-	// }
 	ani, err := animations.New(atlasObj)
 	if err != nil {
 		log.Fatalln("Error:", err)
@@ -265,6 +245,97 @@ func (g *Game) updateButtonStates() {
 			}
 		}
 	}
+}
+
+func loadTextureAtlas() (*atlas.TextureAtlas, error) {
+	atlasJSONPath := filepath.Join(atlasDir, atlasName+".json")
+	if b, err := os.ReadFile(atlasJSONPath); err == nil && !atlasIsCurrent(b) {
+		if err := os.RemoveAll(filepath.Dir(atlasJSONPath)); err != nil {
+			return nil, err
+		}
+	}
+
+	if _, err := os.Stat(atlasJSONPath); err != nil {
+		if !os.IsNotExist(err) {
+			return nil, err
+		}
+		fmt.Println("Atlas does not exist, creating new atlas...")
+		if err := createTextureAtlasFromBundledAssets(atlasDir, atlasName); err != nil {
+			return nil, err
+		}
+		fmt.Println("Atlas created and exported.")
+	} else {
+		fmt.Println("Loading existing atlas...")
+	}
+
+	atlasObj, err := atlas.LoadAtlasFromJSON(atlasJSONPath)
+	if err != nil {
+		return nil, err
+	}
+	fmt.Printf("Atlas loaded: %s (%dx%d)\n", atlasObj.AtlasMeta.Name, atlasObj.AtlasMeta.Width, atlasObj.AtlasMeta.Height)
+	return atlasObj, nil
+}
+
+func atlasIsCurrent(b []byte) bool {
+	return bytes.Contains(b, []byte("\"pivotX\"")) && bytes.Contains(b, []byte("\"version\":4"))
+}
+
+func createTextureAtlasFromBundledAssets(outputDir, outputName string) error {
+	if err := os.MkdirAll(outputDir, 0o755); err != nil {
+		return err
+	}
+	stalePNGs, err := filepath.Glob(filepath.Join(outputDir, outputName+"-*.png"))
+	if err != nil {
+		return err
+	}
+	for _, stalePNGPath := range stalePNGs {
+		if err := os.Remove(stalePNGPath); err != nil {
+			return err
+		}
+	}
+
+	bundledJSONPath := filepath.Join(bundledAtlasDir, bundledAtlasName+".json")
+	outputJSONPath := filepath.Join(outputDir, outputName+".json")
+	if err := copyFile(outputJSONPath, bundledJSONPath); err != nil {
+		return fmt.Errorf("copy bundled atlas metadata: %w", err)
+	}
+
+	bundledPNGs, err := filepath.Glob(filepath.Join(bundledAtlasDir, bundledAtlasName+"-*.png"))
+	if err != nil {
+		return err
+	}
+	if len(bundledPNGs) == 0 {
+		return fmt.Errorf("no bundled atlas PNGs found in %s", bundledAtlasDir)
+	}
+	for i, bundledPNGPath := range bundledPNGs {
+		outputPNGPath := filepath.Join(outputDir, fmt.Sprintf("%s-%04d.png", outputName, i))
+		if err := copyFile(outputPNGPath, bundledPNGPath); err != nil {
+			return fmt.Errorf("copy bundled atlas sheet %s: %w", bundledPNGPath, err)
+		}
+	}
+	return nil
+}
+
+func copyFile(dst, src string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+
+	if _, err := io.Copy(out, in); err != nil {
+		_ = out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return nil
 }
 
 func (g *Game) Update() error {

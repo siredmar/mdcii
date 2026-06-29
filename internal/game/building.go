@@ -17,7 +17,7 @@ func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 			if !gs.Map.InBounds(tx, ty) || !gs.Map.IsLand(tx, ty) {
 				return false
 			}
-			if gs.buildingAt(tx, ty) != 0 {
+			if occupant := gs.buildingAt(tx, ty); occupant != 0 && !gs.canReplaceOccupantForBuild(occupant, btype) {
 				return false
 			}
 		}
@@ -87,8 +87,8 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		})
 		gs.World.Set(id, BuildRangeComp{
 			Range:   def.BuildRange,
-			CenterX: x + def.Width/2,
-			CenterY: y + def.Height/2,
+			CenterX: x + width/2,
+			CenterY: y + height/2,
 		})
 		cartIDs := gs.spawnCarts(id, 2, x, y)
 		gs.World.Set(id, HarborComp{
@@ -108,8 +108,8 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		})
 		gs.World.Set(id, BuildRangeComp{
 			Range:   def.BuildRange,
-			CenterX: x + def.Width/2,
-			CenterY: y + def.Height/2,
+			CenterX: x + width/2,
+			CenterY: y + height/2,
 		})
 		cartIDs := gs.spawnCarts(id, 2, x, y)
 		gs.World.Set(id, HarborComp{
@@ -138,6 +138,14 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	}
 
 	return id
+}
+
+func (gs *GameState) canReplaceOccupantForBuild(id ecs.EntityID, btype core.BuildingType) bool {
+	if btype == core.Tree || btype == core.Road {
+		return false
+	}
+	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+	return ok && bc.Type == core.Tree
 }
 
 // DeleteBuilding removes a building entity and cleans up related state.

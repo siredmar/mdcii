@@ -20,6 +20,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/ui"
 	animations "github.com/siredmar/mdcii-engine/pkg/texture/animations"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
+	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
@@ -167,8 +168,12 @@ func (g *Game) buildPanel() {
 		W: (panelW - 15) / 2, H: 25,
 		Label: "Rot L",
 		OnClick: func() {
-			g.state.Rotation = (g.state.Rotation + 3) % 4
-			g.minimapDirty = true
+			if g.state.Mode == game.ModeBuild {
+				g.state.BuildRotation = (g.state.BuildRotation + 3) % 4
+			} else {
+				g.state.Rotation = (g.state.Rotation + 3) % 4
+				g.minimapDirty = true
+			}
 		},
 	}
 	rotR := &ui.Button{
@@ -176,8 +181,12 @@ func (g *Game) buildPanel() {
 		W: (panelW - 15) / 2, H: 25,
 		Label: "Rot R",
 		OnClick: func() {
-			g.state.Rotation = (g.state.Rotation + 1) % 4
-			g.minimapDirty = true
+			if g.state.Mode == game.ModeBuild {
+				g.state.BuildRotation = (g.state.BuildRotation + 1) % 4
+			} else {
+				g.state.Rotation = (g.state.Rotation + 1) % 4
+				g.minimapDirty = true
+			}
 		},
 	}
 	p.Buttons = append(p.Buttons, rotL, rotR)
@@ -394,12 +403,20 @@ func (g *Game) Update() error {
 
 	// Rotation with Q/E
 	if inpututil.IsKeyJustPressed(ebiten.KeyQ) {
-		g.state.Rotation = (g.state.Rotation + 3) % 4
-		g.minimapDirty = true
+		if g.state.Mode == game.ModeBuild {
+			g.state.BuildRotation = (g.state.BuildRotation + 3) % 4
+		} else {
+			g.state.Rotation = (g.state.Rotation + 3) % 4
+			g.minimapDirty = true
+		}
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyE) {
-		g.state.Rotation = (g.state.Rotation + 1) % 4
-		g.minimapDirty = true
+		if g.state.Mode == game.ModeBuild {
+			g.state.BuildRotation = (g.state.BuildRotation + 1) % 4
+		} else {
+			g.state.Rotation = (g.state.Rotation + 1) % 4
+			g.minimapDirty = true
+		}
 	}
 
 	// Escape to normal mode
@@ -418,6 +435,7 @@ func (g *Game) Update() error {
 
 	// Game systems
 	g.state.UpdateProduction(dt)
+	g.state.UpdateBuildingAnimations(dt)
 	g.state.UpdateCarts(dt)
 	g.state.UpdateShips(dt)
 
@@ -525,7 +543,7 @@ func (g *Game) updateInfoBar() {
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
 	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 
-	g.infoBar.Text = fmt.Sprintf("Mode: %s | Pop: %d | Tile: %d,%d | Zoom: %.1f | Rot: %d", mode, pop, tx, ty, g.zoom, g.state.Rotation)
+	g.infoBar.Text = fmt.Sprintf("Mode: %s | Pop: %d | Tile: %d,%d | Zoom: %.1f | View: %d | Build: %d", mode, pop, tx, ty, g.zoom, g.state.Rotation, g.state.BuildRotation)
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
@@ -603,7 +621,6 @@ func (g *Game) drawBuildings(screen *ebiten.Image) {
 	rot := g.state.Rotation
 	m := g.state.Map
 
-	// Collect and sort buildings by draw depth for proper occlusion
 	type drawEntry struct {
 		id    ecs.EntityID
 		depth float64
@@ -615,11 +632,13 @@ func (g *Game) drawBuildings(screen *ebiten.Image) {
 		if !ok {
 			continue
 		}
-		vx, vy := iso.RotateTile(pos.X, pos.Y, m.Width, m.Height, (4-rot)%4)
-		_, sy := iso.TileToScreen(vx, vy, 0)
-		entries = append(entries, drawEntry{id: id, depth: sy})
+		bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id)
+		if !ok {
+			continue
+		}
+		entries = append(entries, drawEntry{id: id, depth: g.buildingDepth(pos, bc)})
 	}
-	// Sort by Y (depth) so closer buildings draw on top
+
 	for i := 1; i < len(entries); i++ {
 		for j := i; j > 0 && entries[j].depth < entries[j-1].depth; j-- {
 			entries[j], entries[j-1] = entries[j-1], entries[j]
@@ -636,31 +655,72 @@ func (g *Game) drawBuildings(screen *ebiten.Image) {
 		drawY := (sy - g.camY) * g.zoom
 
 		var img *ebiten.Image
-		if bc.Type == core.Tree {
+		anchorX, anchorY := 0.0, 0.0
+		if atlasImg, x, y := g.atlasBuildingFrame(e.id, bc, rot); atlasImg != nil {
+			img = atlasImg
+			anchorX = x
+			anchorY = y
+		} else if bc.Type == core.Tree {
 			img = g.atlas.Tree[rot]
 		} else if bc.Type == core.Road {
 			img = g.atlas.Road["straight_h"]
 		} else if imgs, ok := g.atlas.Buildings[bc.Type]; ok {
-			img = imgs[rot]
+			viewRot := (bc.Rotation - rot + 4) % 4
+			img = imgs[viewRot]
 		}
 
 		if img != nil {
 			iw := float64(img.Bounds().Dx())
 			op := &ebiten.DrawImageOptions{}
-			// FootprintY is where the footprint diamond top starts in the image.
-			// We align that point with the tile's screen position.
-			footY := 0.0
-			if bc.Type == core.Tree {
-				footY = g.atlas.TreeFootY
-			} else if bc.Type != core.Road {
-				footY = g.atlas.FootprintY[bc.Type]
+			if anchorX == 0 {
+				anchorX = iw / 2
 			}
-			op.GeoM.Translate(-iw/2, -footY)
+			if bc.Type == core.Tree {
+				anchorY = g.atlas.TreeFootY
+			} else if bc.Type != core.Road {
+				anchorY = g.atlas.FootprintY[bc.Type]
+			}
+			op.GeoM.Translate(-anchorX, -anchorY)
 			op.GeoM.Scale(g.zoom, g.zoom)
 			op.GeoM.Translate(drawX, drawY)
 			screen.DrawImage(img, op)
 		}
 	}
+}
+
+func (g *Game) buildingDepth(pos *game.PositionComp, bc *game.BuildingComp) float64 {
+	rot := g.state.Rotation
+	m := g.state.Map
+	depth := math.Inf(-1)
+	for dy := 0; dy < bc.Height; dy++ {
+		for dx := 0; dx < bc.Width; dx++ {
+			vx, vy := iso.RotateTile(pos.X+dx, pos.Y+dy, m.Width, m.Height, (4-rot)%4)
+			_, sy := iso.TileToScreen(vx, vy, 0)
+			if sy > depth {
+				depth = sy
+			}
+		}
+	}
+	return depth
+}
+
+func (g *Game) atlasBuildingFrame(id ecs.EntityID, bc *game.BuildingComp, viewRotation int) (*ebiten.Image, float64, float64) {
+	vis, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id)
+	if !ok || g.atlas.Animations == nil {
+		return nil, 0, 0
+	}
+	atlasRot := rotation.IntToRotation((bc.Rotation - viewRotation + 4) % 4)
+	byRotation, ok := g.atlas.Animations.Animations[vis.AtlasID]
+	if !ok {
+		return nil, 0, 0
+	}
+	anim := byRotation[atlasRot]
+	if anim == nil || len(anim.Frames) == 0 {
+		return nil, 0, 0
+	}
+	frame := vis.AnimationFrame % len(anim.Frames)
+	meta := anim.FrameMeta[frame]
+	return anim.Frames[frame], float64(meta.PivotX), float64(meta.PivotY)
 }
 
 func (g *Game) drawShips(screen *ebiten.Image) {
@@ -753,11 +813,15 @@ func (g *Game) drawBuildPreview(screen *ebiten.Image) {
 	if g.state.Mode == game.ModeBuild {
 		def = core.BuildingDefs[g.state.SelectedBuildingType]
 	}
+	previewW, previewH := def.Width, def.Height
+	if g.state.Mode == game.ModeBuild {
+		previewW, previewH = game.RotatedFootprint(def.Width, def.Height, g.state.BuildRotation)
+	}
 
 	rot := g.state.Rotation
 	m := g.state.Map
-	for dy := 0; dy < def.Height; dy++ {
-		for dx := 0; dx < def.Width; dx++ {
+	for dy := 0; dy < previewH; dy++ {
+		for dx := 0; dx < previewW; dx++ {
 			ptx, pty := tx+dx, ty+dy
 			pvx, pvy := iso.RotateTile(ptx, pty, m.Width, m.Height, (4-rot)%4)
 			sx, sy := iso.TileToScreen(pvx, pvy, 0)

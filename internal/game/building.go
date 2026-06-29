@@ -9,9 +9,10 @@ import (
 // CanPlaceBuilding checks whether a building of the given type can be placed at (x, y).
 func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 	def := core.BuildingDefs[btype]
+	width, height := RotatedFootprint(def.Width, def.Height, gs.BuildRotation)
 
-	for dy := 0; dy < def.Height; dy++ {
-		for dx := 0; dx < def.Width; dx++ {
+	for dy := 0; dy < height; dy++ {
+		for dx := 0; dx < width; dx++ {
 			tx, ty := x+dx, y+dy
 			if !gs.Map.InBounds(tx, ty) || !gs.Map.IsLand(tx, ty) {
 				return false
@@ -23,7 +24,7 @@ func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 	}
 
 	if btype == core.Harbor {
-		return gs.adjacentToWater(x, y, def.Width, def.Height)
+		return gs.adjacentToWater(x, y, width, height)
 	}
 
 	if btype != core.Tree && btype != core.Road {
@@ -37,7 +38,12 @@ func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 
 // PlaceBuilding creates a building entity at (x, y) and returns its ID.
 func (gs *GameState) PlaceBuilding(btype core.BuildingType, x, y int) ecs.EntityID {
+	return gs.PlaceBuildingRotated(btype, x, y, gs.BuildRotation)
+}
+
+func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int) ecs.EntityID {
 	def := core.BuildingDefs[btype]
+	width, height := RotatedFootprint(def.Width, def.Height, rot)
 
 	islandID := 0
 	if gs.Map.InBounds(x, y) {
@@ -45,8 +51,8 @@ func (gs *GameState) PlaceBuilding(btype core.BuildingType, x, y int) ecs.Entity
 	}
 
 	// Remove any trees under the footprint.
-	for dy := 0; dy < def.Height; dy++ {
-		for dx := 0; dx < def.Width; dx++ {
+	for dy := 0; dy < height; dy++ {
+		for dx := 0; dx < width; dx++ {
 			tx, ty := x+dx, y+dy
 			if tid := gs.buildingAt(tx, ty); tid != 0 {
 				bc, ok := ecs.GetComponent[BuildingComp](gs.World, tid)
@@ -61,13 +67,17 @@ func (gs *GameState) PlaceBuilding(btype core.BuildingType, x, y int) ecs.Entity
 	id := gs.World.Spawn(
 		PositionComp{X: x, Y: y},
 		BuildingComp{
-			Type:   btype,
-			Width:  def.Width,
-			Height: def.Height,
-			Built:  true,
+			Type:     btype,
+			Width:    width,
+			Height:   height,
+			Rotation: rot,
+			Built:    true,
 		},
 		IslandComp{IslandID: islandID},
 	)
+	if atlasID, ok := AtlasBuildingIDForType(btype); ok {
+		gs.World.Set(id, BuildingVisualComp{AtlasID: atlasID})
+	}
 
 	switch btype {
 	case core.Harbor:

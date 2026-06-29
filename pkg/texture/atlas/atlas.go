@@ -15,7 +15,6 @@ import (
 	"github.com/siredmar/mdcii-engine/pkg/building"
 	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
 
-	"github.com/hajimehoshi/ebiten/v2"
 	buildingsCOD "github.com/siredmar/mdcii-engine/pkg/cod/buildings"
 )
 
@@ -115,40 +114,6 @@ func WithOutputDir(outputDir string) TextureAtlasOption {
 type TileSize struct {
 	Width  int
 	Height int
-}
-
-// findContentBounds determines the bounding rectangle of non-transparent pixels in an Ebiten image.
-func (a *TextureAtlas) findContentBounds(eimg *ebiten.Image) image.Rectangle {
-	bounds := eimg.Bounds()
-	minX, minY := bounds.Max.X, bounds.Max.Y
-	maxX, maxY := bounds.Min.X, bounds.Min.Y
-
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			_, _, _, alpha := eimg.At(x, y).RGBA()
-			if alpha > 0 { // Non-transparent pixel
-				if x < minX {
-					minX = x
-				}
-				if y < minY {
-					minY = y
-				}
-				if x > maxX {
-					maxX = x
-				}
-				if y > maxY {
-					maxY = y
-				}
-			}
-		}
-	}
-
-	// Ensure valid bounds
-	if minX > maxX || minY > maxY {
-		return image.Rect(0, 0, 0, 0) // No content
-	}
-
-	return image.Rect(minX, minY, maxX+1, maxY+1) // Add 1 to include the last pixel
 }
 
 const (

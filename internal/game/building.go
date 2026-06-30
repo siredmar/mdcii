@@ -80,6 +80,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	)
 	if atlasID, ok := gs.AtlasBuildingIDForType(btype); ok {
 		gs.World.Set(id, BuildingVisualComp{AtlasID: atlasID})
+		gs.World.Set(id, BuildingAnimationComp{})
 	}
 
 	switch btype {

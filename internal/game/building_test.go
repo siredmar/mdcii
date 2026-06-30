@@ -149,7 +149,7 @@ func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 
 func TestUpdateBuildingAnimationsAdvancesFrame(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501})
+	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501}, BuildingAnimationComp{})
 
 	gs.UpdateBuildingAnimations(0.18)
 
@@ -159,6 +159,21 @@ func TestUpdateBuildingAnimationsAdvancesFrame(t *testing.T) {
 	}
 	if vis.AnimationFrame != 2 {
 		t.Fatalf("animation frame = %d, want 2", vis.AnimationFrame)
+	}
+}
+
+func TestUpdateBuildingAnimationsSkipsUnmarkedVisuals(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501})
+
+	gs.UpdateBuildingAnimations(0.18)
+
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing visual comp")
+	}
+	if vis.AnimationFrame != 0 {
+		t.Fatalf("animation frame = %d, want 0", vis.AnimationFrame)
 	}
 }
 

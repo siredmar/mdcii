@@ -100,20 +100,21 @@ func LoadGame(filename string) (*GameState, error) {
 
 // componentRegistry maps serialized type names to their reflect.Type for deserialization.
 var componentRegistry = map[string]reflect.Type{
-	"game.PositionComp":       reflect.TypeOf(PositionComp{}),
-	"game.WorldPosComp":       reflect.TypeOf(WorldPosComp{}),
-	"game.BuildingComp":       reflect.TypeOf(BuildingComp{}),
-	"game.BuildingVisualComp": reflect.TypeOf(BuildingVisualComp{}),
-	"game.IslandComp":         reflect.TypeOf(IslandComp{}),
-	"game.BuildRangeComp":     reflect.TypeOf(BuildRangeComp{}),
-	"game.ProducerComp":       reflect.TypeOf(ProducerComp{}),
-	"game.StorageComp":        reflect.TypeOf(StorageComp{}),
-	"game.CartComp":           reflect.TypeOf(CartComp{}),
-	"game.HarborComp":         reflect.TypeOf(HarborComp{}),
-	"game.ShipComp":           reflect.TypeOf(ShipComp{}),
-	"game.SelectableComp":     reflect.TypeOf(SelectableComp{}),
-	"game.RoadComp":           reflect.TypeOf(RoadComp{}),
-	"game.SettlementComp":     reflect.TypeOf(SettlementComp{}),
+	"game.PositionComp":          reflect.TypeOf(PositionComp{}),
+	"game.WorldPosComp":          reflect.TypeOf(WorldPosComp{}),
+	"game.BuildingComp":          reflect.TypeOf(BuildingComp{}),
+	"game.BuildingVisualComp":    reflect.TypeOf(BuildingVisualComp{}),
+	"game.BuildingAnimationComp": reflect.TypeOf(BuildingAnimationComp{}),
+	"game.IslandComp":            reflect.TypeOf(IslandComp{}),
+	"game.BuildRangeComp":        reflect.TypeOf(BuildRangeComp{}),
+	"game.ProducerComp":          reflect.TypeOf(ProducerComp{}),
+	"game.StorageComp":           reflect.TypeOf(StorageComp{}),
+	"game.CartComp":              reflect.TypeOf(CartComp{}),
+	"game.HarborComp":            reflect.TypeOf(HarborComp{}),
+	"game.ShipComp":              reflect.TypeOf(ShipComp{}),
+	"game.SelectableComp":        reflect.TypeOf(SelectableComp{}),
+	"game.RoadComp":              reflect.TypeOf(RoadComp{}),
+	"game.SettlementComp":        reflect.TypeOf(SettlementComp{}),
 }
 
 // unmarshalComponent deserializes a component by its type name.

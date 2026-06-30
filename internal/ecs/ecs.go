@@ -98,6 +98,14 @@ func (w *World) Set(id EntityID, comp any) {
 // Query returns all entity IDs that have ALL of the listed component types.
 // Type names use reflect format, e.g. "game.PositionComp".
 func (w *World) Query(typeNames ...string) []EntityID {
+	result := w.QueryUnsorted(typeNames...)
+	sort.Slice(result, func(i, j int) bool { return result[i] < result[j] })
+	return result
+}
+
+// QueryUnsorted returns all entity IDs that have ALL of the listed component
+// types without sorting the result.
+func (w *World) QueryUnsorted(typeNames ...string) []EntityID {
 	w.mu.RLock()
 	defer w.mu.RUnlock()
 
@@ -147,7 +155,6 @@ func (w *World) Query(typeNames ...string) []EntityID {
 			result = append(result, id)
 		}
 	}
-	sort.Slice(result, func(i, j int) bool { return result[i] < result[j] })
 	return result
 }
 

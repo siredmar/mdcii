@@ -25,7 +25,7 @@ func (gs *GameState) UpdateProduction(dt float64) {
 }
 
 func (gs *GameState) UpdateBuildingAnimations(dt float64) {
-	ids := gs.World.Query("game.BuildingVisualComp")
+	ids := gs.World.Query("game.BuildingAnimationComp", "game.BuildingVisualComp")
 	for _, id := range ids {
 		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
 		if !ok {

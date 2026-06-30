@@ -29,3 +29,24 @@ func TestQueryReturnsEntityIDsInStableOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestQueryUnsortedReturnsMatchingEntities(t *testing.T) {
+	w := NewWorld()
+	first := w.Spawn(queryPosition{X: 1})
+	second := w.Spawn(queryPosition{X: 2})
+	_ = w.Spawn(queryRenderable{})
+	w.Set(first, queryRenderable{})
+	w.Set(second, queryRenderable{})
+
+	got := w.QueryUnsorted("ecs.queryPosition", "ecs.queryRenderable")
+	if len(got) != 2 {
+		t.Fatalf("query returned %d ids, want 2: %v", len(got), got)
+	}
+	seen := map[EntityID]bool{}
+	for _, id := range got {
+		seen[id] = true
+	}
+	if !seen[first] || !seen[second] {
+		t.Fatalf("query returned %v, want %d and %d", got, first, second)
+	}
+}

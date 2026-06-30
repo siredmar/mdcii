@@ -34,6 +34,9 @@ type BuildingVisualComp struct {
 	HasAnchorOffset  bool
 }
 
+// BuildingAnimationComp marks a visual that should advance animation frames.
+type BuildingAnimationComp struct{}
+
 // ProducerComp marks a building that produces a ware over time.
 type ProducerComp struct {
 	Produces core.WareType

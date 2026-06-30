@@ -57,6 +57,23 @@ func LoadBuildingVisualCatalog(path string) (BuildingVisualCatalog, error) {
 	return catalog, nil
 }
 
+func (catalog BuildingVisualCatalog) ValidateAtlasIDs(hasAtlasID func(int) bool) error {
+	if hasAtlasID == nil {
+		return nil
+	}
+	for btype, def := range catalog {
+		if hasAtlasID(def.AtlasID) {
+			continue
+		}
+		name := fmt.Sprintf("building type %d", btype)
+		if buildDef, ok := core.BuildingDefs[btype]; ok {
+			name = buildDef.Name
+		}
+		return fmt.Errorf("%s atlas_id %d not found in texture atlas", name, def.AtlasID)
+	}
+	return nil
+}
+
 func (gs *GameState) SetBuildingVisualCatalog(catalog BuildingVisualCatalog) {
 	if catalog == nil {
 		gs.BuildingVisuals = DefaultBuildingVisualCatalog()

@@ -67,7 +67,6 @@ func NewGame() *Game {
 	seed := time.Now().UnixNano()
 	gm := mapgen.GenerateMap(mapSize, mapSize, seed)
 	state := game.NewGameState(gm)
-	configureBuildingVisuals(state)
 
 	atlasObj, err := loadTextureAtlas()
 	if err != nil {
@@ -77,6 +76,7 @@ func NewGame() *Game {
 	if err != nil {
 		log.Fatalln("Error:", err)
 	}
+	configureBuildingVisuals(state, hasAnimationID(ani))
 
 	atlas := gfx.NewSpriteAtlas(ani)
 
@@ -215,7 +215,7 @@ func (g *Game) buildPanel() {
 				log.Printf("Load error: %v", err)
 				return
 			}
-			configureBuildingVisuals(gs)
+			configureBuildingVisuals(gs, hasAnimationID(g.atlas.Animations))
 			g.state = gs
 			g.minimapDirty = true
 		},
@@ -260,7 +260,7 @@ func (g *Game) updateButtonStates() {
 	}
 }
 
-func configureBuildingVisuals(state *game.GameState) {
+func configureBuildingVisuals(state *game.GameState, hasAtlasID func(int) bool) {
 	catalog, err := game.LoadBuildingVisualCatalog(visualCatalog)
 	if err != nil {
 		if !os.IsNotExist(err) {
@@ -268,7 +268,21 @@ func configureBuildingVisuals(state *game.GameState) {
 		}
 		return
 	}
+	if err := catalog.ValidateAtlasIDs(hasAtlasID); err != nil {
+		log.Printf("Building visual catalog error: %v", err)
+		return
+	}
 	state.SetBuildingVisualCatalog(catalog)
+}
+
+func hasAnimationID(ani *animations.Animations) func(int) bool {
+	return func(id int) bool {
+		if ani == nil || ani.Animations == nil {
+			return false
+		}
+		_, ok := ani.Animations[id]
+		return ok
+	}
 }
 
 func loadTextureAtlas() (*atlas.TextureAtlas, error) {

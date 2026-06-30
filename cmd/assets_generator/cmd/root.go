@@ -16,8 +16,10 @@ limitations under the License.
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -81,6 +83,16 @@ var rootCmd = &cobra.Command{
 		}
 		err = gfxAtlas.Export()
 		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		buildingCatalogPath := filepath.Join(outputDir, "gfx-stadtfld-buildings.json")
+		buildingCatalog, err := json.MarshalIndent(buildings.BuildingsVector, "", "  ")
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		if err := os.WriteFile(buildingCatalogPath, buildingCatalog, 0644); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}

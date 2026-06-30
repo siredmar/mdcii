@@ -9,7 +9,9 @@ Buildings are entities in `ecs.World`.
 - `BuildingVisualComp`: texture-atlas building ID and animation clock.
 - Optional gameplay components: `StorageComp`, `ProducerComp`, `BuildRangeComp`, `HarborComp`, `SettlementComp`.
 
-`core.BuildingType` remains the UI/gameplay selection layer. `internal/game/building_visual.go` maps those gameplay types to texture-atlas IDs generated from `haeuser.cod` and packed in `assets/gfx-stadtfld.*`.
+`core.BuildingType` remains the UI/gameplay selection layer. `assets/building-visuals.json` maps those gameplay types to texture-atlas IDs generated from `haeuser.cod` and packed in `assets/gfx-stadtfld.*`. `internal/game/building_visual.go` loads that manifest into `GameState.BuildingVisuals`, with compiled defaults only as fallback.
+
+`assets_generator` also writes `gfx-stadtfld-buildings.json`, a raw exported catalog of parsed `haeuser.cod` building records. That file is the source for expanding the build menu beyond the current curated gameplay roles.
 
 ## Placement
 

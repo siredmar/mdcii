@@ -75,7 +75,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		},
 		IslandComp{IslandID: islandID},
 	)
-	if atlasID, ok := AtlasBuildingIDForType(btype); ok {
+	if atlasID, ok := gs.AtlasBuildingIDForType(btype); ok {
 		gs.World.Set(id, BuildingVisualComp{AtlasID: atlasID})
 	}
 

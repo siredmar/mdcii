@@ -269,7 +269,7 @@ func (a *SpriteAtlas) generateMarketplace() { // 809
 
 func (a *SpriteAtlas) generateHouse() {
 	for r := 0; r < 4; r++ {
-		a.Buildings[core.House] = setRotation(a.Buildings[core.House], r, a.Animations.GetAnimation(605, rotation.Rotation(r)).Frames[0])
+		a.Buildings[core.House] = setRotation(a.Buildings[core.House], r, a.Animations.GetAnimation(606, rotation.Rotation(r)).Frames[0])
 	}
 	a.FootprintY[core.House] = 14
 }

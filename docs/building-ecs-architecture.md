@@ -13,6 +13,8 @@ Buildings are entities in `ecs.World`.
 
 The tracked `assets/gfx-stadtfld.*` bundle is generated from `gfx-stadtfld.bsh` plus `haeuser.cod`. When `assets_generator` is run against the original game data, it also writes `gfx-stadtfld-buildings.json`, a raw exported catalog of parsed `haeuser.cod` building records. That generated catalog is the source for expanding the build menu beyond the current curated gameplay roles.
 
+The current curated IDs are COD building IDs: harbor `2115`, marketplace `809`, house `606`, fisher hut `513`, and woodcutter `610`.
+
 ## Placement
 
 `GameState.BuildRotation` is the selected building orientation. `CanPlaceBuilding` and `PlaceBuildingRotated` use the rotated footprint, so preview, collision, and occupied tiles match.

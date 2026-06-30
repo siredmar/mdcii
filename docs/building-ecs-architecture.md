@@ -19,6 +19,8 @@ Buildings are entities in `ecs.World`.
 
 Build-mode `Q`/`E` rotates the selected building. Outside build mode, `Q`/`E` rotates the camera.
 
+The build preview draws the same atlas-backed frame resolver as placed buildings, over a footprint overlay that still communicates placement validity.
+
 ## Animation
 
 `UpdateBuildingAnimations` advances `BuildingVisualComp.AnimationFrame`. Rendering resolves the actual frame from `SpriteAtlas.Animations` by atlas ID and view-relative rotation.

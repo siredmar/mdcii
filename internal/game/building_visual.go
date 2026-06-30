@@ -104,7 +104,11 @@ func AtlasBuildingAnchorTileOffset(btype core.BuildingType, buildingRotation int
 	if !ok {
 		return 0, 0
 	}
-	size := buildingmodel.BuildingSize(def.Width, def.Height)
+	return AtlasBuildingAnchorTileOffsetForFootprint(def.Width, def.Height, buildingRotation)
+}
+
+func AtlasBuildingAnchorTileOffsetForFootprint(width, height, buildingRotation int) (int, int) {
+	size := buildingmodel.BuildingSize(width, height)
 	rotations, ok := buildingmodel.RotationOffsets[size]
 	if !ok || len(rotations) == 0 {
 		return 0, 0

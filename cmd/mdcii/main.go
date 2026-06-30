@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"fmt"
 	"image/color"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/gfx"
 	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	"github.com/siredmar/mdcii-engine/internal/originalsave"
 	"github.com/siredmar/mdcii-engine/internal/ui"
 	animations "github.com/siredmar/mdcii-engine/pkg/texture/animations"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
@@ -63,11 +65,12 @@ type Game struct {
 	minimapDirty bool
 }
 
-func NewGame() *Game {
-	seed := time.Now().UnixNano()
-	gm := mapgen.GenerateMap(mapSize, mapSize, seed)
-	state := game.NewGameState(gm)
+type GameOptions struct {
+	OriginalGameDir string
+	OriginalSave    string
+}
 
+func NewGame(opts GameOptions) *Game {
 	atlasObj, err := loadTextureAtlas()
 	if err != nil {
 		log.Fatalln("Error loading texture atlas:", err)
@@ -76,14 +79,29 @@ func NewGame() *Game {
 	if err != nil {
 		log.Fatalln("Error:", err)
 	}
+
+	var state *game.GameState
+	if opts.OriginalSave != "" {
+		state, err = originalsave.LoadGameState(originalsave.Options{
+			GameDir: opts.OriginalGameDir,
+			GamPath: opts.OriginalSave,
+		})
+		if err != nil {
+			log.Fatalln("Error loading original savegame:", err)
+		}
+	} else {
+		seed := time.Now().UnixNano()
+		state = game.NewGameState(mapgen.GenerateMap(mapSize, mapSize, seed))
+	}
 	configureBuildingVisuals(state, hasAnimationID(ani))
 
 	atlas := gfx.NewSpriteAtlas(ani)
 
-	// Find water tile to place starting ship
-	shipX, shipY := findStartingWater(gm)
-	sx, sy := iso.TileToScreen(shipX, shipY, 0)
-	state.CreateShip(sx, sy)
+	if opts.OriginalSave == "" {
+		shipX, shipY := findStartingWater(state.Map)
+		sx, sy := iso.TileToScreen(shipX, shipY, 0)
+		state.CreateShip(sx, sy)
+	}
 
 	g := &Game{
 		state:        state,
@@ -97,7 +115,7 @@ func NewGame() *Game {
 	}
 
 	// Center camera on map center
-	cx, cy := iso.TileToScreen(mapSize/2, mapSize/2, 0)
+	cx, cy := iso.TileToScreen(state.Map.Width/2, state.Map.Height/2, 0)
 	g.camX = cx - float64(screenW)/2
 	g.camY = cy - float64(screenH)/2
 
@@ -681,8 +699,13 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 		}
 
 		anchorTileX, anchorTileY := pos.X, pos.Y
-		if _, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id); ok && bc.Type != core.Tree && bc.Type != core.Road {
-			offX, offY := game.AtlasBuildingAnchorTileOffset(bc.Type, bc.Rotation)
+		if vis, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id); ok && bc.Type != core.Tree && bc.Type != core.Road {
+			offX, offY := 0, 0
+			if vis.HasAnchorOffset {
+				offX, offY = vis.AnchorOffsetX, vis.AnchorOffsetY
+			} else {
+				offX, offY = game.AtlasBuildingAnchorTileOffset(bc.Type, bc.Rotation)
+			}
 			anchorTileX += offX
 			anchorTileY += offY
 		}
@@ -1034,11 +1057,18 @@ func findStartingWater(m *mapgen.GameMap) (int, int) {
 }
 
 func main() {
+	originalGameDir := flag.String("anno-dir", "/home/armin/games/anno1602", "original Anno 1602 installation directory")
+	originalSave := flag.String("gam", "", "original Anno 1602 .gam/.szs savegame or scenario path to load")
+	flag.Parse()
+
 	ebiten.SetWindowSize(screenW, screenH)
 	ebiten.SetWindowTitle("Isometric City Builder - Anno 1602 Style")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
-	g := NewGame()
+	g := NewGame(GameOptions{
+		OriginalGameDir: *originalGameDir,
+		OriginalSave:    *originalSave,
+	})
 
 	if err := ebiten.RunGame(g); err != nil {
 		log.Fatal(err)

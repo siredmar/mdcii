@@ -29,6 +29,9 @@ type BuildingVisualComp struct {
 	AtlasID          int
 	AnimationFrame   int
 	AnimationElapsed float64
+	AnchorOffsetX    int
+	AnchorOffsetY    int
+	HasAnchorOffset  bool
 }
 
 // ProducerComp marks a building that produces a ware over time.

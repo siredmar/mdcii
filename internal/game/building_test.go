@@ -37,8 +37,8 @@ func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
 	if !ok {
 		t.Fatal("missing BuildingVisualComp")
 	}
-	if vis.AtlasID != 2115 {
-		t.Fatalf("atlas id = %d, want 2115", vis.AtlasID)
+	if vis.AtlasID != 2101 {
+		t.Fatalf("atlas id = %d, want 2101", vis.AtlasID)
 	}
 	br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
 	if !ok {

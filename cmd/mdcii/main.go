@@ -720,7 +720,7 @@ func (g *Game) collectBuildingDraws() []actorDraw {
 				depth: g.buildingDepth(pos, bc),
 				draw: func(screen *ebiten.Image) {
 					op := &ebiten.DrawImageOptions{}
-					op.GeoM.Translate(-anchorX, -anchorY)
+					op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
 					op.GeoM.Scale(g.zoom, g.zoom)
 					op.GeoM.Translate(drawX, drawY)
 					screen.DrawImage(img, op)
@@ -920,7 +920,7 @@ func (g *Game) drawAtlasBuildPreview(screen *ebiten.Image, tx, ty int, canPlace 
 	drawY := (sy - g.camY) * g.zoom
 
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(-anchorX, -anchorY)
+	op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
 	op.GeoM.Scale(g.zoom, g.zoom)
 	op.GeoM.Translate(drawX, drawY)
 	if canPlace {

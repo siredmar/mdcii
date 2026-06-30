@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/siredmar/mdcii-engine/internal/core"
+	buildingmodel "github.com/siredmar/mdcii-engine/pkg/building"
 )
 
 type BuildingVisualDef struct {
@@ -96,4 +97,21 @@ func RotatedFootprint(width, height, rot int) (int, int) {
 		return height, width
 	}
 	return width, height
+}
+
+func AtlasBuildingAnchorTileOffset(btype core.BuildingType, buildingRotation int) (int, int) {
+	def, ok := core.BuildingDefs[btype]
+	if !ok {
+		return 0, 0
+	}
+	size := buildingmodel.BuildingSize(def.Width, def.Height)
+	rotations, ok := buildingmodel.RotationOffsets[size]
+	if !ok || len(rotations) == 0 {
+		return 0, 0
+	}
+	offsets := rotations[buildingRotation%len(rotations)]
+	if len(offsets) == 0 {
+		return 0, 0
+	}
+	return offsets[0][0], offsets[0][1]
 }

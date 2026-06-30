@@ -87,6 +87,39 @@ func TestBuildingVisualCatalogValidatesAtlasIDs(t *testing.T) {
 	}
 }
 
+func TestCuratedBuildingFootprintsMatchCODVisuals(t *testing.T) {
+	tests := []struct {
+		btype core.BuildingType
+		w     int
+		h     int
+	}{
+		{btype: core.Harbor, w: 2, h: 3},
+		{btype: core.Marketplace, w: 4, h: 3},
+		{btype: core.House, w: 2, h: 2},
+		{btype: core.FisherHut, w: 1, h: 1},
+		{btype: core.Woodcutter, w: 2, h: 2},
+	}
+	for _, tt := range tests {
+		def := core.BuildingDefs[tt.btype]
+		if def.Width != tt.w || def.Height != tt.h {
+			t.Fatalf("%s footprint = %dx%d, want %dx%d", def.Name, def.Width, def.Height, tt.w, tt.h)
+		}
+	}
+}
+
+func TestAtlasBuildingAnchorOffsetsStayInsideRotatedFootprints(t *testing.T) {
+	for _, btype := range []core.BuildingType{core.Harbor, core.Marketplace, core.House, core.FisherHut, core.Woodcutter} {
+		def := core.BuildingDefs[btype]
+		for rot := 0; rot < 4; rot++ {
+			w, h := RotatedFootprint(def.Width, def.Height, rot)
+			offX, offY := AtlasBuildingAnchorTileOffset(btype, rot)
+			if offX < 0 || offX >= w || offY < 0 || offY >= h {
+				t.Fatalf("%s rot %d anchor offset = %d,%d outside footprint %dx%d", def.Name, rot, offX, offY, w, h)
+			}
+		}
+	}
+}
+
 func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
 	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 4, CenterY: 4})

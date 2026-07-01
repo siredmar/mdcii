@@ -570,6 +570,75 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	}
 }
 
+func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+	)
+	gs.AddIslandCapacityProvider(1)
+	targetID := gs.World.Spawn(
+		BuildingResourceComp{Wares: map[string]float64{"Iron": 6}, Capacity: 10},
+		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
+	)
+
+	cart := &CartComp{
+		OwnerID:  ownerID,
+		TargetID: targetID,
+		Path:     []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
+	}
+	gs.cartPickupGoods(cart)
+
+	if cart.State != CartReturning || cart.Carrying != 0 || cart.CarryingWare != "Iron" || cart.Amount != 5 {
+		t.Fatalf("cart after iron pickup = %+v, want returning with 5 iron", *cart)
+	}
+	producerRes, ok := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
+	if !ok {
+		t.Fatal("missing producer resources")
+	}
+	if got := producerRes.Wares["Iron"]; got != 1 {
+		t.Fatalf("producer iron after pickup = %.0f, want 1", got)
+	}
+
+	gs.cartDepositGoods(cart)
+	islandRes, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	if got := islandRes.Wares["Iron"]; got != 5 {
+		t.Fatalf("island iron after original pickup deposit = %.0f, want 5", got)
+	}
+	storage, ok := ecs.GetComponent[StorageComp](gs.World, ownerID)
+	if !ok {
+		t.Fatal("missing storage")
+	}
+	if got := storage.Wares[core.Tools]; got != 0 {
+		t.Fatalf("non-legacy iron leaked into legacy storage as tools: %.0f", got)
+	}
+}
+
+func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		IslandComp{IslandID: 1},
+	)
+	targetID := gs.World.Spawn(
+		PositionComp{X: 3, Y: 1},
+		BuildingResourceComp{Wares: map[string]float64{"Iron": 1}, Capacity: 10},
+		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
+	)
+	gs.PlaceRoad(2, 1)
+
+	cart := &CartComp{OwnerID: ownerID}
+	cartID := gs.World.Spawn(*cart)
+	gs.cartFindProducer(cartID, cart)
+
+	if cart.State != CartGoingToProducer || cart.TargetID != targetID || len(cart.Path) == 0 {
+		t.Fatalf("cart did not target iron producer: %+v", *cart)
+	}
+}
+
 func TestBuildingDrawDepthUsesFullFootprint(t *testing.T) {
 	pos := PositionComp{X: 4, Y: 4}
 

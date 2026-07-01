@@ -100,15 +100,16 @@ const (
 
 // CartComp describes a cart that transports goods.
 type CartComp struct {
-	State    CartState
-	OwnerID  ecs.EntityID
-	TargetID ecs.EntityID
-	Path     []core.TileCoord
-	PathIdx  int
-	Progress float64
-	Speed    float64
-	Carrying core.WareType
-	Amount   float64
+	State        CartState
+	OwnerID      ecs.EntityID
+	TargetID     ecs.EntityID
+	Path         []core.TileCoord
+	PathIdx      int
+	Progress     float64
+	Speed        float64
+	Carrying     core.WareType
+	CarryingWare string
+	Amount       float64
 }
 
 // ShipComp describes a ship entity.

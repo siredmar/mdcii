@@ -126,7 +126,7 @@ func NewGame(opts GameOptions) *Game {
 
 	atlas := gfx.NewSpriteAtlas(ani)
 
-	ensureStartingShip(state)
+	state.EnsureStartingShip()
 
 	g := &Game{
 		state:         state,
@@ -1210,37 +1210,6 @@ func (g *Game) renderMinimap() {
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return screenW, screenH
-}
-
-func findStartingWater(m *mapgen.GameMap) (int, int) {
-	// Find a water tile near an island
-	cx, cy := m.Width/2, m.Height/2
-	for r := 1; r < m.Width/2; r++ {
-		for dx := -r; dx <= r; dx++ {
-			for dy := -r; dy <= r; dy++ {
-				x, y := cx+dx, cy+dy
-				if m.InBounds(x, y) && m.IsWater(x, y) {
-					// Check if near land
-					for _, d := range [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}} {
-						nx, ny := x+d[0]*3, y+d[1]*3
-						if m.InBounds(nx, ny) && m.IsLand(nx, ny) {
-							return x, y
-						}
-					}
-				}
-			}
-		}
-	}
-	return cx, cy
-}
-
-func ensureStartingShip(state *game.GameState) {
-	if len(state.World.Query("game.ShipComp", "game.WorldPosComp")) > 0 {
-		return
-	}
-	shipX, shipY := findStartingWater(state.Map)
-	sx, sy := iso.TileToScreen(shipX, shipY, 0)
-	state.CreateShip(sx, sy)
 }
 
 func validateOriginalSavegame(gameDir, savePath string) error {

@@ -6,7 +6,19 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/iso"
+	"github.com/siredmar/mdcii-engine/internal/mapgen"
 )
+
+// EnsureStartingShip creates one starter ship if the state has none.
+func (gs *GameState) EnsureStartingShip() ecs.EntityID {
+	ids := gs.World.Query("game.ShipComp", "game.WorldPosComp")
+	if len(ids) > 0 {
+		return ids[0]
+	}
+	shipX, shipY := FindStartingWater(gs.Map)
+	sx, sy := iso.TileToScreen(shipX, shipY, 0)
+	return gs.CreateShip(sx, sy)
+}
 
 // CreateShip spawns a ship entity at the given world position with starting wares.
 func (gs *GameState) CreateShip(worldX, worldY float64) ecs.EntityID {
@@ -62,6 +74,26 @@ func (gs *GameState) GetShipAtTile(tx, ty int) (ecs.EntityID, bool) {
 		}
 	}
 	return 0, false
+}
+
+func FindStartingWater(m *mapgen.GameMap) (int, int) {
+	cx, cy := m.Width/2, m.Height/2
+	for r := 1; r < m.Width/2; r++ {
+		for dx := -r; dx <= r; dx++ {
+			for dy := -r; dy <= r; dy++ {
+				x, y := cx+dx, cy+dy
+				if m.InBounds(x, y) && m.IsWater(x, y) {
+					for _, d := range [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}} {
+						nx, ny := x+d[0]*3, y+d[1]*3
+						if m.InBounds(nx, ny) && m.IsLand(nx, ny) {
+							return x, y
+						}
+					}
+				}
+			}
+		}
+	}
+	return cx, cy
 }
 
 // CanBuildHarbor checks if a ship can build a harbor at the given tile.

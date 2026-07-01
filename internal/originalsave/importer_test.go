@@ -226,6 +226,46 @@ func TestOriginalResourceComponentsClassifiesStoredAndNaturalInputs(t *testing.T
 	}
 }
 
+func TestImportedBuildingIsClickableAcrossFullFootprint(t *testing.T) {
+	island := &chunks.Island5{}
+	island.Width = 4
+	island.Height = 4
+	island.Posx = 2
+	island.Posy = 3
+	fields := make([]chunks.Field, island.Width*island.Height)
+	for i := range fields {
+		fields[i] = chunks.Field{Id: 0xFFFF}
+	}
+	fields[5] = chunks.Field{Id: 900, Posx: 1, Posy: 1}
+	island.Layers.Top = &chunks.IslandHouse{
+		Size:   chunks.IslandDimensions{Width: 4, Height: 4},
+		Fields: fields,
+	}
+	catalog := &buildingscod.Buildings{
+		Buildings: map[int]*buildingscod.Building{
+			900: {Id: 900, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 2, H: 3}},
+		},
+	}
+
+	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
+	id, found := state.GetBuildingAtTile(3, 4)
+	if !found {
+		t.Fatal("missing imported building at origin")
+	}
+
+	for dy := 0; dy < 3; dy++ {
+		for dx := 0; dx < 2; dx++ {
+			got, found := state.GetBuildingAtTile(3+dx, 4+dy)
+			if !found || got != id {
+				t.Fatalf("imported building at footprint tile %d,%d = %d found=%v, want %d", 3+dx, 4+dy, got, found, id)
+			}
+		}
+	}
+	if got, found := state.GetBuildingAtTile(5, 4); found {
+		t.Fatalf("tile outside imported footprint returned %d", got)
+	}
+}
+
 func TestGameStateFromParserImportsMineDepositStock(t *testing.T) {
 	island := &chunks.Island5{}
 	island.Width = 1

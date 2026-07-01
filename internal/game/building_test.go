@@ -344,6 +344,7 @@ func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
 	if res.Providers != 2 || res.Capacity != 100 {
 		t.Fatalf("expected two providers with 100 capacity, got providers=%d capacity=%.0f", res.Providers, res.Capacity)
 	}
+	res.Wares["Wood"] = 80
 
 	gs.DeleteBuilding(marketID)
 	res, _, ok = gs.IslandResources(1)
@@ -352,6 +353,9 @@ func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
 	}
 	if res.Providers != 1 || res.Capacity != 50 {
 		t.Fatalf("expected one provider with 50 capacity, got providers=%d capacity=%.0f", res.Providers, res.Capacity)
+	}
+	if res.Wares["Wood"] != 80 {
+		t.Fatalf("stored wood changed after capacity decrease: %.0f, want 80", res.Wares["Wood"])
 	}
 
 	gs.DeleteBuilding(harborID)

@@ -385,6 +385,52 @@ func TestOriginalProductionUsesIslandStorage(t *testing.T) {
 	}
 }
 
+func TestOriginalProductionRequiresAllInputs(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.AddIslandCapacityProvider(1)
+	resComp, resID, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources")
+	}
+	resComp.Wares["IronOre"] = 1
+	ecs.SetComponent(gs.World, resID, *resComp)
+
+	id := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		BuildingVisualComp{AtlasID: 521},
+		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
+			Interval:      1,
+		},
+	)
+
+	gs.UpdateOriginalProduction(1)
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("smelter should not animate without wood")
+	}
+	resComp, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources after blocked production")
+	}
+	if resComp.Wares["Iron"] != 0 || resComp.Wares["IronOre"] != 1 {
+		t.Fatalf("blocked smelter changed island wares: %+v", resComp.Wares)
+	}
+
+	resComp.Wares["Wood"] = 1
+	ecs.SetComponent(gs.World, resID, *resComp)
+	gs.UpdateOriginalProduction(1)
+	resComp, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources after production")
+	}
+	if resComp.Wares["Iron"] != 1 || resComp.Wares["IronOre"] != 0 || resComp.Wares["Wood"] != 0 {
+		t.Fatalf("smelter wares after providing wood = %+v, want iron=1 ore=0 wood=0", resComp.Wares)
+	}
+}
+
 func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 

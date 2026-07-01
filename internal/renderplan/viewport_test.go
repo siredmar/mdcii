@@ -24,12 +24,21 @@ type tileKey struct {
 	Y int
 }
 
+type buildingRenderEntry struct {
+	id             ecs.EntityID
+	pos            game.PositionComp
+	building       game.BuildingComp
+	visual         game.BuildingVisualComp
+	hasVisual      bool
+	animatedVisual bool
+}
+
 type benchViewport struct {
 	state *game.GameState
 	camX  float64
 	camY  float64
 	zoom  float64
-	index map[tileKey][]ecs.EntityID
+	index map[tileKey][]buildingRenderEntry
 }
 
 func TestViewTileToMapTileInvertsRotateTile(t *testing.T) {
@@ -188,8 +197,8 @@ func loadLastgame(tb testingTB) *benchViewport {
 	}
 }
 
-func buildRenderIndex(state *game.GameState) map[tileKey][]ecs.EntityID {
-	index := make(map[tileKey][]ecs.EntityID)
+func buildRenderIndex(state *game.GameState) map[tileKey][]buildingRenderEntry {
+	index := make(map[tileKey][]buildingRenderEntry)
 	ids := state.World.QueryUnsorted("game.PositionComp", "game.BuildingComp")
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[game.PositionComp](state.World, id)
@@ -201,7 +210,17 @@ func buildRenderIndex(state *game.GameState) map[tileKey][]ecs.EntityID {
 			continue
 		}
 		x, y := buildingRenderAnchorTile(state.World, id, pos, bc)
-		index[tileKey{X: x, Y: y}] = append(index[tileKey{X: x, Y: y}], id)
+		entry := buildingRenderEntry{
+			id:       id,
+			pos:      *pos,
+			building: *bc,
+		}
+		if vis, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id); ok {
+			entry.visual = *vis
+			entry.hasVisual = true
+			_, entry.animatedVisual = ecs.GetComponent[game.BuildingAnimationComp](state.World, id)
+		}
+		index[tileKey{X: x, Y: y}] = append(index[tileKey{X: x, Y: y}], entry)
 	}
 	return index
 }
@@ -232,9 +251,9 @@ func resolveVisibleLastgameAtlasFrames(v *benchViewport, atlasObj *atlaspkg.Text
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
 			mx, my := ViewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
-			for _, id := range v.index[tileKey{X: mx, Y: my}] {
+			for _, entry := range v.index[tileKey{X: mx, Y: my}] {
 				candidates++
-				if resolvesVisibleAtlasFrame(v, atlasObj, id, rot, vx, vy) {
+				if resolvesVisibleAtlasFrame(v, atlasObj, entry, rot, vx, vy) {
 					visible++
 				}
 			}
@@ -243,14 +262,16 @@ func resolveVisibleLastgameAtlasFrames(v *benchViewport, atlasObj *atlaspkg.Text
 	return visible, candidates
 }
 
-func resolvesVisibleAtlasFrame(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, id ecs.EntityID, viewRotation, vx, vy int) bool {
-	bc, ok := ecs.GetComponent[game.BuildingComp](v.state.World, id)
-	if !ok {
+func resolvesVisibleAtlasFrame(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, entry buildingRenderEntry, viewRotation, vx, vy int) bool {
+	if !entry.hasVisual {
 		return false
 	}
-	vis, ok := ecs.GetComponent[game.BuildingVisualComp](v.state.World, id)
-	if !ok {
-		return false
+	bc := entry.building
+	vis := entry.visual
+	if entry.animatedVisual {
+		if current, ok := ecs.GetComponent[game.BuildingVisualComp](v.state.World, entry.id); ok {
+			vis.AnimationFrame = current.AnimationFrame
+		}
 	}
 	sx, sy := iso.TileToScreen(vx, vy, 0)
 	drawX := (sx - v.camX) * v.zoom

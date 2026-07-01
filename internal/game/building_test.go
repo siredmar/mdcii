@@ -329,8 +329,7 @@ func TestUpdateOriginalProductionStopsAtLocalCapacity(t *testing.T) {
 		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
 	)
 
-	gs.UpdateOriginalProduction(1)
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateOriginalProduction(1.5)
 
 	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
@@ -341,6 +340,13 @@ func TestUpdateOriginalProductionStopsAtLocalCapacity(t *testing.T) {
 	}
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("producer should stop animating at local capacity")
+	}
+	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing production component")
+	}
+	if prod.Elapsed != 0 || prod.Active {
+		t.Fatalf("production state at capacity = elapsed %.1f active %v, want reset inactive", prod.Elapsed, prod.Active)
 	}
 }
 

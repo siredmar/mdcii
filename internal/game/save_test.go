@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
 )
@@ -44,4 +45,62 @@ func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
 	if res.Wares["Flour"] != 3 || res.Capacity != 6 {
 		t.Fatalf("loaded building resources = %+v, want saved values", *res)
 	}
+}
+
+func TestSaveLoadPreservesMapTiles(t *testing.T) {
+	m := testMap(3, 2, mapgen.TileWater)
+	m.SetTile(0, 0, mapgen.TileGrass)
+	m.SetTile(1, 0, mapgen.TileSand)
+	m.SetTile(2, 0, mapgen.TileForest)
+	m.SetTile(0, 1, mapgen.TileWater)
+	m.SetTile(1, 1, mapgen.TileGrass)
+	m.SetTile(2, 1, mapgen.TileSand)
+	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for y := 0; y < m.Height; y++ {
+		for x := 0; x < m.Width; x++ {
+			if got, want := loaded.Map.GetTile(x, y), m.GetTile(x, y); got != want {
+				t.Fatalf("tile %d,%d = %v, want %v", x, y, got, want)
+			}
+		}
+	}
+}
+
+func TestLoadGameDoesNotBootstrapDuplicateForestTrees(t *testing.T) {
+	gs := NewGameState(testMap(2, 2, mapgen.TileForest))
+	if got := countTreeEntities(gs); got != 4 {
+		t.Fatalf("initial tree entities = %d, want 4", got)
+	}
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := countTreeEntities(loaded); got != 4 {
+		t.Fatalf("loaded tree entities = %d, want saved 4 without duplicates", got)
+	}
+}
+
+func countTreeEntities(gs *GameState) int {
+	count := 0
+	for _, id := range gs.World.Query("game.BuildingComp") {
+		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+		if ok && bc.Type == core.Tree {
+			count++
+		}
+	}
+	return count
 }

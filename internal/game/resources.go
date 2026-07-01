@@ -30,7 +30,9 @@ func (gs *GameState) RemoveIslandCapacityProvider(islandID int) {
 	}
 	res.Providers--
 	if res.Providers <= 0 {
-		gs.World.Despawn(id)
+		res.Providers = 0
+		res.Capacity = 0
+		ecs.SetComponent(gs.World, id, *res)
 		return
 	}
 	res.Capacity -= 50
@@ -66,10 +68,7 @@ func (gs *GameState) AddIslandWare(islandID int, ware core.WareType, amount floa
 	if name == "" {
 		return 0
 	}
-	space := amount
-	if res.Capacity > 0 {
-		space = res.Capacity - res.Wares[name]
-	}
+	space := res.Capacity - res.Wares[name]
 	if space <= 0 {
 		return 0
 	}

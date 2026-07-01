@@ -466,8 +466,15 @@ func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
 	}
 
 	gs.DeleteBuilding(harborID)
-	if _, _, ok := gs.IslandResources(1); ok {
-		t.Fatal("expected island resources removed after deleting last provider")
+	res, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources to remain after deleting last provider")
+	}
+	if res.Providers != 0 || res.Capacity != 0 {
+		t.Fatalf("expected no providers with 0 capacity, got providers=%d capacity=%.0f", res.Providers, res.Capacity)
+	}
+	if res.Wares["Wood"] != 80 {
+		t.Fatalf("stored wood changed after last provider deletion: %.0f, want 80", res.Wares["Wood"])
 	}
 }
 
@@ -501,6 +508,25 @@ func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
 	}
 	if got := res.Wares["Wood"]; got != 50 {
 		t.Fatalf("island wood should cap at 50, got %.0f", got)
+	}
+}
+
+func TestAddIslandWareRequiresCapacity(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.World.Spawn(IslandResourceComp{
+		IslandID: 1,
+		Wares:    map[string]float64{"Wood": 12},
+	})
+
+	if added := gs.AddIslandWare(1, core.Wood, 5); added != 0 {
+		t.Fatalf("added with zero capacity = %.0f, want 0", added)
+	}
+	res, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	if res.Wares["Wood"] != 12 {
+		t.Fatalf("wood changed with zero capacity: %.0f, want 12", res.Wares["Wood"])
 	}
 }
 

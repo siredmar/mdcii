@@ -126,11 +126,7 @@ func NewGame(opts GameOptions) *Game {
 
 	atlas := gfx.NewSpriteAtlas(ani)
 
-	if opts.OriginalSave == "" {
-		shipX, shipY := findStartingWater(state.Map)
-		sx, sy := iso.TileToScreen(shipX, shipY, 0)
-		state.CreateShip(sx, sy)
-	}
+	ensureStartingShip(state)
 
 	g := &Game{
 		state:         state,
@@ -1236,6 +1232,15 @@ func findStartingWater(m *mapgen.GameMap) (int, int) {
 		}
 	}
 	return cx, cy
+}
+
+func ensureStartingShip(state *game.GameState) {
+	if len(state.World.Query("game.ShipComp", "game.WorldPosComp")) > 0 {
+		return
+	}
+	shipX, shipY := findStartingWater(state.Map)
+	sx, sy := iso.TileToScreen(shipX, shipY, 0)
+	state.CreateShip(sx, sy)
 }
 
 func validateOriginalSavegame(gameDir, savePath string) error {

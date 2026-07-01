@@ -221,6 +221,9 @@ func (gs *GameState) IsInBuildRange(x, y int) bool {
 func (gs *GameState) buildingAt(x, y int) ecs.EntityID {
 	ids := gs.World.Query("game.PositionComp", "game.BuildingComp")
 	for _, id := range ids {
+		if _, nonBlocking := ecs.GetComponent[NonBlockingComp](gs.World, id); nonBlocking {
+			continue
+		}
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 		if !ok {
 			continue

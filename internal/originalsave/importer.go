@@ -62,11 +62,23 @@ func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Bu
 		copyIslandTiles(gameMap, island, buildingCatalog)
 	}
 
-	state := game.NewGameState(gameMap)
+	state := game.NewGameStateWithOptions(gameMap, game.GameStateOptions{SpawnForestTrees: false})
+	addImportedBuildRange(state)
 	for _, island := range parser.Islands5 {
 		spawnIslandVisuals(state, island, buildingCatalog)
 	}
 	return state
+}
+
+func addImportedBuildRange(state *game.GameState) {
+	if state.Map.Width <= 0 || state.Map.Height <= 0 {
+		return
+	}
+	state.World.Spawn(game.BuildRangeComp{
+		Range:   max(state.Map.Width, state.Map.Height),
+		CenterX: state.Map.Width / 2,
+		CenterY: state.Map.Height / 2,
+	})
 }
 
 func newMapForIslands(islands []*chunks.Island5) *mapgen.GameMap {
@@ -132,7 +144,7 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 				islandID = state.IslandIDs[wy][wx]
 			}
 
-			state.World.Spawn(
+			components := []any{
 				game.PositionComp{X: wx, Y: wy},
 				game.BuildingComp{
 					Type:     core.House,
@@ -149,9 +161,17 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 					HasAnchorOffset: true,
 				},
 				game.IslandComp{IslandID: islandID},
-			)
+			}
+			if !importedVisualBlocksBuild(codBuilding.Kind) {
+				components = append(components, game.NonBlockingComp{})
+			}
+			state.World.Spawn(components...)
 		}
 	}
+}
+
+func importedVisualBlocksBuild(kind buildingscod.Kind) bool {
+	return kind.IsBuilding()
 }
 
 func positiveSize(width, height int) (int, int) {

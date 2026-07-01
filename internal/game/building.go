@@ -124,24 +124,26 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 
 	case core.FisherHut:
 		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-			codID:         1075,
-			kind:          "BeachHouse",
-			buildSample:   "Standard",
-			produces:      "Food",
-			produceAmount: 1,
-			capacity:      4,
-			interval:      28,
+			codID:                  1075,
+			kind:                   "BeachHouse",
+			buildSample:            "Standard",
+			produces:               "Food",
+			produceAmount:          1,
+			capacity:               4,
+			interval:               28,
+			animationFrameDuration: 0,
 		})
 
 	case core.Woodcutter:
 		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-			codID:         2001,
-			kind:          "Building",
-			buildSample:   "Standard",
-			produces:      "Wood",
-			produceAmount: 1,
-			capacity:      10,
-			interval:      8,
+			codID:                  2001,
+			kind:                   "Building",
+			buildSample:            "Standard",
+			produces:               "Wood",
+			produceAmount:          1,
+			capacity:               10,
+			interval:               8,
+			animationFrameDuration: 2,
 		})
 
 	case core.House:
@@ -152,16 +154,23 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 }
 
 type placedOriginalProduction struct {
-	codID         int
-	kind          string
-	buildSample   string
-	produces      string
-	produceAmount float64
-	capacity      float64
-	interval      float64
+	codID                  int
+	kind                   string
+	buildSample            string
+	produces               string
+	produceAmount          float64
+	capacity               float64
+	interval               float64
+	animationFrameDuration float64
 }
 
 func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedOriginalProduction) {
+	if recipe.animationFrameDuration > 0 {
+		if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
+			vis.AnimationFrameDuration = recipe.animationFrameDuration
+			ecs.SetComponent(gs.World, id, *vis)
+		}
+	}
 	gs.World.Set(id, OriginalBuildingComp{
 		CODID:       recipe.codID,
 		Kind:        recipe.kind,

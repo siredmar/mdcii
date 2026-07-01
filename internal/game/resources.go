@@ -1,6 +1,9 @@
 package game
 
-import "github.com/siredmar/mdcii-engine/internal/ecs"
+import (
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+)
 
 // AddIslandCapacityProvider increases the per-resource storage capacity for an island.
 func (gs *GameState) AddIslandCapacityProvider(islandID int) {
@@ -49,4 +52,31 @@ func (gs *GameState) IslandResources(islandID int) (*IslandResourceComp, ecs.Ent
 		}
 	}
 	return nil, 0, false
+}
+
+func (gs *GameState) AddIslandWare(islandID int, ware core.WareType, amount float64) float64 {
+	if amount <= 0 {
+		return 0
+	}
+	res, id, ok := gs.IslandResources(islandID)
+	if !ok {
+		return 0
+	}
+	name := core.WareNames[ware]
+	if name == "" {
+		return 0
+	}
+	space := amount
+	if res.Capacity > 0 {
+		space = res.Capacity - res.Wares[name]
+	}
+	if space <= 0 {
+		return 0
+	}
+	if amount > space {
+		amount = space
+	}
+	res.Wares[name] += amount
+	ecs.SetComponent(gs.World, id, *res)
+	return amount
 }

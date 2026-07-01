@@ -392,6 +392,39 @@ func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
 	}
 }
 
+func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+	)
+	gs.AddIslandCapacityProvider(1)
+
+	cart := &CartComp{OwnerID: ownerID, Carrying: core.Wood, Amount: 30}
+	gs.cartDepositGoods(cart)
+
+	res, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	if got := res.Wares["Wood"]; got != 30 {
+		t.Fatalf("island wood after cart deposit = %.0f, want 30", got)
+	}
+	if cart.Amount != 0 || cart.Carrying != 0 || cart.State != CartIdle {
+		t.Fatalf("cart was not reset after deposit: %+v", *cart)
+	}
+
+	cart = &CartComp{OwnerID: ownerID, Carrying: core.Wood, Amount: 40}
+	gs.cartDepositGoods(cart)
+	res, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources after second deposit")
+	}
+	if got := res.Wares["Wood"]; got != 50 {
+		t.Fatalf("island wood should cap at 50, got %.0f", got)
+	}
+}
+
 func TestBuildingDrawDepthUsesFullFootprint(t *testing.T) {
 	pos := PositionComp{X: 4, Y: 4}
 

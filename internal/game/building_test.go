@@ -47,6 +47,29 @@ func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
 	if br.CenterX != 3 || br.CenterY != 3 {
 		t.Fatalf("build range center = %d,%d, want 3,3", br.CenterX, br.CenterY)
 	}
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("placed harbor should not animate without production")
+	}
+}
+
+func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs.World.Spawn(BuildRangeComp{Range: 10, CenterX: 2, CenterY: 2})
+	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)
+
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("placed producer should not animate before production update")
+	}
+
+	gs.UpdateProduction(1)
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); !ok {
+		t.Fatal("placed producer should animate while stock has capacity")
+	}
+
+	gs.UpdateProduction(100)
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("placed producer should stop animating when stock is full")
+	}
 }
 
 func TestLoadBuildingVisualCatalogOverridesDefaults(t *testing.T) {

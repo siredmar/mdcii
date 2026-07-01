@@ -81,14 +81,31 @@ func TestSpriteIntersectsScreen(t *testing.T) {
 }
 
 func TestAnchorNearScreen(t *testing.T) {
-	if !AnchorNearScreen(-1024, benchScreenH/2, 1, benchScreenW, benchScreenH) {
+	if !AnchorNearScreen(-SpriteCullMargin, benchScreenH/2, 1, benchScreenW, benchScreenH) {
 		t.Fatal("anchor at cull margin should be visible")
 	}
-	if AnchorNearScreen(-1025, benchScreenH/2, 1, benchScreenW, benchScreenH) {
+	if AnchorNearScreen(-(SpriteCullMargin + 1), benchScreenH/2, 1, benchScreenW, benchScreenH) {
 		t.Fatal("anchor beyond cull margin should be hidden")
 	}
-	if !AnchorNearScreen(benchScreenW+512, benchScreenH+512, 1, benchScreenW, benchScreenH) {
+	if !AnchorNearScreen(benchScreenW+SpriteCullMargin/2, benchScreenH+SpriteCullMargin/2, 1, benchScreenW, benchScreenH) {
 		t.Fatal("anchor inside positive cull margin should be visible")
+	}
+}
+
+func TestLastgameSpriteCullMarginMatchesLegacyVisibleFrames(t *testing.T) {
+	v := testLastgame(t)
+	atlasObj, err := atlaspkg.LoadAtlasFromJSON(filepath.Join("..", "..", "assets", "gfx-stadtfld.json"))
+	if err != nil {
+		t.Fatalf("load atlas metadata: %v", err)
+	}
+
+	legacyVisible, legacyCandidates := resolveVisibleLastgameAtlasFrames(v, atlasObj, 1024)
+	currentVisible, currentCandidates := resolveVisibleLastgameAtlasFrames(v, atlasObj, SpriteCullMargin)
+	if currentVisible != legacyVisible {
+		t.Fatalf("visible frames with margin %d = %d, want legacy margin visible count %d", SpriteCullMargin, currentVisible, legacyVisible)
+	}
+	if currentCandidates >= legacyCandidates {
+		t.Fatalf("candidates with margin %d = %d, want less than legacy %d", SpriteCullMargin, currentCandidates, legacyCandidates)
 	}
 }
 
@@ -110,7 +127,7 @@ func BenchmarkResolveVisibleLastgameAtlasFrames(b *testing.B) {
 	if err != nil {
 		b.Fatalf("load atlas metadata: %v", err)
 	}
-	visibleFrames, candidates := resolveVisibleLastgameAtlasFrames(v, atlasObj)
+	visibleFrames, candidates := resolveVisibleLastgameAtlasFrames(v, atlasObj, SpriteCullMargin)
 	if visibleFrames == 0 {
 		b.Fatal("expected visible atlas frames in lastgame viewport")
 	}
@@ -119,7 +136,7 @@ func BenchmarkResolveVisibleLastgameAtlasFrames(b *testing.B) {
 	totalCandidates := 0
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		visibleFrames, candidates = resolveVisibleLastgameAtlasFrames(v, atlasObj)
+		visibleFrames, candidates = resolveVisibleLastgameAtlasFrames(v, atlasObj, SpriteCullMargin)
 		total += visibleFrames
 		totalCandidates += candidates
 	}
@@ -132,11 +149,26 @@ func BenchmarkResolveVisibleLastgameAtlasFrames(b *testing.B) {
 
 func benchmarkLastgame(b *testing.B) *benchViewport {
 	b.Helper()
+	return loadLastgame(b)
+}
 
+func testLastgame(t *testing.T) *benchViewport {
+	t.Helper()
+	return loadLastgame(t)
+}
+
+type testingTB interface {
+	Helper()
+	Skipf(string, ...any)
+	Fatalf(string, ...any)
+}
+
+func loadLastgame(tb testingTB) *benchViewport {
+	tb.Helper()
 	gameDir := "/home/armin/games/anno1602"
 	savePath := filepath.Join(gameDir, "SAVEGAME", "lastgame.gam")
 	if _, err := os.Stat(savePath); err != nil {
-		b.Skipf("original savegame not available: %v", err)
+		tb.Skipf("original savegame not available: %v", err)
 	}
 
 	state, err := originalsave.LoadGameState(originalsave.Options{
@@ -144,7 +176,7 @@ func benchmarkLastgame(b *testing.B) *benchViewport {
 		GamPath: savePath,
 	})
 	if err != nil {
-		b.Fatalf("load original savegame: %v", err)
+		tb.Fatalf("load original savegame: %v", err)
 	}
 	cx, cy := iso.TileToScreen(state.Map.Width/2, state.Map.Height/2, 0)
 	return &benchViewport{
@@ -189,12 +221,12 @@ func buildingRenderAnchorTile(world *ecs.World, id ecs.EntityID, pos *game.Posit
 	return anchorTileX, anchorTileY
 }
 
-func resolveVisibleLastgameAtlasFrames(v *benchViewport, atlasObj *atlaspkg.TextureAtlas) (int, int) {
+func resolveVisibleLastgameAtlasFrames(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, margin float64) (int, int) {
 	rot := v.state.Rotation
 	m := v.state.Map
 
 	viewW, viewH := RotatedMapSize(m.Width, m.Height, (4-rot)%4)
-	minVX, maxVX, minVY, maxVY := VisibleViewTileRangeWithMargin(v.camX, v.camY, v.zoom, viewW, viewH, benchScreenW, benchScreenH, 1024)
+	minVX, maxVX, minVY, maxVY := VisibleViewTileRangeWithMargin(v.camX, v.camY, v.zoom, viewW, viewH, benchScreenW, benchScreenH, margin)
 	visible := 0
 	candidates := 0
 	for vy := minVY; vy <= maxVY; vy++ {

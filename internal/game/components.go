@@ -50,6 +50,37 @@ type ProducerComp struct {
 	MaxStock float64
 }
 
+// OriginalBuildingComp keeps decoded haeuser.cod identity for imported buildings.
+type OriginalBuildingComp struct {
+	CODID       int
+	Kind        string
+	BuildSample string
+}
+
+// IslandResourceComp stores resources and shared capacity for one island.
+type IslandResourceComp struct {
+	IslandID  int
+	Wares     map[string]float64
+	Capacity  float64
+	Providers int
+}
+
+// BuildingResourceComp stores per-building local production stock.
+type BuildingResourceComp struct {
+	Wares    map[string]float64
+	Capacity float64
+}
+
+// OriginalProductionComp models decoded haeuser.cod production timing and inputs.
+type OriginalProductionComp struct {
+	Produces      string
+	ProduceAmount float64
+	Inputs        map[string]float64
+	Interval      float64
+	Elapsed       float64
+	Active        bool
+}
+
 // StorageComp holds ware storage (used by harbors, marketplaces, ships).
 type StorageComp struct {
 	Wares    map[core.WareType]float64

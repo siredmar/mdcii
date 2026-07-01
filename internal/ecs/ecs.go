@@ -95,6 +95,24 @@ func (w *World) Set(id EntityID, comp any) {
 	w.byType[t][id] = true
 }
 
+// Remove detaches a component from an entity by reflected type name.
+func (w *World) Remove(id EntityID, typeName string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+
+	comps, ok := w.entities[id]
+	if !ok {
+		return
+	}
+	for t := range comps {
+		if t.String() == typeName {
+			delete(comps, t)
+			delete(w.byType[t], id)
+			return
+		}
+	}
+}
+
 // Query returns all entity IDs that have ALL of the listed component types.
 // Type names use reflect format, e.g. "game.PositionComp".
 func (w *World) Query(typeNames ...string) []EntityID {

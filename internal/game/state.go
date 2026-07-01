@@ -31,6 +31,7 @@ type GameState struct {
 	Mode                 GameMode
 	SelectedBuildingType core.BuildingType
 	SelectedShip         ecs.EntityID
+	SelectedBuilding     ecs.EntityID
 	Rotation             int
 	BuildRotation        int
 	BuildingVisuals      BuildingVisualCatalog

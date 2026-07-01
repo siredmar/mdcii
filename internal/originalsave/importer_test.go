@@ -18,7 +18,7 @@ import (
 
 func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	island := &chunks.Island5{}
-	island.Width = 3
+	island.Width = 4
 	island.Height = 3
 	island.Posx = 3
 	island.Posy = 4
@@ -29,26 +29,42 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	fields[0] = chunks.Field{Id: 166, Posx: 0, Posy: 0}
 	fields[1] = chunks.Field{Id: 606, Posx: 1, Posy: 0, Orientation: 1, AnimationCount: 2}
 	fields[2] = chunks.Field{Id: 700, Posx: 2, Posy: 0}
-	fields[3] = chunks.Field{Id: 166, Posx: 0, Posy: 1}
-	fields[4] = chunks.Field{Id: 166, Posx: 1, Posy: 1}
-	fields[6] = chunks.Field{Id: 166, Posx: 0, Posy: 2}
-	fields[7] = chunks.Field{Id: 166, Posx: 1, Posy: 2}
+	fields[4] = chunks.Field{Id: 166, Posx: 0, Posy: 1}
+	fields[5] = chunks.Field{Id: 166, Posx: 1, Posy: 1}
+	fields[6] = chunks.Field{Id: 2101, Posx: 2, Posy: 1}
+	fields[8] = chunks.Field{Id: 166, Posx: 0, Posy: 2}
+	fields[9] = chunks.Field{Id: 166, Posx: 1, Posy: 2}
+	fields[10] = chunks.Field{Id: 2103, Posx: 2, Posy: 2}
+	fields[11] = chunks.Field{Id: 501, Posx: 3, Posy: 2}
 	island.Layers.Top = &chunks.IslandHouse{
-		Size:   chunks.IslandDimensions{Width: 3, Height: 3},
+		Size:   chunks.IslandDimensions{Width: 4, Height: 3},
 		Fields: fields,
 	}
 
 	catalog := &buildingscod.Buildings{
 		Buildings: map[int]*buildingscod.Building{
-			166: {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			606: {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			700: {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			166:  {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			606:  {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			700:  {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			2103: {Id: 2103, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMarket, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			501: {
+				Id: 501, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMill, Size: buildingscod.BuildingSize{W: 1, H: 1},
+				HouseProduction: buildingscod.HouseProductionType{
+					Ware:      buildingscod.WareFlour,
+					Rohstoff:  buildingscod.RawMaterialGrain,
+					Rohmenge:  2,
+					Prodmenge: 1,
+					Maxlager:  6,
+					Interval:  18,
+				},
+			},
 		},
 	}
 	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
 
-	if state.Map.Width != 6 || state.Map.Height != 7 {
-		t.Fatalf("map size = %dx%d, want 6x7", state.Map.Width, state.Map.Height)
+	if state.Map.Width != 7 || state.Map.Height != 7 {
+		t.Fatalf("map size = %dx%d, want 7x7", state.Map.Width, state.Map.Height)
 	}
 	if got := state.Map.GetTile(3, 4); got != mapgen.TileGrass {
 		t.Fatalf("ground tile = %v, want grass", got)
@@ -58,8 +74,8 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	}
 
 	ids := state.World.Query("game.PositionComp", "game.BuildingVisualComp")
-	if len(ids) != 7 {
-		t.Fatalf("visual entity count = %d, want 7", len(ids))
+	if len(ids) != 10 {
+		t.Fatalf("visual entity count = %d, want 10", len(ids))
 	}
 	vis, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
 	if !ok {
@@ -104,6 +120,32 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if state.CanPlaceBuilding(core.Woodcutter, 4, 4) {
 		t.Fatal("woodcutter should not be placeable over imported building visuals")
 	}
+	resourceIDs := state.World.Query("game.IslandResourceComp")
+	if len(resourceIDs) != 1 {
+		t.Fatalf("island resource count = %d, want 1", len(resourceIDs))
+	}
+	islandRes, ok := ecs.GetComponent[game.IslandResourceComp](state.World, resourceIDs[0])
+	if !ok {
+		t.Fatal("missing island resource component")
+	}
+	if islandRes.Capacity != 100 || islandRes.Providers != 2 {
+		t.Fatalf("island capacity = %v providers = %d, want 100 and 2", islandRes.Capacity, islandRes.Providers)
+	}
+	producerID := entityForOriginalCODID(t, state, 501)
+	prod, ok := ecs.GetComponent[game.OriginalProductionComp](state.World, producerID)
+	if !ok {
+		t.Fatal("missing original production component")
+	}
+	if prod.Produces != "Flour" || prod.Inputs["Grain"] != 2 || prod.ProduceAmount != 1 || prod.Interval != 18 {
+		t.Fatalf("production = %+v, want flour from 2 grain every 18", *prod)
+	}
+	buildingRes, ok := ecs.GetComponent[game.BuildingResourceComp](state.World, producerID)
+	if !ok {
+		t.Fatal("missing building resource component")
+	}
+	if buildingRes.Capacity != 6 {
+		t.Fatalf("producer capacity = %v, want 6", buildingRes.Capacity)
+	}
 }
 
 func countBuildingType(state *game.GameState, btype core.BuildingType) int {
@@ -127,6 +169,18 @@ func visualForAtlasID(t *testing.T, state *game.GameState, atlasID int) *game.Bu
 	}
 	t.Fatalf("missing visual for atlas id %d", atlasID)
 	return nil
+}
+
+func entityForOriginalCODID(t *testing.T, state *game.GameState, codID int) ecs.EntityID {
+	t.Helper()
+	for _, id := range state.World.Query("game.OriginalBuildingComp") {
+		orig, ok := ecs.GetComponent[game.OriginalBuildingComp](state.World, id)
+		if ok && orig.CODID == codID {
+			return id
+		}
+	}
+	t.Fatalf("missing original building for COD id %d", codID)
+	return 0
 }
 
 func TestLoadGameStateFromInstalledAnnoSavegame(t *testing.T) {

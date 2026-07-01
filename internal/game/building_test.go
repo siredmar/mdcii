@@ -200,6 +200,143 @@ func TestUpdateBuildingAnimationsUsesPerVisualFrameDuration(t *testing.T) {
 	}
 }
 
+func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(
+		BuildingVisualComp{AtlasID: 501},
+		BuildingResourceComp{Wares: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
+			Interval:      2,
+		},
+	)
+
+	gs.UpdateOriginalProduction(1)
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); !ok {
+		t.Fatal("producer should animate while production is in progress")
+	}
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building resources")
+	}
+	if res.Wares["Iron"] != 0 {
+		t.Fatalf("iron after 1s = %v, want 0", res.Wares["Iron"])
+	}
+
+	gs.UpdateOriginalProduction(1)
+	res, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building resources")
+	}
+	if res.Wares["Iron"] != 1 || res.Wares["IronOre"] != 0 || res.Wares["Wood"] != 0 {
+		t.Fatalf("wares after production = %+v, want iron=1 ore=0 wood=0", res.Wares)
+	}
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("producer should stop animating when inputs are exhausted")
+	}
+}
+
+func TestUpdateOriginalProductionStopsAtLocalCapacity(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(
+		BuildingResourceComp{Wares: map[string]float64{"Wood": 4}, Capacity: 5},
+		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
+	)
+
+	gs.UpdateOriginalProduction(1)
+	gs.UpdateOriginalProduction(1)
+
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building resources")
+	}
+	if res.Wares["Wood"] != 5 {
+		t.Fatalf("wood stock = %v, want capped at 5", res.Wares["Wood"])
+	}
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("producer should stop animating at local capacity")
+	}
+}
+
+func TestOriginalProductionUsesIslandStorage(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.AddIslandCapacityProvider(1)
+	resComp, resID, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources")
+	}
+	resComp.Wares["IronOre"] = 1
+	resComp.Wares["Wood"] = 1
+	ecs.SetComponent(gs.World, resID, *resComp)
+
+	id := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		BuildingVisualComp{AtlasID: 501},
+		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
+			Interval:      1,
+		},
+	)
+
+	gs.UpdateOriginalProduction(1)
+
+	resComp, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources after production")
+	}
+	if got := resComp.Wares["IronOre"]; got != 0 {
+		t.Fatalf("expected iron ore consumed from island, got %.0f", got)
+	}
+	if got := resComp.Wares["Wood"]; got != 0 {
+		t.Fatalf("expected wood consumed from island, got %.0f", got)
+	}
+	if got := resComp.Wares["Iron"]; got != 1 {
+		t.Fatalf("expected iron deposited on island, got %.0f", got)
+	}
+
+	local, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building resources")
+	}
+	if got := local.Wares["Iron"]; got != 0 {
+		t.Fatalf("expected produced iron moved from building to island, got %.0f", got)
+	}
+}
+
+func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+
+	harborID := gs.PlaceBuildingRotated(core.Harbor, 1, 1, 0)
+	marketID := gs.PlaceBuildingRotated(core.Marketplace, 3, 1, 0)
+
+	res, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources")
+	}
+	if res.Providers != 2 || res.Capacity != 100 {
+		t.Fatalf("expected two providers with 100 capacity, got providers=%d capacity=%.0f", res.Providers, res.Capacity)
+	}
+
+	gs.DeleteBuilding(marketID)
+	res, _, ok = gs.IslandResources(1)
+	if !ok {
+		t.Fatal("expected island resources after deleting market")
+	}
+	if res.Providers != 1 || res.Capacity != 50 {
+		t.Fatalf("expected one provider with 50 capacity, got providers=%d capacity=%.0f", res.Providers, res.Capacity)
+	}
+
+	gs.DeleteBuilding(harborID)
+	if _, _, ok := gs.IslandResources(1); ok {
+		t.Fatal("expected island resources removed after deleting last provider")
+	}
+}
+
 func TestBuildingDrawDepthUsesFullFootprint(t *testing.T) {
 	pos := PositionComp{X: 4, Y: 4}
 

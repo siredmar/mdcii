@@ -553,9 +553,15 @@ func (g *Game) handleWorldClick() {
 		shipID, found := g.state.GetShipAtTile(tx, ty)
 		if found {
 			g.state.SelectedShip = shipID
+			g.state.SelectedBuilding = 0
+		} else if buildingID, found := g.state.GetBuildingAtTile(tx, ty); found {
+			g.state.SelectedBuilding = buildingID
+			g.state.SelectedShip = 0
 		} else if g.state.SelectedShip != 0 {
 			// Move selected ship
 			g.state.MoveShip(g.state.SelectedShip, worldX, worldY)
+		} else {
+			g.state.SelectedBuilding = 0
 		}
 
 	case game.ModeBuild:
@@ -650,6 +656,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	// Selected ship info
 	g.drawShipInfo(screen)
+	g.drawBuildingInfo(screen)
 
 	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), screenW-80, screenH-16)
 }
@@ -1175,6 +1182,76 @@ func (g *Game) drawShipInfo(screen *ebiten.Image) {
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s: %.0f/50", core.WareNames[wt], amt), x, y)
 		y += 14
 	}
+}
+
+func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
+	if g.state.SelectedBuilding == 0 {
+		return
+	}
+
+	x := screenW - 260
+	y := 190
+	vector.DrawFilledRect(screen, float32(x-5), float32(y-5), 255, 150, color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
+	ebitenutil.DebugPrintAt(screen, "Building:", x, y)
+	y += 16
+
+	if orig, ok := ecs.GetComponent[game.OriginalBuildingComp](g.state.World, g.state.SelectedBuilding); ok {
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("COD %d %s", orig.CODID, orig.BuildSample), x, y)
+		y += 14
+	}
+	if prod, ok := ecs.GetComponent[game.OriginalProductionComp](g.state.World, g.state.SelectedBuilding); ok {
+		status := "idle"
+		if prod.Active {
+			status = "producing"
+		}
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s %s %.0f%%", status, prod.Produces, productionProgressPercent(prod)), x, y)
+		y += 14
+	}
+	if res, ok := ecs.GetComponent[game.BuildingResourceComp](g.state.World, g.state.SelectedBuilding); ok {
+		keys := make([]string, 0, len(res.Wares))
+		for ware := range res.Wares {
+			keys = append(keys, ware)
+		}
+		sort.Strings(keys)
+		for _, ware := range keys {
+			ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s: %.0f/%.0f", ware, res.Wares[ware], res.Capacity), x, y)
+			y += 14
+			if y > 325 {
+				break
+			}
+		}
+	}
+	if island, ok := ecs.GetComponent[game.IslandComp](g.state.World, g.state.SelectedBuilding); ok {
+		if islandRes, _, ok := g.state.IslandResources(island.IslandID); ok {
+			ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Island %d cap %.0f", island.IslandID, islandRes.Capacity), x, y)
+			y += 14
+			keys := make([]string, 0, len(islandRes.Wares))
+			for ware, amount := range islandRes.Wares {
+				if amount > 0 {
+					keys = append(keys, ware)
+				}
+			}
+			sort.Strings(keys)
+			for _, ware := range keys {
+				ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s: %.0f", ware, islandRes.Wares[ware]), x, y)
+				y += 14
+				if y > 325 {
+					break
+				}
+			}
+		}
+	}
+}
+
+func productionProgressPercent(prod *game.OriginalProductionComp) float64 {
+	if prod.Interval <= 0 {
+		return 0
+	}
+	progress := prod.Elapsed / prod.Interval * 100
+	if progress > 100 {
+		return 100
+	}
+	return progress
 }
 
 func (g *Game) renderMinimap() {

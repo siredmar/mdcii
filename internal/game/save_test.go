@@ -47,6 +47,44 @@ func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
 	}
 }
 
+func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.World.Spawn(
+		BuildingVisualComp{
+			AtlasID:                2001,
+			AnimationFrame:         3,
+			AnimationElapsed:       0.42,
+			AnimationFrameDuration: 0.13,
+			AnchorOffsetX:          1,
+			AnchorOffsetY:          2,
+			DrawOffsetY:            -4,
+			HasAnchorOffset:        true,
+		},
+		BuildingAnimationComp{},
+	)
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ids := loaded.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp")
+	if len(ids) != 1 {
+		t.Fatalf("loaded animated visual count = %d, want 1", len(ids))
+	}
+	vis, ok := ecs.GetComponent[BuildingVisualComp](loaded.World, ids[0])
+	if !ok {
+		t.Fatal("missing visual component")
+	}
+	if vis.AtlasID != 2001 || vis.AnimationFrame != 3 || vis.AnimationElapsed != 0.42 || vis.AnimationFrameDuration != 0.13 || vis.AnchorOffsetX != 1 || vis.AnchorOffsetY != 2 || vis.DrawOffsetY != -4 || !vis.HasAnchorOffset {
+		t.Fatalf("loaded visual = %+v, want saved animation state", *vis)
+	}
+}
+
 func TestSaveLoadPreservesMapTiles(t *testing.T) {
 	m := testMap(3, 2, mapgen.TileWater)
 	m.SetTile(0, 0, mapgen.TileGrass)

@@ -518,6 +518,34 @@ func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
 	}
 }
 
+func TestCartDepositUsesIslandCapacityBeyondLegacyStorage(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+	)
+	gs.AddIslandCapacityProvider(1)
+	gs.AddIslandCapacityProvider(1)
+
+	cart := &CartComp{OwnerID: ownerID, Carrying: core.Wood, Amount: 80}
+	gs.cartDepositGoods(cart)
+
+	res, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	if got := res.Wares["Wood"]; got != 80 {
+		t.Fatalf("island wood after cart deposit = %.0f, want 80", got)
+	}
+	storage, ok := ecs.GetComponent[StorageComp](gs.World, ownerID)
+	if !ok {
+		t.Fatal("missing storage")
+	}
+	if got := storage.Wares[core.Wood]; got != 50 {
+		t.Fatalf("legacy storage wood = %.0f, want local mirror capped at 50", got)
+	}
+}
+
 func TestAddIslandWareRequiresCapacity(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.World.Spawn(IslandResourceComp{

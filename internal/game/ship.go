@@ -141,7 +141,10 @@ func (gs *GameState) TransferWaresToHarbor(shipID, harborID ecs.EntityID, wareTy
 	if !sok || !hok {
 		return
 	}
-	transferWares(ss, hs, wareType, amount)
+	moved := transferWares(ss, hs, wareType, amount)
+	if ic, ok := ecs.GetComponent[IslandComp](gs.World, harborID); ok {
+		gs.AddIslandWare(ic.IslandID, wareType, moved)
+	}
 	ecs.SetComponent(gs.World, shipID, *ss)
 	ecs.SetComponent(gs.World, harborID, *hs)
 }
@@ -153,28 +156,38 @@ func (gs *GameState) TransferWaresFromHarbor(shipID, harborID ecs.EntityID, ware
 	if !sok || !hok {
 		return
 	}
-	transferWares(hs, ss, wareType, amount)
+	moved := transferWares(hs, ss, wareType, amount)
+	if ic, ok := ecs.GetComponent[IslandComp](gs.World, harborID); ok {
+		gs.RemoveIslandWare(ic.IslandID, wareType, moved)
+	}
 	ecs.SetComponent(gs.World, shipID, *ss)
 	ecs.SetComponent(gs.World, harborID, *hs)
 }
 
 // transferWares moves wares between two storage components.
-func transferWares(src, dst *StorageComp, wareType core.WareType, amount float64) {
+func transferWares(src, dst *StorageComp, wareType core.WareType, amount float64) float64 {
 	avail := src.Wares[wareType]
 	if avail <= 0 {
-		return
+		return 0
 	}
 	take := amount
 	if take > avail {
 		take = avail
 	}
-	src.Wares[wareType] -= take
 
 	if dst.Wares == nil {
 		dst.Wares = make(map[core.WareType]float64)
 	}
-	dst.Wares[wareType] += take
-	if dst.Capacity > 0 && dst.Wares[wareType] > dst.Capacity {
-		dst.Wares[wareType] = dst.Capacity
+	if dst.Capacity > 0 {
+		space := dst.Capacity - dst.Wares[wareType]
+		if space <= 0 {
+			return 0
+		}
+		if take > space {
+			take = space
+		}
 	}
+	src.Wares[wareType] -= take
+	dst.Wares[wareType] += take
+	return take
 }

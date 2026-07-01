@@ -47,6 +47,66 @@ func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
 	}
 }
 
+func TestSaveLoadContinuesOriginalProduction(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.World.Spawn(IslandResourceComp{
+		IslandID:  1,
+		Wares:     map[string]float64{"IronOre": 1, "Wood": 1},
+		Capacity:  50,
+		Providers: 1,
+	})
+	producerID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 1},
+		BuildingAnimationComp{},
+		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
+			Interval:      2,
+			Elapsed:       1,
+			Active:        true,
+		},
+	)
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	loaded.UpdateOriginalProduction(1)
+
+	prod, ok := ecs.GetComponent[OriginalProductionComp](loaded.World, producerID)
+	if !ok {
+		t.Fatal("missing loaded production component")
+	}
+	if prod.Elapsed != 0 || prod.Active {
+		t.Fatalf("loaded production state after completion = elapsed %.1f active %v, want inactive reset", prod.Elapsed, prod.Active)
+	}
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](loaded.World, producerID); ok {
+		t.Fatal("loaded producer should stop animating after inputs are consumed")
+	}
+	local, ok := ecs.GetComponent[BuildingResourceComp](loaded.World, producerID)
+	if !ok {
+		t.Fatal("missing loaded building resources")
+	}
+	if local.Wares["Iron"] != 1 {
+		t.Fatalf("loaded producer local iron = %.0f, want 1", local.Wares["Iron"])
+	}
+	islandRes, _, ok := loaded.IslandResources(1)
+	if !ok {
+		t.Fatal("missing loaded island resources")
+	}
+	if islandRes.Wares["IronOre"] != 0 || islandRes.Wares["Wood"] != 0 {
+		t.Fatalf("loaded island wares after production = %+v, want consumed inputs", islandRes.Wares)
+	}
+}
+
 func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.World.Spawn(

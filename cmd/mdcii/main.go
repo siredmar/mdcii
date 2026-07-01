@@ -1,3 +1,5 @@
+//go:build !headless
+
 package main
 
 import (
@@ -20,6 +22,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
 	"github.com/siredmar/mdcii-engine/internal/originalsave"
+	"github.com/siredmar/mdcii-engine/internal/renderplan"
 	"github.com/siredmar/mdcii-engine/internal/ui"
 	animations "github.com/siredmar/mdcii-engine/pkg/texture/animations"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
@@ -676,65 +679,19 @@ func (g *Game) drawTerrain(screen *ebiten.Image) {
 }
 
 func rotatedMapSize(mapW, mapH, rotation int) (int, int) {
-	if rotation%2 == 0 {
-		return mapW, mapH
-	}
-	return mapH, mapW
+	return renderplan.RotatedMapSize(mapW, mapH, rotation)
 }
 
 func visibleViewTileRange(camX, camY, zoom float64, viewW, viewH int) (int, int, int, int) {
-	return visibleViewTileRangeWithMargin(camX, camY, zoom, viewW, viewH, 512)
+	return renderplan.VisibleViewTileRange(camX, camY, zoom, viewW, viewH, screenW, screenH)
 }
 
 func visibleViewTileRangeWithMargin(camX, camY, zoom float64, viewW, viewH int, margin float64) (int, int, int, int) {
-	worldLeft := camX - margin
-	worldTop := camY - margin
-	worldRight := camX + float64(screenW)/zoom + margin
-	worldBottom := camY + float64(screenH)/zoom + margin
-
-	corners := [][2]float64{
-		{worldLeft, worldTop},
-		{worldRight, worldTop},
-		{worldLeft, worldBottom},
-		{worldRight, worldBottom},
-	}
-	minVX, maxVX := viewW, -1
-	minVY, maxVY := viewH, -1
-	for _, corner := range corners {
-		vx, vy := iso.ScreenToTile(corner[0], corner[1], 0)
-		if vx < minVX {
-			minVX = vx
-		}
-		if vx > maxVX {
-			maxVX = vx
-		}
-		if vy < minVY {
-			minVY = vy
-		}
-		if vy > maxVY {
-			maxVY = vy
-		}
-	}
-
-	pad := 8
-	minVX = max(0, minVX-pad)
-	maxVX = min(viewW-1, maxVX+pad)
-	minVY = max(0, minVY-pad)
-	maxVY = min(viewH-1, maxVY+pad)
-	return minVX, maxVX, minVY, maxVY
+	return renderplan.VisibleViewTileRangeWithMargin(camX, camY, zoom, viewW, viewH, screenW, screenH, margin)
 }
 
 func viewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
-	switch rotation % 4 {
-	case 1:
-		return vy, mapH - 1 - vx
-	case 2:
-		return mapW - 1 - vx, mapH - 1 - vy
-	case 3:
-		return mapW - 1 - vy, vx
-	default:
-		return vx, vy
-	}
+	return renderplan.ViewTileToMapTile(vx, vy, mapW, mapH, rotation)
 }
 
 type actorDraw struct {
@@ -884,17 +841,11 @@ func (g *Game) collectBuildingDraw(id ecs.EntityID, rot int, m *mapgen.GameMap, 
 }
 
 func anchorNearScreen(drawX, drawY, zoom float64) bool {
-	margin := 1024 * zoom
-	return drawX >= -margin && drawX <= float64(screenW)+margin &&
-		drawY >= -margin && drawY <= float64(screenH)+margin
+	return renderplan.AnchorNearScreen(drawX, drawY, zoom, screenW, screenH)
 }
 
 func spriteIntersectsScreen(drawX, drawY, anchorX, anchorY float64, imgW, imgH int, zoom float64) bool {
-	left := drawX - (anchorX+float64(core.TileWidth)/2)*zoom
-	top := drawY - anchorY*zoom
-	right := left + float64(imgW)*zoom
-	bottom := top + float64(imgH)*zoom
-	return right >= 0 && bottom >= 0 && left <= float64(screenW) && top <= float64(screenH)
+	return renderplan.SpriteIntersectsScreen(drawX, drawY, anchorX, anchorY, imgW, imgH, zoom, screenW, screenH)
 }
 
 func (g *Game) buildingDepth(pos *game.PositionComp, bc *game.BuildingComp) float64 {

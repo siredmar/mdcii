@@ -285,7 +285,7 @@ func importedVisualAnimationFrameDuration(animationTime int) float64 {
 	if animationTime <= 0 {
 		return 0
 	}
-	return float64(animationTime) / 1000
+	return float64(animationTime) / 100
 }
 
 func positiveSize(width, height int) (int, int) {

@@ -123,19 +123,25 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		})
 
 	case core.FisherHut:
-		gs.World.Set(id, ProducerComp{
-			Produces: core.Food,
-			Rate:     0.5,
-			Stock:    0,
-			MaxStock: 10,
+		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
+			codID:         1075,
+			kind:          "BeachHouse",
+			buildSample:   "Standard",
+			produces:      "Food",
+			produceAmount: 1,
+			capacity:      4,
+			interval:      28,
 		})
 
 	case core.Woodcutter:
-		gs.World.Set(id, ProducerComp{
-			Produces: core.Wood,
-			Rate:     0.4,
-			Stock:    0,
-			MaxStock: 10,
+		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
+			codID:         2001,
+			kind:          "Building",
+			buildSample:   "Standard",
+			produces:      "Wood",
+			produceAmount: 1,
+			capacity:      10,
+			interval:      8,
 		})
 
 	case core.House:
@@ -143,6 +149,34 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	}
 
 	return id
+}
+
+type placedOriginalProduction struct {
+	codID         int
+	kind          string
+	buildSample   string
+	produces      string
+	produceAmount float64
+	capacity      float64
+	interval      float64
+}
+
+func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedOriginalProduction) {
+	gs.World.Set(id, OriginalBuildingComp{
+		CODID:       recipe.codID,
+		Kind:        recipe.kind,
+		BuildSample: recipe.buildSample,
+	})
+	gs.World.Set(id, BuildingResourceComp{
+		Wares:    make(map[string]float64),
+		Capacity: recipe.capacity,
+	})
+	gs.World.Set(id, OriginalProductionComp{
+		Produces:      recipe.produces,
+		ProduceAmount: recipe.produceAmount,
+		Inputs:        make(map[string]float64),
+		Interval:      recipe.interval,
+	})
 }
 
 func BuildingDrawDepth(pos PositionComp, bc BuildingComp, mapW, mapH, viewRotation int) float64 {

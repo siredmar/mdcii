@@ -72,6 +72,17 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if groundVis.DrawOffsetY != 20 {
 		t.Fatalf("ground draw offset = %d, want 20", groundVis.DrawOffsetY)
 	}
+	if animated := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp"); len(animated) != 7 {
+		t.Fatalf("animated imported visual count = %d, want 7", len(animated))
+	}
+	state.UpdateBuildingAnimations(0.09)
+	vis, ok = ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
+	if !ok {
+		t.Fatal("missing visual component after animation update")
+	}
+	if vis.AnimationFrame != 3 {
+		t.Fatalf("imported animation frame = %d, want 3", vis.AnimationFrame)
+	}
 
 	if generatedTrees := countBuildingType(state, core.Tree); generatedTrees != 0 {
 		t.Fatalf("generated tree entities = %d, want 0", generatedTrees)

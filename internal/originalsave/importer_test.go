@@ -41,7 +41,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	catalog := &buildingscod.Buildings{
 		Buildings: map[int]*buildingscod.Building{
 			166: {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			606: {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			606: {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			700: {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 		},
 	}
@@ -65,8 +65,8 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if !ok {
 		t.Fatal("missing visual component")
 	}
-	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || vis.DrawOffsetY != 0 || !vis.HasAnchorOffset {
-		t.Fatalf("visual = %+v, want atlas 606 frame 2 with explicit anchor and no draw offset", *vis)
+	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || vis.AnimationFrameDuration != 0.13 || vis.DrawOffsetY != 0 || !vis.HasAnchorOffset {
+		t.Fatalf("visual = %+v, want atlas 606 frame 2, 130ms frame duration, explicit anchor, and no draw offset", *vis)
 	}
 	groundVis := visualForAtlasID(t, state, 166)
 	if groundVis.DrawOffsetY != 20 {
@@ -75,13 +75,21 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if animated := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp"); len(animated) != 7 {
 		t.Fatalf("animated imported visual count = %d, want 7", len(animated))
 	}
-	state.UpdateBuildingAnimations(0.09)
+	state.UpdateBuildingAnimations(0.12)
 	vis, ok = ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
 	if !ok {
 		t.Fatal("missing visual component after animation update")
 	}
+	if vis.AnimationFrame != 2 {
+		t.Fatalf("imported animation frame after 120ms = %d, want 2", vis.AnimationFrame)
+	}
+	state.UpdateBuildingAnimations(0.01)
+	vis, ok = ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
+	if !ok {
+		t.Fatal("missing visual component after second animation update")
+	}
 	if vis.AnimationFrame != 3 {
-		t.Fatalf("imported animation frame = %d, want 3", vis.AnimationFrame)
+		t.Fatalf("imported animation frame after 130ms = %d, want 3", vis.AnimationFrame)
 	}
 
 	if generatedTrees := countBuildingType(state, core.Tree); generatedTrees != 0 {

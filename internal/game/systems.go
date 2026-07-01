@@ -32,13 +32,19 @@ func (gs *GameState) UpdateBuildingAnimations(dt float64) {
 			continue
 		}
 		vis.AnimationElapsed += dt
-		for vis.AnimationElapsed >= 0.085 {
-			vis.AnimationElapsed -= 0.085
+		frameDuration := vis.AnimationFrameDuration
+		if frameDuration <= 0 {
+			frameDuration = defaultBuildingAnimationFrameDuration
+		}
+		for vis.AnimationElapsed >= frameDuration {
+			vis.AnimationElapsed -= frameDuration
 			vis.AnimationFrame++
 		}
 		gs.World.Set(id, *vis)
 	}
 }
+
+const defaultBuildingAnimationFrameDuration = 0.085
 
 // UpdateCarts moves carts along roads between producers and their home buildings.
 func (gs *GameState) UpdateCarts(dt float64) {

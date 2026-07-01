@@ -163,7 +163,9 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 					HasAnchorOffset:        true,
 				},
 				game.IslandComp{IslandID: islandID},
-				game.BuildingAnimationComp{},
+			}
+			if importedVisualAnimates(codBuilding) {
+				components = append(components, game.BuildingAnimationComp{})
 			}
 			if !importedVisualBlocksBuild(codBuilding.Kind) {
 				components = append(components, game.NonBlockingComp{})
@@ -175,6 +177,10 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 
 func importedVisualBlocksBuild(kind buildingscod.Kind) bool {
 	return kind.IsBuilding()
+}
+
+func importedVisualAnimates(codBuilding *buildingscod.Building) bool {
+	return codBuilding.AnimationTime > 0 && codBuilding.AnimationAmount > 1
 }
 
 func importedVisualDrawOffsetY(positionOffset int) int {

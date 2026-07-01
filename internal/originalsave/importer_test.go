@@ -41,7 +41,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	catalog := &buildingscod.Buildings{
 		Buildings: map[int]*buildingscod.Building{
 			166: {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			606: {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			606: {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			700: {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 		},
 	}
@@ -72,8 +72,8 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if groundVis.DrawOffsetY != 20 {
 		t.Fatalf("ground draw offset = %d, want 20", groundVis.DrawOffsetY)
 	}
-	if animated := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp"); len(animated) != 7 {
-		t.Fatalf("animated imported visual count = %d, want 7", len(animated))
+	if animated := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp"); len(animated) != 1 {
+		t.Fatalf("animated imported visual count = %d, want 1", len(animated))
 	}
 	state.UpdateBuildingAnimations(0.12)
 	vis, ok = ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
@@ -164,6 +164,22 @@ func assertImportedSavegameState(t *testing.T, state *game.GameState, atlasObj *
 	ids := state.World.Query("game.PositionComp", "game.BuildingVisualComp")
 	if len(ids) == 0 {
 		t.Fatal("no imported atlas visuals")
+	}
+	animatedIDs := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp")
+	if len(animatedIDs) == 0 {
+		t.Fatal("no animated imported atlas visuals")
+	}
+	if len(animatedIDs) >= len(ids) {
+		t.Fatalf("animated imported visual count = %d, want fewer than all %d visuals", len(animatedIDs), len(ids))
+	}
+	for _, id := range animatedIDs {
+		vis, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
+		if !ok {
+			t.Fatalf("animated entity %d missing visual", id)
+		}
+		if vis.AnimationFrameDuration <= 0 {
+			t.Fatalf("animated entity %d frame duration = %v, want decoded positive duration", id, vis.AnimationFrameDuration)
+		}
 	}
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[game.PositionComp](state.World, id)

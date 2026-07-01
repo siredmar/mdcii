@@ -152,6 +152,7 @@ func BenchmarkResolveVisibleLastgameAtlasFrames(b *testing.B) {
 	if visibleFrames == 0 {
 		b.Fatal("expected visible atlas frames in lastgame viewport")
 	}
+	visibleSheets := countVisibleLastgameAtlasSheets(v, atlasObj, SpriteCullMargin)
 
 	total := 0
 	totalCandidates := 0
@@ -166,6 +167,7 @@ func BenchmarkResolveVisibleLastgameAtlasFrames(b *testing.B) {
 	}
 	b.ReportMetric(float64(total)/float64(b.N), "visible_frames/op")
 	b.ReportMetric(float64(totalCandidates)/float64(b.N), "candidates/op")
+	b.ReportMetric(float64(visibleSheets), "visible_sheets")
 }
 
 func BenchmarkResolveVisibleLastgameTerrainTiles(b *testing.B) {
@@ -326,6 +328,61 @@ func resolvesVisibleAtlasFrame(v *benchViewport, atlasObj *atlaspkg.TextureAtlas
 	frame := anim.Images[vis.AnimationFrame%len(anim.Images)]
 	meta := frame.Metadata
 	return SpriteIntersectsScreen(drawX, drawY, float64(meta.PivotX), float64(meta.PivotY), meta.Width, meta.Height, v.zoom, benchScreenW, benchScreenH)
+}
+
+func countVisibleLastgameAtlasSheets(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, margin float64) int {
+	rot := v.state.Rotation
+	m := v.state.Map
+
+	viewW, viewH := RotatedMapSize(m.Width, m.Height, (4-rot)%4)
+	minVX, maxVX, minVY, maxVY := VisibleViewTileRangeWithMargin(v.camX, v.camY, v.zoom, viewW, viewH, benchScreenW, benchScreenH, margin)
+	sheets := make(map[int]struct{})
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			mx, my := ViewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
+			for _, entry := range v.index[tileKey{X: mx, Y: my}] {
+				if sheet, ok := visibleAtlasSheet(v, atlasObj, entry, rot, vx, vy); ok {
+					sheets[sheet] = struct{}{}
+				}
+			}
+		}
+	}
+	return len(sheets)
+}
+
+func visibleAtlasSheet(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, entry buildingRenderEntry, viewRotation, vx, vy int) (int, bool) {
+	if !entry.hasVisual {
+		return 0, false
+	}
+	bc := entry.building
+	vis := entry.visual
+	if entry.animatedVisual {
+		if current, ok := ecs.GetComponent[game.BuildingVisualComp](v.state.World, entry.id); ok {
+			vis.AnimationFrame = current.AnimationFrame
+		}
+	}
+	sx, sy := iso.TileToScreen(vx, vy, 0)
+	drawX := (sx - v.camX) * v.zoom
+	drawY := (sy - v.camY) * v.zoom
+	if !AnchorNearScreen(drawX, drawY, v.zoom, benchScreenW, benchScreenH) {
+		return 0, false
+	}
+
+	atlasImage, ok := atlasObj.ImagesMeta[vis.AtlasID]
+	if !ok {
+		return 0, false
+	}
+	atlasRot := rotation.IntToRotation((bc.Rotation - viewRotation + 4) % 4)
+	anim := atlasImage.Animations[atlasRot]
+	if anim == nil || len(anim.Images) == 0 {
+		return 0, false
+	}
+	frame := anim.Images[vis.AnimationFrame%len(anim.Images)]
+	meta := frame.Metadata
+	if !SpriteIntersectsScreen(drawX, drawY, float64(meta.PivotX), float64(meta.PivotY), meta.Width, meta.Height, v.zoom, benchScreenW, benchScreenH) {
+		return 0, false
+	}
+	return meta.PNGIndex, true
 }
 
 func resolveVisibleLastgameTerrainTiles(v *benchViewport, margin float64) (int, int) {

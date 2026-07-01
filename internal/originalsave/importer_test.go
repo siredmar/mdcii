@@ -186,6 +186,7 @@ func entityForOriginalCODID(t *testing.T, state *game.GameState, codID int) ecs.
 func TestOriginalResourceComponentsClassifiesStoredAndNaturalInputs(t *testing.T) {
 	woodcutter := &buildingscod.Building{
 		HouseProduction: buildingscod.HouseProductionType{
+			Kind:      buildingscod.ProdtypRawMaterial,
 			Ware:      buildingscod.WareWood,
 			Rohstoff:  buildingscod.RawMaterialTree,
 			Rohmenge:  1,
@@ -195,6 +196,22 @@ func TestOriginalResourceComponentsClassifiesStoredAndNaturalInputs(t *testing.T
 		},
 	}
 	res, prod := originalResourceComponents(woodcutter)
+	if res != nil || prod != nil {
+		t.Fatalf("raw source production = resources %+v production %+v, want skipped", res, prod)
+	}
+
+	woodcutter = &buildingscod.Building{
+		HouseProduction: buildingscod.HouseProductionType{
+			Kind:      buildingscod.ProdtypCraftsmanship,
+			Ware:      buildingscod.WareWood,
+			Rohstoff:  buildingscod.RawMaterialTree,
+			Rohmenge:  1,
+			Prodmenge: 1,
+			Maxlager:  10,
+			Interval:  8,
+		},
+	}
+	res, prod = originalResourceComponents(woodcutter)
 	if res == nil || prod == nil {
 		t.Fatal("woodcutter should become a producer")
 	}

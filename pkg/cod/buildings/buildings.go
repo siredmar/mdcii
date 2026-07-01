@@ -34,7 +34,7 @@ type HouseProductionType struct {
 	Interval       int         `json:"interval"`
 	Workstoff      Material    `json:"workstoff"`
 	Erzbergnr      OreMountain `json:"erzbergnr"`
-	Kind           Kind        `json:"kind"`
+	Kind           Prodtyp     `json:"kind"`
 	Ware           Ware        `json:"ware"`
 	Rohstoff       RawMaterial `json:"rohstoff"`
 	Maxprodcnt     Maxprodcnt  `json:"maxprodcnt"`
@@ -281,7 +281,7 @@ func processHouseProdTyp(vars *cod.Variables) HouseProductionType {
 	for _, variable := range vars.Variable {
 		switch variable.Name {
 		case "Kind":
-			prodType.Kind = KindMap[variable.GetValueString()]
+			prodType.Kind = ProdtypKindMap[variable.GetValueString()]
 		case "Ware":
 			prodType.Ware = WareMap[variable.GetValueString()]
 		case "Workstoff":

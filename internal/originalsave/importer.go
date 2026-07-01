@@ -208,6 +208,9 @@ func originalCapacityProvider(codBuilding *buildingscod.Building) bool {
 
 func originalResourceComponents(codBuilding *buildingscod.Building) (*game.BuildingResourceComp, *game.OriginalProductionComp) {
 	p := codBuilding.HouseProduction
+	if originalProductionIsRawSource(p.Kind) {
+		return nil, nil
+	}
 	produces := originalWareName(p.Ware)
 	if produces == "" || p.Interval <= 0 {
 		return nil, nil
@@ -245,6 +248,15 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 			DepositResource: originalOreDepositResource(p),
 			Interval:        float64(p.Interval),
 		}
+}
+
+func originalProductionIsRawSource(kind buildingscod.Prodtyp) bool {
+	switch kind {
+	case buildingscod.ProdtypRawMaterial, buildingscod.ProdtypRawGrowth, buildingscod.ProdtypRawOre:
+		return true
+	default:
+		return false
+	}
 }
 
 func originalOreDepositResource(p buildingscod.HouseProductionType) string {

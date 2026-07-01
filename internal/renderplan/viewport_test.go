@@ -350,6 +350,7 @@ func resolvesVisibleAtlasFrame(v *benchViewport, atlasObj *atlaspkg.TextureAtlas
 	sx, sy := iso.TileToScreen(vx, vy, 0)
 	drawX := (sx - v.camX) * v.zoom
 	drawY := (sy - v.camY) * v.zoom
+	drawY += float64(vis.DrawOffsetY) * v.zoom
 	if !AnchorNearScreen(drawX, drawY, v.zoom, benchScreenW, benchScreenH) {
 		return false
 	}
@@ -402,6 +403,7 @@ func visibleAtlasSheet(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, entry 
 	sx, sy := iso.TileToScreen(vx, vy, 0)
 	drawX := (sx - v.camX) * v.zoom
 	drawY := (sy - v.camY) * v.zoom
+	drawY += float64(vis.DrawOffsetY) * v.zoom
 	if !AnchorNearScreen(drawX, drawY, v.zoom, benchScreenW, benchScreenH) {
 		return 0, false
 	}

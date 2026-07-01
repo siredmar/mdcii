@@ -73,12 +73,14 @@ type BuildingResourceComp struct {
 
 // OriginalProductionComp models decoded haeuser.cod production timing and inputs.
 type OriginalProductionComp struct {
-	Produces      string
-	ProduceAmount float64
-	Inputs        map[string]float64
-	Interval      float64
-	Elapsed       float64
-	Active        bool
+	Produces         string
+	ProduceAmount    float64
+	Inputs           map[string]float64
+	DepositResource  string
+	DepositRemaining float64
+	Interval         float64
+	Elapsed          float64
+	Active           bool
 }
 
 // StorageComp holds ware storage (used by harbors, marketplaces, ships).

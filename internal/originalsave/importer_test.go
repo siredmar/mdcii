@@ -183,6 +183,101 @@ func entityForOriginalCODID(t *testing.T, state *game.GameState, codID int) ecs.
 	return 0
 }
 
+func TestOriginalResourceComponentsClassifiesStoredAndNaturalInputs(t *testing.T) {
+	woodcutter := &buildingscod.Building{
+		HouseProduction: buildingscod.HouseProductionType{
+			Ware:      buildingscod.WareWood,
+			Rohstoff:  buildingscod.RawMaterialTree,
+			Rohmenge:  1,
+			Prodmenge: 1,
+			Maxlager:  10,
+			Interval:  8,
+		},
+	}
+	res, prod := originalResourceComponents(woodcutter)
+	if res == nil || prod == nil {
+		t.Fatal("woodcutter should become a producer")
+	}
+	if prod.Produces != "Wood" || prod.Interval != 8 || res.Capacity != 10 {
+		t.Fatalf("woodcutter production = %+v resources = %+v", *prod, *res)
+	}
+	if len(prod.Inputs) != 0 {
+		t.Fatalf("woodcutter inputs = %+v, want no stored input for trees", prod.Inputs)
+	}
+
+	smelter := &buildingscod.Building{
+		HouseProduction: buildingscod.HouseProductionType{
+			Ware:      buildingscod.WareIron,
+			Rohstoff:  buildingscod.RawMaterialIronOre,
+			Rohmenge:  1,
+			Workstoff: buildingscod.MaterialWood,
+			Workmenge: 1,
+			Prodmenge: 1,
+			Maxlager:  5,
+			Interval:  29,
+		},
+	}
+	res, prod = originalResourceComponents(smelter)
+	if res == nil || prod == nil {
+		t.Fatal("smelter should become a producer")
+	}
+	if prod.Inputs["IronOre"] != 1 || prod.Inputs["Wood"] != 1 {
+		t.Fatalf("smelter inputs = %+v, want iron ore and wood", prod.Inputs)
+	}
+}
+
+func TestGameStateFromParserImportsMineDepositStock(t *testing.T) {
+	island := &chunks.Island5{}
+	island.Width = 1
+	island.Height = 1
+	island.Layers.Top = &chunks.IslandHouse{
+		Size:   chunks.IslandDimensions{Width: 1, Height: 1},
+		Fields: []chunks.Field{{Id: 2401}},
+	}
+	island.Eisenberg[0] = chunks.OreMountainData{Posx: 0, Posy: 0, Stock: 2560}
+
+	catalog := &buildingscod.Buildings{
+		Buildings: map[int]*buildingscod.Building{
+			2401: {
+				Id: 2401, Kind: buildingscod.KindMine, BuildSample: buildingscod.BuildSampleMine, Size: buildingscod.BuildingSize{W: 1, H: 1},
+				HouseProduction: buildingscod.HouseProductionType{
+					Ware:      buildingscod.WareIronOre,
+					Prodmenge: 1,
+					Maxlager:  5,
+					Interval:  40,
+					Erzbergnr: buildingscod.OreMountainSmallMine,
+				},
+			},
+		},
+	}
+
+	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
+	mineID := entityForOriginalCODID(t, state, 2401)
+	prod, ok := ecs.GetComponent[game.OriginalProductionComp](state.World, mineID)
+	if !ok {
+		t.Fatal("missing mine production")
+	}
+	if prod.DepositResource != "IronOre" || prod.DepositRemaining != 10 {
+		t.Fatalf("mine deposit = %s %.0f, want IronOre 10", prod.DepositResource, prod.DepositRemaining)
+	}
+
+	state.UpdateOriginalProduction(40)
+	prod, ok = ecs.GetComponent[game.OriginalProductionComp](state.World, mineID)
+	if !ok {
+		t.Fatal("missing mine production after tick")
+	}
+	if prod.DepositRemaining != 9 {
+		t.Fatalf("deposit after one production = %.0f, want 9", prod.DepositRemaining)
+	}
+	res, ok := ecs.GetComponent[game.BuildingResourceComp](state.World, mineID)
+	if !ok {
+		t.Fatal("missing mine resources")
+	}
+	if res.Wares["IronOre"] != 1 {
+		t.Fatalf("mine stock = %.0f, want 1 iron ore", res.Wares["IronOre"])
+	}
+}
+
 func TestLoadGameStateFromInstalledAnnoSavegame(t *testing.T) {
 	gameDir := "/home/armin/games/anno1602"
 	if _, err := os.Stat(filepath.Join(gameDir, "HAEUSER.COD")); err != nil {

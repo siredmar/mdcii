@@ -56,6 +56,7 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 		for prod.Elapsed >= prod.Interval && originalCanProduce(prod, res, islandRes) {
 			prod.Elapsed -= prod.Interval
 			consumeOriginalInputs(prod, res, islandRes)
+			consumeOriginalDeposit(prod)
 			if res.Wares == nil {
 				res.Wares = make(map[string]float64)
 			}
@@ -91,6 +92,9 @@ func originalCanProduce(prod *OriginalProductionComp, res *BuildingResourceComp,
 		res.Wares = make(map[string]float64)
 	}
 	if res.Capacity > 0 && res.Wares[prod.Produces]+prod.ProduceAmount > res.Capacity {
+		return false
+	}
+	if prod.DepositResource != "" && prod.DepositRemaining < prod.ProduceAmount {
 		return false
 	}
 	for ware, amount := range prod.Inputs {
@@ -131,6 +135,16 @@ func consumeOriginalInputs(prod *OriginalProductionComp, res *BuildingResourceCo
 				islandRes.Wares[ware] = 0
 			}
 		}
+	}
+}
+
+func consumeOriginalDeposit(prod *OriginalProductionComp) {
+	if prod.DepositResource == "" {
+		return
+	}
+	prod.DepositRemaining -= prod.ProduceAmount
+	if prod.DepositRemaining < 0 {
+		prod.DepositRemaining = 0
 	}
 }
 

@@ -592,6 +592,45 @@ func TestDeleteImportedCapacityProviders(t *testing.T) {
 	}
 }
 
+func TestDeleteImportedBuildingPopulationSideEffects(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs.World.Spawn(SettlementComp{IslandID: 1, Population: 20})
+	marketID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 2103, Kind: "Building", BuildSample: "Market"},
+	)
+	residenceID := gs.World.Spawn(
+		IslandComp{IslandID: 1},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 606, Kind: "Building", BuildSample: "ResidentialHouse"},
+	)
+
+	gs.DeleteBuilding(marketID)
+	settlement := settlementForIsland(t, gs, 1)
+	if settlement.Population != 20 {
+		t.Fatalf("population after imported market delete = %d, want 20", settlement.Population)
+	}
+
+	gs.DeleteBuilding(residenceID)
+	settlement = settlementForIsland(t, gs, 1)
+	if settlement.Population != 15 {
+		t.Fatalf("population after imported residence delete = %d, want 15", settlement.Population)
+	}
+}
+
+func settlementForIsland(t *testing.T, gs *GameState, islandID int) *SettlementComp {
+	t.Helper()
+	for _, id := range gs.World.Query("game.SettlementComp") {
+		settlement, ok := ecs.GetComponent[SettlementComp](gs.World, id)
+		if ok && settlement.IslandID == islandID {
+			return settlement
+		}
+	}
+	t.Fatalf("missing settlement for island %d", islandID)
+	return nil
+}
+
 func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(

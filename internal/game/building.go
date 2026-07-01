@@ -223,7 +223,7 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 
 	ic, hasIsland := ecs.GetComponent[IslandComp](gs.World, id)
 
-	if bc.Type == core.House && hasIsland {
+	if buildingProvidesPopulation(bc, id, gs.World) && hasIsland {
 		gs.addPopulation(ic.IslandID, -5)
 	}
 
@@ -256,6 +256,17 @@ func buildingProvidesIslandCapacity(bc *BuildingComp, id ecs.EntityID, world *ec
 		return false
 	}
 	return orig.BuildSample == "Warehouse" || orig.BuildSample == "Market"
+}
+
+func buildingProvidesPopulation(bc *BuildingComp, id ecs.EntityID, world *ecs.World) bool {
+	if bc.Type != core.House {
+		return false
+	}
+	orig, ok := ecs.GetComponent[OriginalBuildingComp](world, id)
+	if !ok {
+		return true
+	}
+	return orig.BuildSample == "ResidentialHouse"
 }
 
 // IsInBuildRange checks if tile (x, y) is within range of any harbor or marketplace.

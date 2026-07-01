@@ -84,6 +84,7 @@ type buildingRenderEntry struct {
 	visual         game.BuildingVisualComp
 	hasVisual      bool
 	animatedVisual bool
+	nonBlocking    bool
 }
 
 type terrainChunk struct {
@@ -777,6 +778,7 @@ func viewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
 
 type actorDraw struct {
 	depth float64
+	layer int
 	draw  func(*ebiten.Image)
 }
 
@@ -787,7 +789,7 @@ func (g *Game) drawActors(screen *ebiten.Image) {
 	actors = append(actors, g.collectCartDraws()...)
 
 	sort.SliceStable(actors, func(i, j int) bool {
-		return actors[i].depth < actors[j].depth
+		return renderplan.DrawBefore(actors[i].depth, actors[i].layer, actors[j].depth, actors[j].layer)
 	})
 
 	for _, actor := range actors {
@@ -825,6 +827,9 @@ func (g *Game) ensureBuildingRenderIndex() {
 			entry.visual = *vis
 			entry.hasVisual = true
 			_, entry.animatedVisual = ecs.GetComponent[game.BuildingAnimationComp](g.state.World, id)
+		}
+		if _, ok := ecs.GetComponent[game.NonBlockingComp](g.state.World, id); ok {
+			entry.nonBlocking = true
 		}
 		g.buildingRenderIndex[key] = append(g.buildingRenderIndex[key], entry)
 	}
@@ -916,6 +921,7 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 		img, anchorX, anchorY, drawX, drawY := img, anchorX, anchorY, drawX, drawY
 		return actorDraw{
 			depth: g.buildingDepth(pos, bc),
+			layer: buildingRenderLayer(entry),
 			draw: func(screen *ebiten.Image) {
 				op := &ebiten.DrawImageOptions{}
 				op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
@@ -926,6 +932,13 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 		}, true
 	}
 	return actorDraw{}, false
+}
+
+func buildingRenderLayer(entry buildingRenderEntry) int {
+	if entry.nonBlocking {
+		return 0
+	}
+	return 1
 }
 
 func anchorNearScreen(drawX, drawY, zoom float64) bool {
@@ -991,6 +1004,7 @@ func (g *Game) collectShipDraws() []actorDraw {
 			selected := g.state.SelectedShip == id
 			actors = append(actors, actorDraw{
 				depth: wp.Y,
+				layer: 2,
 				draw: func(screen *ebiten.Image) {
 					op := &ebiten.DrawImageOptions{}
 					op.GeoM.Translate(-float64(iw)/2, -float64(ih)/2)
@@ -1029,6 +1043,7 @@ func (g *Game) collectCartDraws() []actorDraw {
 			img, drawX, drawY := img, drawX, drawY
 			actors = append(actors, actorDraw{
 				depth: wp.Y,
+				layer: 2,
 				draw: func(screen *ebiten.Image) {
 					op := &ebiten.DrawImageOptions{}
 					op.GeoM.Translate(-float64(img.Bounds().Dx())/2, -float64(img.Bounds().Dy())/2)

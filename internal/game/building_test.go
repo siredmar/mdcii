@@ -445,6 +445,62 @@ func TestOriginalProductionRequiresAllInputs(t *testing.T) {
 	}
 }
 
+func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(
+		BuildingVisualComp{AtlasID: 521},
+		BuildingResourceComp{Wares: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:      "Iron",
+			ProduceAmount: 1,
+			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
+			Interval:      2,
+		},
+	)
+
+	gs.UpdateOriginalProduction(1)
+	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing production component")
+	}
+	if prod.Elapsed != 1 {
+		t.Fatalf("elapsed while active = %.0f, want 1", prod.Elapsed)
+	}
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building resources")
+	}
+	res.Wares["Wood"] = 0
+	ecs.SetComponent(gs.World, id, *res)
+
+	gs.UpdateOriginalProduction(1)
+	prod, ok = ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing production component after inactive tick")
+	}
+	if prod.Elapsed != 0 || prod.Active {
+		t.Fatalf("inactive production state = elapsed %.0f active %v, want reset inactive", prod.Elapsed, prod.Active)
+	}
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("producer should not animate while inactive")
+	}
+
+	res, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building resources after inactive tick")
+	}
+	res.Wares["Wood"] = 1
+	ecs.SetComponent(gs.World, id, *res)
+	gs.UpdateOriginalProduction(1)
+	res, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building resources after restart")
+	}
+	if res.Wares["Iron"] != 0 {
+		t.Fatalf("iron after resumed half interval = %.0f, want 0", res.Wares["Iron"])
+	}
+}
+
 func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 

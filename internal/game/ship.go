@@ -141,10 +141,22 @@ func (gs *GameState) TransferWaresToHarbor(shipID, harborID ecs.EntityID, wareTy
 	if !sok || !hok {
 		return
 	}
-	moved := transferWares(ss, hs, wareType, amount)
 	if ic, ok := ecs.GetComponent[IslandComp](gs.World, harborID); ok {
-		gs.AddIslandWare(ic.IslandID, wareType, moved)
+		available := ss.Wares[wareType]
+		if amount > available {
+			amount = available
+		}
+		moved := gs.AddIslandWare(ic.IslandID, wareType, amount)
+		if moved <= 0 {
+			return
+		}
+		ss.Wares[wareType] -= moved
+		mirrorStorageWare(hs, wareType, moved)
+		ecs.SetComponent(gs.World, shipID, *ss)
+		ecs.SetComponent(gs.World, harborID, *hs)
+		return
 	}
+	transferWares(ss, hs, wareType, amount)
 	ecs.SetComponent(gs.World, shipID, *ss)
 	ecs.SetComponent(gs.World, harborID, *hs)
 }
@@ -156,12 +168,57 @@ func (gs *GameState) TransferWaresFromHarbor(shipID, harborID ecs.EntityID, ware
 	if !sok || !hok {
 		return
 	}
-	moved := transferWares(hs, ss, wareType, amount)
 	if ic, ok := ecs.GetComponent[IslandComp](gs.World, harborID); ok {
-		gs.RemoveIslandWare(ic.IslandID, wareType, moved)
+		if amount > storageSpace(ss, wareType) {
+			amount = storageSpace(ss, wareType)
+		}
+		moved := gs.RemoveIslandWare(ic.IslandID, wareType, amount)
+		if moved <= 0 {
+			return
+		}
+		if ss.Wares == nil {
+			ss.Wares = make(map[core.WareType]float64)
+		}
+		ss.Wares[wareType] += moved
+		consumeStorageMirror(hs, wareType, moved)
+		ecs.SetComponent(gs.World, shipID, *ss)
+		ecs.SetComponent(gs.World, harborID, *hs)
+		return
 	}
+	transferWares(hs, ss, wareType, amount)
 	ecs.SetComponent(gs.World, shipID, *ss)
 	ecs.SetComponent(gs.World, harborID, *hs)
+}
+
+func storageSpace(st *StorageComp, wareType core.WareType) float64 {
+	if st.Capacity <= 0 {
+		return math.Inf(1)
+	}
+	space := st.Capacity - st.Wares[wareType]
+	if space < 0 {
+		return 0
+	}
+	return space
+}
+
+func mirrorStorageWare(st *StorageComp, wareType core.WareType, amount float64) {
+	if st.Wares == nil {
+		st.Wares = make(map[core.WareType]float64)
+	}
+	st.Wares[wareType] += amount
+	if st.Capacity > 0 && st.Wares[wareType] > st.Capacity {
+		st.Wares[wareType] = st.Capacity
+	}
+}
+
+func consumeStorageMirror(st *StorageComp, wareType core.WareType, amount float64) {
+	if st.Wares == nil {
+		return
+	}
+	st.Wares[wareType] -= amount
+	if st.Wares[wareType] < 0 {
+		st.Wares[wareType] = 0
+	}
 }
 
 // transferWares moves wares between two storage components.

@@ -646,7 +646,7 @@ func (g *Game) drawTerrain(screen *ebiten.Image) {
 	rot := g.state.Rotation
 	m := g.state.Map
 	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
-	minVX, maxVX, minVY, maxVY := visibleViewTileRange(g.camX, g.camY, g.zoom, viewW, viewH)
+	minVX, maxVX, minVY, maxVY := visibleViewTileRangeWithMargin(g.camX, g.camY, g.zoom, viewW, viewH, renderplan.TerrainCullMargin)
 
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {

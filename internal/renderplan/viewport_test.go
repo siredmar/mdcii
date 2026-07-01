@@ -118,6 +118,18 @@ func TestLastgameSpriteCullMarginMatchesLegacyVisibleFrames(t *testing.T) {
 	}
 }
 
+func TestLastgameTerrainCullMarginMatchesLegacyDrawnTiles(t *testing.T) {
+	v := testLastgame(t)
+	legacyDrawn, legacyCandidates := resolveVisibleLastgameTerrainTiles(v, 512)
+	currentDrawn, currentCandidates := resolveVisibleLastgameTerrainTiles(v, TerrainCullMargin)
+	if currentDrawn != legacyDrawn {
+		t.Fatalf("drawn terrain tiles with margin %d = %d, want legacy margin drawn count %d", TerrainCullMargin, currentDrawn, legacyDrawn)
+	}
+	if currentCandidates >= legacyCandidates {
+		t.Fatalf("terrain candidates with margin %d = %d, want less than legacy %d", TerrainCullMargin, currentCandidates, legacyCandidates)
+	}
+}
+
 func BenchmarkUpdateLastgameSystems(b *testing.B) {
 	v := benchmarkLastgame(b)
 
@@ -153,6 +165,28 @@ func BenchmarkResolveVisibleLastgameAtlasFrames(b *testing.B) {
 		b.Fatal("expected visible atlas frames")
 	}
 	b.ReportMetric(float64(total)/float64(b.N), "visible_frames/op")
+	b.ReportMetric(float64(totalCandidates)/float64(b.N), "candidates/op")
+}
+
+func BenchmarkResolveVisibleLastgameTerrainTiles(b *testing.B) {
+	v := benchmarkLastgame(b)
+	drawn, candidates := resolveVisibleLastgameTerrainTiles(v, TerrainCullMargin)
+	if drawn == 0 {
+		b.Fatal("expected visible terrain tiles in lastgame viewport")
+	}
+
+	totalDrawn := 0
+	totalCandidates := 0
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		drawn, candidates = resolveVisibleLastgameTerrainTiles(v, TerrainCullMargin)
+		totalDrawn += drawn
+		totalCandidates += candidates
+	}
+	if totalDrawn == 0 {
+		b.Fatal("expected visible terrain tiles")
+	}
+	b.ReportMetric(float64(totalDrawn)/float64(b.N), "drawn_tiles/op")
 	b.ReportMetric(float64(totalCandidates)/float64(b.N), "candidates/op")
 }
 
@@ -292,4 +326,30 @@ func resolvesVisibleAtlasFrame(v *benchViewport, atlasObj *atlaspkg.TextureAtlas
 	frame := anim.Images[vis.AnimationFrame%len(anim.Images)]
 	meta := frame.Metadata
 	return SpriteIntersectsScreen(drawX, drawY, float64(meta.PivotX), float64(meta.PivotY), meta.Width, meta.Height, v.zoom, benchScreenW, benchScreenH)
+}
+
+func resolveVisibleLastgameTerrainTiles(v *benchViewport, margin float64) (int, int) {
+	rot := v.state.Rotation
+	m := v.state.Map
+	viewW, viewH := RotatedMapSize(m.Width, m.Height, (4-rot)%4)
+	minVX, maxVX, minVY, maxVY := VisibleViewTileRangeWithMargin(v.camX, v.camY, v.zoom, viewW, viewH, benchScreenW, benchScreenH, margin)
+
+	drawn := 0
+	candidates := 0
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			candidates++
+			sx, sy := iso.TileToScreen(vx, vy, 0)
+			drawX := (sx - v.camX) * v.zoom
+			drawY := (sy - v.camY) * v.zoom
+			if drawX < -float64(core.TileWidth)*v.zoom || drawX > float64(benchScreenW)+float64(core.TileWidth)*v.zoom {
+				continue
+			}
+			if drawY < -float64(core.TileHeight)*v.zoom*2 || drawY > float64(benchScreenH)+float64(core.TileHeight)*v.zoom*2 {
+				continue
+			}
+			drawn++
+		}
+	}
+	return drawn, candidates
 }

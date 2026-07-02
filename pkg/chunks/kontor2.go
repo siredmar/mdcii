@@ -7,10 +7,8 @@ import (
 
 const (
 	Kontor2GroupSize        = 1004
-	Kontor2RecordSize       = 251
-	Kontor2StockRecordIndex = 1
 	Kontor2StockSlotSize    = 20
-	Kontor2StockSlotCount   = 13
+	Kontor2StockSlotCount   = 50
 	Kontor2StockUnitsPerTon = 16
 )
 
@@ -52,14 +50,11 @@ func NewKontor2(c *Chunk) (*Kontor2, error) {
 			LocalY:       int(c.Data[offset+2]),
 			Variant:      int(c.Data[offset+3]),
 		}
-		stockOffset := offset + Kontor2RecordSize*Kontor2StockRecordIndex
+		stockOffset := offset + 4
 		for slot := 0; slot < Kontor2StockSlotCount; slot++ {
 			slotOffset := stockOffset + slot*Kontor2StockSlotSize
-			if slotOffset+11 > stockOffset+Kontor2RecordSize {
-				break
-			}
-			amount := binary.LittleEndian.Uint16(c.Data[slotOffset+5 : slotOffset+7])
-			wareCode := binary.LittleEndian.Uint16(c.Data[slotOffset+9 : slotOffset+11])
+			amount := binary.LittleEndian.Uint16(c.Data[slotOffset+12 : slotOffset+14])
+			wareCode := binary.LittleEndian.Uint16(c.Data[slotOffset+16 : slotOffset+18])
 			if wareCode == 0 {
 				continue
 			}

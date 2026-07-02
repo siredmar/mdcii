@@ -559,8 +559,15 @@ func TestDeleteImportedCapacityProviders(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		OriginalBuildingComp{CODID: 2103, Kind: "Building", BuildSample: "Market"},
 	)
-	gs.AddIslandCapacityProvider(1)
-	gs.AddIslandCapacityProvider(1)
+	gs.ConfigureCapacityProviderBuilding(warehouseID, 1, 1, 1, 1, 1, core.Harbor)
+	gs.ConfigureCapacityProviderBuilding(marketID, 1, 2, 1, 1, 1, core.Marketplace)
+	warehouseHarbor, ok := ecs.GetComponent[HarborComp](gs.World, warehouseID)
+	if !ok {
+		t.Fatal("expected imported warehouse harbor component")
+	}
+	if info, ok := gs.Islands[1]; !ok || !info.HasHarbor || info.HarborID != warehouseID {
+		t.Fatalf("imported warehouse harbor info = %+v ok=%v, want %d", info, ok, warehouseID)
+	}
 	res, _, ok := gs.IslandResources(1)
 	if !ok {
 		t.Fatal("expected island resources")
@@ -589,6 +596,14 @@ func TestDeleteImportedCapacityProviders(t *testing.T) {
 	}
 	if res.Wares["Wood"] != 80 {
 		t.Fatalf("stored wood changed after imported warehouse delete: %.0f, want 80", res.Wares["Wood"])
+	}
+	if info, ok := gs.Islands[1]; !ok || info.HasHarbor || info.HarborID != 0 {
+		t.Fatalf("imported warehouse delete left harbor info = %+v ok=%v", info, ok)
+	}
+	for _, cartID := range warehouseHarbor.CartIDs {
+		if gs.World.Alive(cartID) {
+			t.Fatalf("imported warehouse delete left cart %d alive", cartID)
+		}
 	}
 }
 

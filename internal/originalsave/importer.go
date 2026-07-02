@@ -180,16 +180,16 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			if production != nil {
 				components = append(components, *production)
 			}
-			if originalCapacityProvider(codBuilding) {
-				state.AddIslandCapacityProvider(islandID)
-			}
 			if importedVisualAnimates(codBuilding) && production == nil {
 				components = append(components, game.BuildingAnimationComp{})
 			}
 			if !importedVisualBlocksBuild(codBuilding.Kind) {
 				components = append(components, game.NonBlockingComp{})
 			}
-			state.World.Spawn(components...)
+			id := state.World.Spawn(components...)
+			if providerType, ok := originalCapacityProviderType(codBuilding); ok {
+				state.ConfigureCapacityProviderBuilding(id, islandID, wx, wy, drawW, drawH, providerType)
+			}
 		}
 	}
 }
@@ -202,8 +202,15 @@ func importedVisualAnimates(codBuilding *buildingscod.Building) bool {
 	return codBuilding.AnimationTime > 0 && codBuilding.AnimationAmount > 1
 }
 
-func originalCapacityProvider(codBuilding *buildingscod.Building) bool {
-	return codBuilding.BuildSample == buildingscod.BuildSampleWarehouse || codBuilding.BuildSample == buildingscod.BuildSampleMarket
+func originalCapacityProviderType(codBuilding *buildingscod.Building) (core.BuildingType, bool) {
+	switch codBuilding.BuildSample {
+	case buildingscod.BuildSampleWarehouse:
+		return core.Harbor, true
+	case buildingscod.BuildSampleMarket:
+		return core.Marketplace, true
+	default:
+		return core.House, false
+	}
 }
 
 func originalResourceComponents(codBuilding *buildingscod.Building) (*game.BuildingResourceComp, *game.OriginalProductionComp) {

@@ -94,7 +94,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 			CenterX: x + width/2,
 			CenterY: y + height/2,
 		})
-		cartIDs := gs.spawnCarts(id, 2, x, y)
+		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
 		gs.World.Set(id, HarborComp{
 			MaxCarts: def.MaxCarts,
 			CartIDs:  cartIDs,
@@ -116,7 +116,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 			CenterX: x + width/2,
 			CenterY: y + height/2,
 		})
-		cartIDs := gs.spawnCarts(id, 2, x, y)
+		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
 		gs.World.Set(id, HarborComp{
 			MaxCarts: def.MaxCarts,
 			CartIDs:  cartIDs,
@@ -136,12 +136,15 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 
 	case core.Woodcutter:
 		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-			codID:                  2001,
-			kind:                   "Building",
-			buildSample:            "Standard",
-			produces:               "Wood",
-			produceAmount:          1,
-			capacity:               10,
+			codID:       2001,
+			kind:        "Building",
+			buildSample: "Standard",
+			produces:    "Wood",
+			produceAmount: 1,
+			// Atlas 2001 has 4 animation frames; in OnProduce mode the sprite
+			// advances one frame per produced unit, so cap stock at the frame
+			// count to keep the fill level and the sprite in lockstep.
+			capacity:               4,
 			interval:               8,
 			animationFrameDuration: 2,
 			animationMode:          AnimationOnProduce,
@@ -149,6 +152,11 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 
 	case core.House:
 		gs.addPopulation(islandID, 5)
+	}
+
+	// Record whether the freshly placed building already touches a road.
+	if btype != core.Road && btype != core.Tree {
+		gs.World.Set(id, RoadConnectionComp{Connected: gs.IsBuildingRoadConnected(id)})
 	}
 
 	return id
@@ -164,6 +172,7 @@ type placedOriginalProduction struct {
 	interval               float64
 	animationFrameDuration float64
 	animationMode          AnimationMode
+	radius                 float64
 }
 
 func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedOriginalProduction) {
@@ -180,6 +189,8 @@ func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedO
 	})
 	gs.World.Set(id, BuildingResourceComp{
 		Wares:    make(map[string]float64),
+		Inbox:    make(map[string]float64),
+		Outbox:   make(map[string]float64),
 		Capacity: recipe.capacity,
 	})
 	gs.World.Set(id, OriginalProductionComp{
@@ -188,6 +199,7 @@ func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedO
 		Inputs:        make(map[string]float64),
 		Interval:      recipe.interval,
 		AnimationMode: recipe.animationMode,
+		Radius:        recipe.radius,
 	})
 }
 
@@ -365,8 +377,18 @@ func (gs *GameState) adjacentToWater(x, y, w, h int) bool {
 	return false
 }
 
-// spawnCarts creates n cart entities owned by the given building entity.
+// maxCartsPerHub caps the carriages a single marketplace/harbor operates.
+const maxCartsPerHub = 2
+
+// spawnCarts creates n cart entities owned by the given building entity,
+// clamped to maxCartsPerHub.
 func (gs *GameState) spawnCarts(ownerID ecs.EntityID, n, x, y int) []ecs.EntityID {
+	if n > maxCartsPerHub {
+		n = maxCartsPerHub
+	}
+	if n < 0 {
+		n = 0
+	}
 	ids := make([]ecs.EntityID, 0, n)
 	for i := 0; i < n; i++ {
 		cid := gs.World.Spawn(

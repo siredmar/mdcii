@@ -37,6 +37,18 @@ type GameState struct {
 	BuildingVisuals      BuildingVisualCatalog
 	Islands              map[int]*IslandInfo
 	IslandIDs            [][]int
+
+	// DebugInfiniteResources keeps every original producer supplied with its
+	// inputs and drains its output each tick, so production (and the bound
+	// animation) never stalls waiting on the resource-transport chain. Debug
+	// aid only; off by default.
+	DebugInfiniteResources bool
+
+	// roadIndex maps a tile to the road entity occupying it, giving O(1)
+	// road lookups for HasRoad/roadEntityAt (the BFS pathfinder queries these
+	// per neighbor). Maintained in PlaceRoad/DeleteRoad and rebuilt after a
+	// load or import via RebuildRoadIndex.
+	roadIndex map[core.TileCoord]ecs.EntityID
 }
 
 // GameStateOptions controls optional world bootstrap behavior.
@@ -56,6 +68,7 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 		Map:             gameMap,
 		BuildingVisuals: DefaultBuildingVisualCatalog(),
 		Islands:         make(map[int]*IslandInfo),
+		roadIndex:       make(map[core.TileCoord]ecs.EntityID),
 	}
 
 	gs.IslandIDs = make([][]int, gameMap.Height)
@@ -138,6 +151,40 @@ func (gs *GameState) DetectIslands() {
 			}
 		}
 	}
+}
+
+// RebuildRoadIndex rescans road entities and repopulates the road tile index.
+// Call after LoadGame or an original-save import, where roads are spawned
+// directly rather than through PlaceRoad.
+func (gs *GameState) RebuildRoadIndex() {
+	gs.roadIndex = make(map[core.TileCoord]ecs.EntityID)
+	for _, id := range gs.World.Query("game.PositionComp", "game.RoadComp") {
+		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		gs.roadIndex[core.TileCoord{X: pos.X, Y: pos.Y}] = id
+	}
+}
+
+// IslandName returns the display name of the given island, or "" if unknown.
+func (gs *GameState) IslandName(islandID int) string {
+	if info, ok := gs.Islands[islandID]; ok {
+		return info.Name
+	}
+	return ""
+}
+
+// IslandIDAtTile returns the island ID occupying map tile (x, y), or 0 if the
+// tile is out of bounds or open water.
+func (gs *GameState) IslandIDAtTile(x, y int) int {
+	if y < 0 || y >= len(gs.IslandIDs) {
+		return 0
+	}
+	if x < 0 || x >= len(gs.IslandIDs[y]) {
+		return 0
+	}
+	return gs.IslandIDs[y][x]
 }
 
 func islandName(id int) string {

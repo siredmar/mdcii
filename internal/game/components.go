@@ -66,8 +66,16 @@ type IslandResourceComp struct {
 }
 
 // BuildingResourceComp stores per-building local production stock.
+//
+// Inbox holds delivered inputs the building consumes; Outbox holds finished
+// goods awaiting collection. Both are string-keyed to match the original
+// production model's arbitrary ware names (IronOre, Grain…). The legacy Wares
+// map is retained for save-compatibility; readers must nil-guard every map,
+// as old saves unmarshal them to nil.
 type BuildingResourceComp struct {
 	Wares    map[string]float64
+	Inbox    map[string]float64
+	Outbox   map[string]float64
 	Capacity float64
 }
 
@@ -94,6 +102,11 @@ type OriginalProductionComp struct {
 	Elapsed          float64
 	Active           bool
 	AnimationMode    AnimationMode
+	// Radius is the decoded haeuser.cod reach radius: the tile distance within
+	// which this building can reach others. A producing factory uses it to find
+	// source buildings it can collect inputs from; a marketplace/harbor uses it
+	// to bound which buildings its carts service. Zero means "no radius set".
+	Radius float64
 }
 
 // StorageComp holds ware storage (used by harbors, marketplaces, ships).
@@ -109,20 +122,50 @@ const (
 	CartIdle CartState = iota
 	CartGoingToProducer
 	CartReturning
+	// CartDeliveringToProducer carries an input ware from the hub to a
+	// road-connected producer whose Inbox is short.
+	CartDeliveringToProducer
+	// CartReturningEmpty returns to the hub after depositing a delivery.
+	CartReturningEmpty
+	// CartFetchingInput is a producer-owned collector heading to an in-radius
+	// source building to pick up a needed input ware.
+	CartFetchingInput
+	// CartReturningWithInput carries the fetched input back to the owning
+	// producer's own inbox.
+	CartReturningWithInput
+)
+
+// CartKind distinguishes a hub cart (marketplace/harbor, moving goods to/from
+// island storage) from a producer's own collector cart (fetching inputs from
+// in-radius source buildings straight into its inbox).
+type CartKind int
+
+const (
+	CartHub CartKind = iota
+	CartProducerCollector
 )
 
 // CartComp describes a cart that transports goods.
+//
+// Carrying/CarryingWare/Amount hold collected output on a return trip;
+// DeliverWare/DeliverAmount hold the input-delivery job intent on the outbound
+// trip. A cart carries a single ware type per run.
 type CartComp struct {
-	State        CartState
-	OwnerID      ecs.EntityID
-	TargetID     ecs.EntityID
-	Path         []core.TileCoord
-	PathIdx      int
-	Progress     float64
-	Speed        float64
-	Carrying     core.WareType
-	CarryingWare string
-	Amount       float64
+	State         CartState
+	OwnerID       ecs.EntityID
+	TargetID      ecs.EntityID
+	Path          []core.TileCoord
+	PathIdx       int
+	Progress      float64
+	Speed         float64
+	Carrying      core.WareType
+	CarryingWare  string
+	Amount        float64
+	DeliverWare   string
+	DeliverAmount float64
+	// Kind selects the cart's behavior: CartHub (default) or
+	// CartProducerCollector. Appended for JSON forward-compatibility.
+	Kind CartKind
 }
 
 // ShipComp describes a ship entity.
@@ -153,6 +196,14 @@ type BuildRangeComp struct {
 // RoadComp marks a tile as a road.
 type RoadComp struct {
 	Connections uint8 // bit flags: 1=N, 2=E, 4=S, 8=W
+}
+
+// RoadConnectionComp records whether a building is reachable by road: true when
+// any tile orthogonally adjacent to its footprint holds a road. Carts (and
+// future road users like firefighters/doctors) only service connected
+// buildings. Recomputed whenever roads or buildings change.
+type RoadConnectionComp struct {
+	Connected bool
 }
 
 // SettlementComp tracks population on an island.

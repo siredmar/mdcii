@@ -1,6 +1,8 @@
 package game
 
 import (
+	"sort"
+
 	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 )
@@ -40,6 +42,44 @@ func (gs *GameState) RemoveIslandCapacityProvider(islandID int) {
 		res.Capacity = 0
 	}
 	ecs.SetComponent(gs.World, id, *res)
+}
+
+// AllWareNames returns every distinct resource that exists in the game economy:
+// the union of every producer's output and inputs, plus any ware already held
+// in island storage. Sorted alphabetically.
+func (gs *GameState) AllWareNames() []string {
+	set := make(map[string]struct{})
+	for _, id := range gs.World.Query("game.OriginalProductionComp") {
+		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		if prod.Produces != "" {
+			set[prod.Produces] = struct{}{}
+		}
+		for ware := range prod.Inputs {
+			if ware != "" {
+				set[ware] = struct{}{}
+			}
+		}
+	}
+	for _, id := range gs.World.Query("game.IslandResourceComp") {
+		res, ok := ecs.GetComponent[IslandResourceComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		for ware := range res.Wares {
+			if ware != "" {
+				set[ware] = struct{}{}
+			}
+		}
+	}
+	out := make([]string, 0, len(set))
+	for ware := range set {
+		out = append(out, ware)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // IslandResources returns the shared resource storage for an island.

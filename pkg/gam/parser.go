@@ -19,6 +19,7 @@ type GamParser struct {
 	Files    *files.Files
 	Chunks   []*chunks.Chunk
 	Islands5 []*chunks.Island5 // INSEL5
+	Kontor2  *chunks.Kontor2   // KONTOR2
 
 }
 
@@ -86,6 +87,12 @@ func (p *GamParser) Parse(b *buildings.Buildings) error {
 				return err
 			}
 			p.Islands5[len(p.Islands5)-1].AddIslandHouse(*i)
+		case "KONTOR2":
+			kontor2, err := chunks.NewKontor2(chunk)
+			if err != nil {
+				return err
+			}
+			p.Kontor2 = kontor2
 		}
 	}
 

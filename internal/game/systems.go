@@ -402,6 +402,8 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 
 func originalCartWareType(ware string) (core.WareType, bool) {
 	switch ware {
+	case "Tool", "Tools":
+		return core.Tools, true
 	case "Wood":
 		return core.Wood, true
 	case "Food":

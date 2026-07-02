@@ -49,7 +49,7 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 
 		canProduce := originalCanProduce(prod, res, islandRes)
 		prod.Active = canProduce
-		gs.setOriginalProductionAnimation(id, canProduce)
+		gs.setOriginalProductionAnimation(id, prod, canProduce)
 		if !canProduce || prod.Interval <= 0 {
 			prod.Elapsed = 0
 			ecs.SetComponent(gs.World, id, *prod)
@@ -72,12 +72,18 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 			if res.Capacity > 0 && res.Wares[prod.Produces] > res.Capacity {
 				res.Wares[prod.Produces] = res.Capacity
 			}
+			if prod.AnimationMode == AnimationOnProduce {
+				if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
+					vis.AnimationFrame++
+					ecs.SetComponent(gs.World, id, *vis)
+				}
+			}
 		}
 		prod.Active = originalCanProduce(prod, res, islandRes)
 		if !prod.Active {
 			prod.Elapsed = 0
 		}
-		gs.setOriginalProductionAnimation(id, prod.Active)
+		gs.setOriginalProductionAnimation(id, prod, prod.Active)
 		ecs.SetComponent(gs.World, id, *prod)
 		ecs.SetComponent(gs.World, id, *res)
 		if islandRes != nil && islandResID != 0 {
@@ -158,7 +164,14 @@ func consumeOriginalDeposit(prod *OriginalProductionComp) {
 	}
 }
 
-func (gs *GameState) setOriginalProductionAnimation(id ecs.EntityID, active bool) {
+func (gs *GameState) setOriginalProductionAnimation(id ecs.EntityID, prod *OriginalProductionComp, active bool) {
+	// Good-based producers advance one frame per unit produced (see
+	// UpdateOriginalProduction), so they must never carry BuildingAnimationComp
+	// or the time-based updater would drive their frames too.
+	if prod.AnimationMode == AnimationOnProduce {
+		gs.World.Remove(id, "game.BuildingAnimationComp")
+		return
+	}
 	if active {
 		gs.World.Set(id, BuildingAnimationComp{})
 		return

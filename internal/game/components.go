@@ -71,6 +71,18 @@ type BuildingResourceComp struct {
 	Capacity float64
 }
 
+// AnimationMode selects how a producer's sprite advances its frames.
+type AnimationMode int
+
+const (
+	// AnimationContinuous advances frames over time while the building is
+	// producing (mills, windmills — sails spin while working).
+	AnimationContinuous AnimationMode = iota
+	// AnimationOnProduce advances one frame per unit actually produced
+	// (smelter, foundry, toolmaker — sprite ticks with each output unit).
+	AnimationOnProduce
+)
+
 // OriginalProductionComp models decoded haeuser.cod production timing and inputs.
 type OriginalProductionComp struct {
 	Produces         string
@@ -81,6 +93,7 @@ type OriginalProductionComp struct {
 	Interval         float64
 	Elapsed          float64
 	Active           bool
+	AnimationMode    AnimationMode
 }
 
 // StorageComp holds ware storage (used by harbors, marketplaces, ships).

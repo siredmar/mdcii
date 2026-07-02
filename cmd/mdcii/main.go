@@ -1204,7 +1204,11 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 		if prod.Active {
 			status = "producing"
 		}
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s %s %.0f%%", status, prod.Produces, productionProgressPercent(prod)), x, y)
+		mode := "cont"
+		if prod.AnimationMode == game.AnimationOnProduce {
+			mode = "step"
+		}
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s %s %.0f%% [%s]", status, prod.Produces, productionProgressPercent(prod), mode), x, y)
 		y += 14
 	}
 	if res, ok := ecs.GetComponent[game.BuildingResourceComp](g.state.World, g.state.SelectedBuilding); ok {

@@ -16,15 +16,31 @@ type World struct {
 	nextID   EntityID
 	entities map[EntityID]map[reflect.Type]any
 	byType   map[reflect.Type]map[EntityID]bool
+	// typeByName caches reflect.Type lookups by their reflect string name so
+	// queries don't linearly scan byType on every call.
+	typeByName map[string]reflect.Type
 }
 
 // NewWorld creates a new empty ECS world.
 func NewWorld() *World {
 	return &World{
-		nextID:   1,
-		entities: make(map[EntityID]map[reflect.Type]any),
-		byType:   make(map[reflect.Type]map[EntityID]bool),
+		nextID:     1,
+		entities:   make(map[EntityID]map[reflect.Type]any),
+		byType:     make(map[reflect.Type]map[EntityID]bool),
+		typeByName: make(map[string]reflect.Type),
 	}
+}
+
+// registerType ensures a byType index and name cache entry exist for t.
+// Callers must hold the write lock.
+func (w *World) registerType(t reflect.Type) map[EntityID]bool {
+	set := w.byType[t]
+	if set == nil {
+		set = make(map[EntityID]bool)
+		w.byType[t] = set
+		w.typeByName[t.String()] = t
+	}
+	return set
 }
 
 // Spawn creates a new entity. Any components passed are attached using their
@@ -41,10 +57,7 @@ func (w *World) Spawn(components ...any) EntityID {
 	for _, c := range components {
 		t := reflect.TypeOf(c)
 		comps[t] = c
-		if w.byType[t] == nil {
-			w.byType[t] = make(map[EntityID]bool)
-		}
-		w.byType[t][id] = true
+		w.registerType(t)[id] = true
 	}
 
 	return id
@@ -89,10 +102,7 @@ func (w *World) Set(id EntityID, comp any) {
 	}
 	t := reflect.TypeOf(comp)
 	comps[t] = comp
-	if w.byType[t] == nil {
-		w.byType[t] = make(map[EntityID]bool)
-	}
-	w.byType[t][id] = true
+	w.registerType(t)[id] = true
 }
 
 // Remove detaches a component from an entity by reflected type name.
@@ -131,40 +141,35 @@ func (w *World) QueryUnsorted(typeNames ...string) []EntityID {
 		return nil
 	}
 
-	// Resolve type names to reflect.Type using the index.
-	types := make([]reflect.Type, 0, len(typeNames))
-	for _, name := range typeNames {
-		found := false
-		for t := range w.byType {
-			if t.String() == name {
-				types = append(types, t)
-				found = true
-				break
-			}
-		}
-		if !found {
+	// Resolve type names to their byType index sets via the name cache. If any
+	// requested type is unknown or empty, no entity can match.
+	sets := make([]map[EntityID]bool, 0, len(typeNames))
+	smallest := 0
+	for i, name := range typeNames {
+		t, ok := w.typeByName[name]
+		if !ok {
 			return nil // unknown type → no matches
 		}
-	}
-
-	// Start from the smallest index set.
-	smallest := types[0]
-	smallestLen := len(w.byType[smallest])
-	for _, t := range types[1:] {
-		if l := len(w.byType[t]); l < smallestLen {
-			smallest = t
-			smallestLen = l
+		set := w.byType[t]
+		if len(set) == 0 {
+			return nil
+		}
+		sets = append(sets, set)
+		if len(set) < len(sets[smallest]) {
+			smallest = i
 		}
 	}
 
-	var result []EntityID
-	for id := range w.byType[smallest] {
+	// Iterate the smallest set and keep entities present in every other set.
+	// Membership is a single map lookup per set (no per-entity component map).
+	result := make([]EntityID, 0, len(sets[smallest]))
+	for id := range sets[smallest] {
 		hasAll := true
-		for _, t := range types {
-			if t == smallest {
+		for i, set := range sets {
+			if i == smallest {
 				continue
 			}
-			if _, ok := w.entities[id][t]; !ok {
+			if !set[id] {
 				hasAll = false
 				break
 			}

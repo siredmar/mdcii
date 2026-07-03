@@ -1107,6 +1107,7 @@ func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
 	ownerID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 1},
 		IslandComp{IslandID: 1},
+		BuildRangeComp{Range: 8, CenterX: 1, CenterY: 1},
 	)
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
@@ -1130,6 +1131,7 @@ func TestCartDeliversInputToStarvedConnectedProducer(t *testing.T) {
 	ownerID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 1},
 		IslandComp{IslandID: 1},
+		BuildRangeComp{Range: 8, CenterX: 1, CenterY: 1},
 	)
 	gs.AddIslandCapacityProvider(1)
 	// Island holds an input the producer needs.

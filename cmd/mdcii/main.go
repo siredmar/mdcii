@@ -77,12 +77,16 @@ type Game struct {
 
 	// Influence-radius overlay context, recomputed each frame (see
 	// computeRadiusOverlay). When active, the covered area is outlined in white
-	// and everything outside it is shadowed grey. radiusR2 is the squared
-	// radius in tiles; the center is in map-tile coordinates.
-	radiusActive  bool
-	radiusCenterX float64
-	radiusCenterY float64
-	radiusR2      float64
+	// and everything outside it is shadowed grey. Coverage is measured as the
+	// distance from the building's footprint *edge* (the inclusive tile bounding
+	// box in map-tile coordinates), so the footprint itself is always covered and
+	// radius N reaches N tiles around it. radiusR2 is the squared radius in tiles.
+	radiusActive bool
+	radiusMinX   float64
+	radiusMinY   float64
+	radiusMaxX   float64
+	radiusMaxY   float64
+	radiusR2     float64
 }
 
 type tileKey struct {
@@ -123,12 +127,26 @@ func NewGame(opts GameOptions) *Game {
 		log.Fatalln("Error:", err)
 	}
 
+	// Load the original building catalog once and inject the real cod
+	// coverage radii into the core building defs before anything reads them.
+	catalog, err := originalsave.LoadBuildingCatalog(opts.OriginalGameDir)
+	if err != nil {
+		log.Fatalln("Error loading building catalog:", err)
+	}
+	originalsave.ApplyBuildingRadii(catalog)
+	log.Printf("cod coverage radii: Harbor=%d Marketplace=%d House=%d FisherHut=%d Woodcutter=%d",
+		core.BuildingDefs[core.Harbor].Production.Radius,
+		core.BuildingDefs[core.Marketplace].Production.Radius,
+		core.BuildingDefs[core.House].Production.Radius,
+		core.BuildingDefs[core.FisherHut].Production.Radius,
+		core.BuildingDefs[core.Woodcutter].Production.Radius)
+
 	var state *game.GameState
 	if opts.OriginalSave != "" {
-		state, err = originalsave.LoadGameState(originalsave.Options{
+		state, err = originalsave.LoadGameStateWithCatalog(originalsave.Options{
 			GameDir: opts.OriginalGameDir,
 			GamPath: opts.OriginalSave,
-		})
+		}, catalog)
 		if err != nil {
 			log.Fatalln("Error loading original savegame:", err)
 		}
@@ -1204,32 +1222,56 @@ func (g *Game) drawAtlasBuildPreview(screen *ebiten.Image, tx, ty int, canPlace 
 	screen.DrawImage(img, op)
 }
 
-// defaultInfluenceRadius is the coverage radius (in tiles) shown for buildings
-// that do not define an explicit build range (houses, producers, ...).
+// defaultInfluenceRadius is a last-resort display fallback (in tiles) for
+// buildings whose type carries radius 0 — e.g. an imported building with no cod
+// radius. Every player-placeable type now has a real cod radius in
+// core.BuildingDefs, so this is rarely hit.
 const defaultInfluenceRadius = 8.0
 
 // influenceRadius returns the coverage radius (in tiles) to visualize for a
-// building type. Hubs use their configured build range; everything else falls
-// back to defaultInfluenceRadius. An explicit override (>0) always wins.
+// building type. It prefers an explicit per-entity override (>0), then the
+// type's cod radius from core.BuildingDefs, and only falls back to
+// defaultInfluenceRadius when neither is set.
 func influenceRadius(btype core.BuildingType, override float64) float64 {
 	if override > 0 {
 		return override
 	}
-	if def, ok := core.BuildingDefs[btype]; ok && def.BuildRange > 0 {
-		return float64(def.BuildRange)
+	if def, ok := core.BuildingDefs[btype]; ok && def.Production.Radius > 0 {
+		return float64(def.Production.Radius)
 	}
+	// defaultInfluenceRadius is display-only: buildings with radius 0 still get a
+	// coverage hint in the overlay.
 	return defaultInfluenceRadius
 }
 
+// buildingCoverageRadius returns the coverage radius (in tiles) to display for an
+// existing building entity. The per-entity BuildRangeComp is authoritative: it
+// carries the building's real cod radius (set for player-placed buildings and
+// for every imported building). Imported/original buildings are all typed
+// core.House by the importer, so their type radius is meaningless — absent a
+// BuildRangeComp their true coverage is 0. Only genuinely type-driven
+// player-placed buildings fall back to the type radius.
+func (g *Game) buildingCoverageRadius(id ecs.EntityID, btype core.BuildingType) float64 {
+	if br, ok := ecs.GetComponent[game.BuildRangeComp](g.state.World, id); ok && br.Range > 0 {
+		return float64(br.Range)
+	}
+	if _, ok := ecs.GetComponent[game.OriginalBuildingComp](g.state.World, id); ok {
+		return 0
+	}
+	return influenceRadius(btype, 0)
+}
+
 // computeRadiusOverlay determines whether an influence-radius overlay should be
-// shown this frame and, if so, records its center (map-tile coordinates) and
-// squared radius. Shown for the current build preview (build mode) and for the
-// selected building (normal mode). Must run before drawActors so out-of-radius
-// sprites can be shadowed.
+// shown this frame and, if so, records the building's footprint bounding box
+// (inclusive, in map-tile coordinates) and squared radius. Coverage is measured
+// from the footprint edge, so the footprint is always covered and radius N
+// reaches N tiles around it. Shown for the current build preview (build mode)
+// and for the selected building (normal mode). Must run before drawActors so
+// out-of-radius sprites can be shadowed.
 func (g *Game) computeRadiusOverlay() {
 	g.radiusActive = false
 
-	var centerX, centerY, radius float64
+	var minX, minY, maxX, maxY, radius float64
 	switch {
 	case g.state.Mode == game.ModeBuild && !g.isMouseOnUI():
 		mx, my := ebiten.CursorPosition()
@@ -1239,8 +1281,8 @@ func (g *Game) computeRadiusOverlay() {
 		tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 		def := core.BuildingDefs[g.state.SelectedBuildingType]
 		pw, ph := game.RotatedFootprint(def.Width, def.Height, g.state.BuildRotation)
-		centerX = float64(tx) + float64(pw)/2 - 0.5
-		centerY = float64(ty) + float64(ph)/2 - 0.5
+		minX, minY = float64(tx), float64(ty)
+		maxX, maxY = float64(tx+pw-1), float64(ty+ph-1)
 		radius = influenceRadius(g.state.SelectedBuildingType, 0)
 
 	case g.state.SelectedBuilding != 0:
@@ -1252,13 +1294,9 @@ func (g *Game) computeRadiusOverlay() {
 		if !ok || bc.Type == core.Road {
 			return
 		}
-		centerX = float64(pos.X) + float64(bc.Width)/2 - 0.5
-		centerY = float64(pos.Y) + float64(bc.Height)/2 - 0.5
-		override := 0.0
-		if br, ok := ecs.GetComponent[game.BuildRangeComp](g.state.World, g.state.SelectedBuilding); ok && br.Range > 0 {
-			override = float64(br.Range)
-		}
-		radius = influenceRadius(bc.Type, override)
+		minX, minY = float64(pos.X), float64(pos.Y)
+		maxX, maxY = float64(pos.X+bc.Width-1), float64(pos.Y+bc.Height-1)
+		radius = g.buildingCoverageRadius(g.state.SelectedBuilding, bc.Type)
 
 	default:
 		return
@@ -1268,20 +1306,43 @@ func (g *Game) computeRadiusOverlay() {
 		return
 	}
 	g.radiusActive = true
-	g.radiusCenterX = centerX
-	g.radiusCenterY = centerY
-	g.radiusR2 = radius * radius
+	g.radiusMinX = minX
+	g.radiusMinY = minY
+	g.radiusMaxX = maxX
+	g.radiusMaxY = maxY
+	// Add a small bonus so the circular boundary rounds outward and pulls in the
+	// corner-diagonal tiles (distance ~1.41 from the footprint) that pure
+	// euclidean edge distance would otherwise clip. Keeps the shape round without
+	// squaring it off.
+	effective := radius + radiusCornerBonus
+	g.radiusR2 = effective * effective
 }
 
-// pointInRadius reports whether a point in map-tile coordinates lies within the
-// active influence radius. Safe to call when no overlay is active (returns
+// radiusCornerBonus widens the coverage boundary slightly so diagonal
+// corner-adjacent tiles are included (see computeRadiusOverlay).
+const radiusCornerBonus = 0.5
+
+// pointInRadius reports whether a tile at map-tile coordinates lies within the
+// active influence radius, measured as the distance from the footprint edge
+// (the stored bounding box). Tiles on the footprint have distance 0; radius N
+// reaches N tiles around it. Safe to call when no overlay is active (returns
 // true, so nothing is shadowed).
 func (g *Game) pointInRadius(mx, my float64) bool {
 	if !g.radiusActive {
 		return true
 	}
-	dx := mx - g.radiusCenterX
-	dy := my - g.radiusCenterY
+	dx := 0.0
+	if mx < g.radiusMinX {
+		dx = g.radiusMinX - mx
+	} else if mx > g.radiusMaxX {
+		dx = mx - g.radiusMaxX
+	}
+	dy := 0.0
+	if my < g.radiusMinY {
+		dy = g.radiusMinY - my
+	} else if my > g.radiusMaxY {
+		dy = my - g.radiusMaxY
+	}
 	return dx*dx+dy*dy <= g.radiusR2
 }
 
@@ -1415,6 +1476,11 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 			status = "road-connected"
 		}
 		ebitenutil.DebugPrintAt(screen, status, x, y)
+		y += 14
+	}
+	if bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, g.state.SelectedBuilding); ok && bc.Type != core.Road {
+		radius := g.buildingCoverageRadius(g.state.SelectedBuilding, bc.Type)
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Coverage radius: %.0f", radius), x, y)
 		y += 14
 	}
 	if prod, ok := ecs.GetComponent[game.OriginalProductionComp](g.state.World, g.state.SelectedBuilding); ok {

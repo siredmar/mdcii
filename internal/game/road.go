@@ -35,6 +35,7 @@ func (gs *GameState) PlaceRoad(x, y int) ecs.EntityID {
 	if gs.roadIndex != nil {
 		gs.roadIndex[core.TileCoord{X: x, Y: y}] = id
 	}
+	gs.invalidateHubReach()
 	gs.updateRoadConnections(x, y)
 	gs.refreshRoadConnectionsNear(x, y)
 	return id
@@ -50,6 +51,7 @@ func (gs *GameState) DeleteRoad(x, y int) {
 	if gs.roadIndex != nil {
 		delete(gs.roadIndex, core.TileCoord{X: x, Y: y})
 	}
+	gs.invalidateHubReach()
 	gs.updateRoadConnections(x, y)
 	gs.refreshRoadConnectionsNear(x, y)
 }

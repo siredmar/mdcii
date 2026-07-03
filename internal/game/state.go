@@ -54,6 +54,12 @@ type GameState struct {
 	// UpdateBuildingAnimations only pays for a component read/write when a frame
 	// actually advances instead of every tick for every animated building.
 	animTimers map[ecs.EntityID]*buildingAnimTimer
+
+	// hubReach caches, per hub building, the set of road tiles reachable from
+	// that hub's footprint. Used to decide which producers a hub's carts can
+	// service (road connectivity, not a Euclidean radius). Invalidated whenever
+	// the road network changes; rebuilt lazily.
+	hubReach map[ecs.EntityID]map[core.TileCoord]bool
 }
 
 // buildingAnimTimer holds the per-building elapsed accumulator and cached frame
@@ -169,6 +175,7 @@ func (gs *GameState) DetectIslands() {
 // Call after LoadGame or an original-save import, where roads are spawned
 // directly rather than through PlaceRoad.
 func (gs *GameState) RebuildRoadIndex() {
+	gs.invalidateHubReach()
 	gs.roadIndex = make(map[core.TileCoord]ecs.EntityID)
 	for _, id := range gs.World.Query("game.PositionComp", "game.RoadComp") {
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)

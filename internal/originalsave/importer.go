@@ -26,21 +26,22 @@ func LoadGameState(opts Options) (*game.GameState, error) {
 		return nil, fmt.Errorf("original savegame path is required")
 	}
 
-	f := files.CreateInstance(opts.GameDir)
-	haeuserPath, err := f.FindPathForFile("haeuser.cod")
+	buildingCatalog, err := LoadBuildingCatalog(opts.GameDir)
 	if err != nil {
 		return nil, err
 	}
-	haeuserCod, err := cod.NewCod(haeuserPath, true)
-	if err != nil {
-		return nil, err
+	return LoadGameStateWithCatalog(opts, buildingCatalog)
+}
+
+// LoadGameStateWithCatalog imports an original savegame using an already-loaded
+// building catalog, so callers that need the catalog for other purposes (e.g.
+// injecting cod-driven radii) do not have to parse haeuser.cod twice.
+func LoadGameStateWithCatalog(opts Options, buildingCatalog *buildingscod.Buildings) (*game.GameState, error) {
+	if opts.GamPath == "" {
+		return nil, fmt.Errorf("original savegame path is required")
 	}
-	if err := haeuserCod.Parse(); err != nil {
-		return nil, err
-	}
-	buildingCatalog, err := buildingscod.NewBuildings(haeuserCod)
-	if err != nil {
-		return nil, err
+	if buildingCatalog == nil {
+		return nil, fmt.Errorf("building catalog is required")
 	}
 
 	parser, err := gam.NewParser()
@@ -56,6 +57,64 @@ func LoadGameState(opts Options) (*game.GameState, error) {
 	return GameStateFromParser(parser, buildingCatalog), nil
 }
 
+// LoadBuildingCatalog parses haeuser.cod from the original game directory into
+// the decoded building catalog. Used by both the savegame-import path and the
+// new-game path to obtain cod-driven gameplay values.
+func LoadBuildingCatalog(gameDir string) (*buildingscod.Buildings, error) {
+	if gameDir == "" {
+		return nil, fmt.Errorf("original game directory is required")
+	}
+	f := files.CreateInstance(gameDir)
+	haeuserPath, err := f.FindPathForFile("haeuser.cod")
+	if err != nil {
+		return nil, err
+	}
+	haeuserCod, err := cod.NewCod(haeuserPath, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := haeuserCod.Parse(); err != nil {
+		return nil, err
+	}
+	return buildingscod.NewBuildings(haeuserCod)
+}
+
+// buildingRadiusCODIDs is the single source of truth mapping each
+// player-placeable core.BuildingType to its raw haeuser.cod tile id, so
+// ApplyBuildingRadii can inject each type's real coverage radius.
+//
+// The hubs are matched by id rather than by BuildSample scan: BuildSample=
+// Warehouse is non-unique (small storage warehouses share it with a radius of
+// 5), and id 2101 is the real trading-post Kontor. Matching on the concrete id
+// avoids that radius-5 ambiguity.
+var buildingRadiusCODIDs = map[core.BuildingType]int{
+	core.Harbor:      2101,
+	core.Marketplace: 809,
+	core.House:       605,
+	core.FisherHut:   1075,
+	core.Woodcutter:  2001,
+}
+
+// ApplyBuildingRadii injects the real cod coverage radius for every
+// player-placeable building type into the core building definitions, using the
+// buildingRadiusCODIDs map as the type→cod-id source of truth. A zero or
+// missing cod value is ignored, keeping the compile-time fallback in
+// core.BuildingDefs; a non-zero cod value always wins.
+func ApplyBuildingRadii(catalog *buildingscod.Buildings) {
+	if catalog == nil {
+		return
+	}
+	for t, id := range buildingRadiusCODIDs {
+		b, err := catalog.GetBuilding(id)
+		if err != nil || b == nil {
+			continue
+		}
+		if r := b.HouseProduction.Radius; r > 0 {
+			core.SetBuildingRadius(t, r)
+		}
+	}
+}
+
 func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Buildings) *game.GameState {
 	gameMap := newMapForIslands(parser.Islands5)
 	for _, island := range parser.Islands5 {
@@ -63,7 +122,6 @@ func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Bu
 	}
 
 	state := game.NewGameStateWithOptions(gameMap, game.GameStateOptions{SpawnForestTrees: false})
-	addImportedBuildRange(state)
 	for _, island := range parser.Islands5 {
 		spawnIslandVisuals(state, island, buildingCatalog)
 	}
@@ -73,17 +131,6 @@ func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Bu
 	state.RebuildRoadIndex()
 	state.RefreshRoadConnections()
 	return state
-}
-
-func addImportedBuildRange(state *game.GameState) {
-	if state.Map.Width <= 0 || state.Map.Height <= 0 {
-		return
-	}
-	state.World.Spawn(game.BuildRangeComp{
-		Range:   max(state.Map.Width, state.Map.Height),
-		CenterX: state.Map.Width / 2,
-		CenterY: state.Map.Height / 2,
-	})
 }
 
 func newMapForIslands(islands []*chunks.Island5) *mapgen.GameMap {
@@ -204,7 +251,18 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			}
 			id := state.World.Spawn(components...)
 			if providerType, ok := originalCapacityProviderType(codBuilding); ok {
-				state.ConfigureCapacityProviderBuilding(id, islandID, wx, wy, drawW, drawH, providerType)
+				state.ConfigureCapacityProviderBuilding(id, islandID, wx, wy, drawW, drawH, providerType, codBuilding.HouseProduction.Radius)
+			} else if !isRoad && codBuilding.HouseProduction.Radius > 0 {
+				// Every imported building projects its own cod coverage radius, not
+				// the core.House default: the importer types all non-road buildings
+				// as core.House, so only a per-entity BuildRangeComp carrying the
+				// building's real HouseProduction.Radius yields the correct overlay
+				// when it is clicked. Hubs get their BuildRangeComp above.
+				state.World.Set(id, game.BuildRangeComp{
+					Range:   codBuilding.HouseProduction.Radius,
+					CenterX: wx + drawW/2,
+					CenterY: wy + drawH/2,
+				})
 			}
 		}
 	}

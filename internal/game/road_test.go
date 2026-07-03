@@ -111,7 +111,6 @@ func TestFindPathDisconnectedReturnsNil(t *testing.T) {
 
 func TestBuildingRoadConnectivityByEdge(t *testing.T) {
 	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.World.Spawn(BuildRangeComp{Range: 20, CenterX: 5, CenterY: 5})
 
 	// Marketplace footprint at (4,4): 4 wide x 3 high -> x=4..7, y=4..6.
 	id := gs.PlaceBuildingRotated(core.Marketplace, 4, 4, 0)
@@ -136,7 +135,6 @@ func TestBuildingRoadConnectivityByEdge(t *testing.T) {
 
 func TestBuildingNotConnectedWhenRoadOnlyDiagonal(t *testing.T) {
 	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
-	gs.World.Spawn(BuildRangeComp{Range: 20, CenterX: 5, CenterY: 5})
 	id := gs.PlaceBuilding(core.Woodcutter, 4, 4) // 2x2 at (4,4)-(5,5)
 
 	// Diagonal-only road at (6,6): touches the corner (5,5) diagonally, not an edge.
@@ -154,7 +152,6 @@ func TestBuildingNotConnectedWhenRoadOnlyDiagonal(t *testing.T) {
 
 func TestFindRoadPathBetweenBuildingsChoosesShortestEdge(t *testing.T) {
 	gs := NewGameState(testMap(20, 12, mapgen.TileGrass))
-	gs.World.Spawn(BuildRangeComp{Range: 40, CenterX: 10, CenterY: 6})
 
 	// Owner 1x1 building at (2,5) (spawn minimal, like a hub).
 	ownerID := gs.World.Spawn(

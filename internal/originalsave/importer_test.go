@@ -111,9 +111,6 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if generatedTrees := countBuildingType(state, core.Tree); generatedTrees != 0 {
 		t.Fatalf("generated tree entities = %d, want 0", generatedTrees)
 	}
-	if !state.IsInBuildRange(3, 4) {
-		t.Fatal("imported island tile is outside build range")
-	}
 	if !state.CanPlaceBuilding(core.Woodcutter, 3, 5) {
 		t.Fatal("woodcutter should be placeable over non-blocking imported ground visuals")
 	}
@@ -469,6 +466,56 @@ func TestImportedBuildingIsClickableAcrossFullFootprint(t *testing.T) {
 	}
 	if got, found := state.GetBuildingAtTile(5, 4); found {
 		t.Fatalf("tile outside imported footprint returned %d", got)
+	}
+}
+
+func TestImportedBuildingsCarryOwnCoverageRadius(t *testing.T) {
+	// The importer types every non-road building as core.House, so each imported
+	// building must carry its own cod HouseProduction.Radius as a per-entity
+	// BuildRangeComp — otherwise clicking any imported building would show the
+	// House type default instead of its real reach. Two residences with
+	// different cod radii, plus a radius-0 decorative building.
+	island := &chunks.Island5{}
+	island.Width = 3
+	island.Height = 1
+	fields := []chunks.Field{
+		{Id: 605, Posx: 0, Posy: 0},
+		{Id: 617, Posx: 1, Posy: 0},
+		{Id: 901, Posx: 2, Posy: 0},
+	}
+	island.Layers.Top = &chunks.IslandHouse{
+		Size:   chunks.IslandDimensions{Width: 3, Height: 1},
+		Fields: fields,
+	}
+	catalog := &buildingscod.Buildings{
+		Buildings: map[int]*buildingscod.Building{
+			605: {Id: 605, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1},
+				HouseProduction: buildingscod.HouseProductionType{Radius: 6}},
+			617: {Id: 617, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1},
+				HouseProduction: buildingscod.HouseProductionType{Radius: 12}},
+			901: {Id: 901, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1},
+				HouseProduction: buildingscod.HouseProductionType{Radius: 0}},
+		},
+	}
+
+	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
+
+	house6 := entityForOriginalCODID(t, state, 605)
+	if br, ok := ecs.GetComponent[game.BuildRangeComp](state.World, house6); !ok || br.Range != 6 {
+		t.Fatalf("cod 605 build range = %+v ok=%v, want range 6", br, ok)
+	}
+	house12 := entityForOriginalCODID(t, state, 617)
+	br, ok := ecs.GetComponent[game.BuildRangeComp](state.World, house12)
+	if !ok || br.Range != 12 {
+		t.Fatalf("cod 617 build range = %+v ok=%v, want range 12", br, ok)
+	}
+	if br.CenterX != 1 || br.CenterY != 0 {
+		t.Fatalf("cod 617 build range center = %d,%d, want 1,0", br.CenterX, br.CenterY)
+	}
+	// A radius-0 building must not carry a BuildRangeComp (its coverage is 0).
+	decorative := entityForOriginalCODID(t, state, 901)
+	if _, ok := ecs.GetComponent[game.BuildRangeComp](state.World, decorative); ok {
+		t.Fatal("radius-0 imported building should not carry a BuildRangeComp")
 	}
 }
 

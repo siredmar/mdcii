@@ -54,23 +54,43 @@ const (
 	Tree
 )
 
+// BuildingProduction holds gameplay values taken over from the original
+// haeuser.cod HouseProductionType, adopted field-by-field as needed.
+type BuildingProduction struct {
+	Radius int // influence/build radius in tiles (cod HAUS_PRODTYP Radius)
+}
+
 type BuildingDef struct {
 	Type       BuildingType
 	Name       string
 	Width      int
 	Height     int
-	BuildRange int
+	Production BuildingProduction
 	MaxCarts   int
 }
 
 var BuildingDefs = map[BuildingType]BuildingDef{
-	Harbor:      {Type: Harbor, Name: "Harbor", Width: 2, Height: 3, BuildRange: 10, MaxCarts: 2},
-	Marketplace: {Type: Marketplace, Name: "Marketplace", Width: 4, Height: 3, BuildRange: 8, MaxCarts: 1},
-	House:       {Type: House, Name: "House", Width: 2, Height: 2},
-	FisherHut:   {Type: FisherHut, Name: "Fisher Hut", Width: 1, Height: 1},
-	Woodcutter:  {Type: Woodcutter, Name: "Woodcutter", Width: 2, Height: 2},
+	// Production.Radius holds the real coverage radius (Einzugsbereich) from the
+	// original haeuser.cod: Kontor/Markt reach farthest, houses and producers
+	// less. These are used directly for player-placed buildings and act as the
+	// fallback when cod injection is skipped. ApplyBuildingRadii overrides them
+	// from the live catalog when it supplies a non-zero value.
+	Harbor:      {Type: Harbor, Name: "Harbor", Width: 2, Height: 3, Production: BuildingProduction{Radius: 16}, MaxCarts: 2},
+	Marketplace: {Type: Marketplace, Name: "Marketplace", Width: 4, Height: 3, Production: BuildingProduction{Radius: 15}, MaxCarts: 1},
+	House:       {Type: House, Name: "House", Width: 2, Height: 2, Production: BuildingProduction{Radius: 6}},
+	FisherHut:   {Type: FisherHut, Name: "Fisher Hut", Width: 1, Height: 1, Production: BuildingProduction{Radius: 5}},
+	Woodcutter:  {Type: Woodcutter, Name: "Woodcutter", Width: 2, Height: 2, Production: BuildingProduction{Radius: 3}},
 	Road:        {Type: Road, Name: "Road", Width: 1, Height: 1},
 	Tree:        {Type: Tree, Name: "Tree", Width: 1, Height: 1},
+}
+
+// SetBuildingRadius injects the influence/build radius for a building type at
+// runtime, so core can be driven by the original cod catalog without importing
+// pkg/cod.
+func SetBuildingRadius(t BuildingType, radius int) {
+	def := BuildingDefs[t]
+	def.Production.Radius = radius
+	BuildingDefs[t] = def
 }
 
 type WareSlot struct {

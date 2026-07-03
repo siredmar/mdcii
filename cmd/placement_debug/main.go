@@ -123,8 +123,8 @@ func debugAtlasFrame(atlasObj *atlaspkg.TextureAtlas, atlasID, rot int) (image.I
 }
 
 func drawDebugDiamond(dst *image.RGBA, x, y int, clr color.RGBA) {
-	const hw = core.TileWidth / 2
-	const hh = core.TileHeight / 2
+	hw := core.TileWidth / 2
+	hh := core.TileHeight / 2
 	for py := y; py <= y+core.TileHeight; py++ {
 		for px := x - hw; px <= x+hw; px++ {
 			dx := absInt(px - x)

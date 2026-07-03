@@ -60,32 +60,58 @@ var rootCmd = &cobra.Command{
 			os.Exit(1)
 		}
 
-		gfxStadtfldBshPath, err := files.Instance().FindPathForFile("gfx/stadtfld.bsh")
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
 		buildings, err := buildingsCod.NewBuildings(haeuserCod)
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
 
-		gfxStadtfldBsh, err := bsh.NewPng(bsh.WithFile(gfxStadtfldBshPath), bsh.WithConvertAll())
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
+		// The original game ships three tilesets, one per zoom level, each in its
+		// own directory with a differently sized stadtfld.bsh: GFX (64x32, the
+		// large default), MGFX (32x16, medium) and SGFX (16x8, small). We build a
+		// separate texture atlas per tileset so the engine can switch between them.
+		//
+		// The lookup uses a leading "/" so the "gfx/" search does not also match
+		// "mgfx/" or "sgfx/" via substring.
+		tilesets := []struct {
+			name      string // atlas name / bundled file prefix
+			bshSearch string // path fragment locating that tileset's stadtfld.bsh
+			tileW     int
+			tileH     int
+		}{
+			{name: "gfx-stadtfld", bshSearch: "/gfx/stadtfld.bsh", tileW: 64, tileH: 32},
+			{name: "mgfx-stadtfld", bshSearch: "/mgfx/stadtfld.bsh", tileW: 32, tileH: 16},
+			{name: "sgfx-stadtfld", bshSearch: "/sgfx/stadtfld.bsh", tileW: 16, tileH: 8},
 		}
-		gfxAtlas, err := atlas.New(4096, 4096, buildings, atlas.WithOutputDir(outputDir), atlas.WithName("gfx-stadtfld"), atlas.WithImages(gfxStadtfldBsh))
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
+
+		for _, ts := range tilesets {
+			bshPath, err := files.Instance().FindPathForFile(ts.bshSearch)
+			if err != nil {
+				fmt.Printf("skipping %s: %v\n", ts.name, err)
+				continue
+			}
+			stadtfldBsh, err := bsh.NewPng(bsh.WithFile(bshPath), bsh.WithConvertAll())
+			if err != nil {
+				fmt.Println(err)
+				os.Exit(1)
+			}
+			tsAtlas, err := atlas.New(4096, 4096, buildings,
+				atlas.WithOutputDir(outputDir),
+				atlas.WithName(ts.name),
+				atlas.WithImages(stadtfldBsh),
+				atlas.WithTileSize(ts.tileW, ts.tileH),
+			)
+			if err != nil {
+				fmt.Println(err)
+				os.Exit(1)
+			}
+			if err := tsAtlas.Export(); err != nil {
+				fmt.Println(err)
+				os.Exit(1)
+			}
+			fmt.Printf("generated atlas %s (%dx%d tiles) from %s\n", ts.name, ts.tileW, ts.tileH, bshPath)
 		}
-		err = gfxAtlas.Export()
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
+
 		buildingCatalogPath := filepath.Join(outputDir, "gfx-stadtfld-buildings.json")
 		buildingCatalog, err := json.MarshalIndent(buildings.BuildingsVector, "", "  ")
 		if err != nil {

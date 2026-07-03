@@ -1,9 +1,59 @@
 package core
 
-const (
+// TileWidth and TileHeight are the isometric tile dimensions in pixels for the
+// active tileset. They default to the large "gfx" tileset (64x32) and are
+// switched at startup via SetTileset before any rendering happens. They are
+// package variables (not constants) so the original game's three zoom-level
+// tilesets can be selected at runtime.
+var (
 	TileWidth  = 64
 	TileHeight = 32
 )
+
+// Tileset identifies one of the original game's three tilesets, which the
+// original used as fixed zoom levels. Each has its own texture atlas and tile
+// size: gfx is the large default, mgfx medium, sgfx small.
+type Tileset string
+
+const (
+	TilesetGfx  Tileset = "gfx"
+	TilesetMgfx Tileset = "mgfx"
+	TilesetSgfx Tileset = "sgfx"
+)
+
+// tilesetDims maps each tileset to its isometric tile dimensions (pixels).
+var tilesetDims = map[Tileset][2]int{
+	TilesetGfx:  {64, 32},
+	TilesetMgfx: {32, 16},
+	TilesetSgfx: {16, 8},
+}
+
+// ParseTileset validates a tileset name and returns the corresponding Tileset.
+// The second return is false for an unknown name.
+func ParseTileset(name string) (Tileset, bool) {
+	t := Tileset(name)
+	if _, ok := tilesetDims[t]; ok {
+		return t, true
+	}
+	return "", false
+}
+
+// AtlasName returns the bundled texture-atlas name/prefix for the tileset
+// (e.g. "gfx-stadtfld").
+func (t Tileset) AtlasName() string {
+	return string(t) + "-stadtfld"
+}
+
+// SetTileset switches the active tile dimensions to those of the given tileset.
+// It must be called once at startup, before any tile projection or rendering,
+// since TileWidth/TileHeight are read throughout the render path. Unknown
+// tilesets leave the current dimensions unchanged.
+func SetTileset(t Tileset) {
+	if dims, ok := tilesetDims[t]; ok {
+		TileWidth = dims[0]
+		TileHeight = dims[1]
+	}
+}
 
 type WareType int
 

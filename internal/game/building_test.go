@@ -134,6 +134,50 @@ func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
 	}
 }
 
+func TestOnProduceAnimationRollsBackWithOutboxCollection(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	ownerID := gs.World.Spawn(IslandComp{IslandID: 1})
+	gs.World.Spawn(IslandResourceComp{
+		IslandID:  1,
+		Wares:     map[string]float64{"Wood": 47},
+		Capacity:  50,
+		Providers: 1,
+	})
+	id := gs.World.Spawn(
+		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 0.1},
+		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 5},
+		OriginalProductionComp{
+			Produces:       "Wood",
+			ProduceAmount:  1,
+			Interval:       8,
+			AnimationMode:  AnimationOnProduce,
+			AnimationSteps: 5,
+		},
+	)
+
+	prod, _ := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	gs.syncOriginalProductionAnimationFrame(id, prod, res)
+
+	cart := &CartComp{OwnerID: ownerID, TargetID: id, Amount: 3}
+	gs.cartPickupOriginalGoods(cart)
+
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building resources after collection")
+	}
+	if got := res.Outbox["Wood"]; got != 2 {
+		t.Fatalf("wood outbox after collection = %.0f, want 2", got)
+	}
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building visual after collection")
+	}
+	if vis.AnimationFrame != 2 {
+		t.Fatalf("on-produce frame after collection = %d, want 2", vis.AnimationFrame)
+	}
+}
+
 func TestLoadBuildingVisualCatalogOverridesDefaults(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "building-visuals.json")

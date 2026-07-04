@@ -102,6 +102,7 @@ type OriginalProductionComp struct {
 	Elapsed          float64
 	Active           bool
 	AnimationMode    AnimationMode
+	AnimationSteps   int
 	// Radius is the decoded haeuser.cod reach radius: the tile distance within
 	// which this building can reach others. A producing factory uses it to find
 	// source buildings it can collect inputs from; a marketplace/harbor uses it

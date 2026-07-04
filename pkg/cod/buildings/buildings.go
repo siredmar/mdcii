@@ -268,9 +268,13 @@ func processWegspeed(valueArray *cod.ArrayValue) []int {
 	return result
 }
 
+const (
+	TIMENEVER = -1
+)
+
 func processAnimTime(value *cod.Variable) int {
 	if value.GetValueString() == "TIMENEVER" {
-		return -1
+		return TIMENEVER
 	}
 	return int(value.GetValueInt())
 }

@@ -120,10 +120,10 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 
 	case core.Woodcutter:
 		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-			codID:       2001,
-			kind:        "Building",
-			buildSample: "Standard",
-			produces:    "Wood",
+			codID:         2001,
+			kind:          "Building",
+			buildSample:   "Standard",
+			produces:      "Wood",
 			produceAmount: 1,
 			// Atlas 2001 has 4 animation frames; in OnProduce mode the sprite
 			// advances one frame per produced unit, so cap stock at the frame
@@ -167,6 +167,7 @@ type placedOriginalProduction struct {
 	interval               float64
 	animationFrameDuration float64
 	animationMode          AnimationMode
+	animationSteps         int
 	radius                 float64
 }
 
@@ -189,12 +190,13 @@ func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedO
 		Capacity: recipe.capacity,
 	})
 	gs.World.Set(id, OriginalProductionComp{
-		Produces:      recipe.produces,
-		ProduceAmount: recipe.produceAmount,
-		Inputs:        make(map[string]float64),
-		Interval:      recipe.interval,
-		AnimationMode: recipe.animationMode,
-		Radius:        recipe.radius,
+		Produces:       recipe.produces,
+		ProduceAmount:  recipe.produceAmount,
+		Inputs:         make(map[string]float64),
+		Interval:       recipe.interval,
+		AnimationMode:  recipe.animationMode,
+		AnimationSteps: recipe.animationSteps,
+		Radius:         recipe.radius,
 	})
 }
 

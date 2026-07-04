@@ -53,7 +53,7 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 		// wired up.
 		fallback := gs.DebugInfiniteResources
 		if fallback {
-			debugReplenishOriginalProduction(prod, res)
+			debugReplenishOriginalProduction(prod, res, true)
 		}
 
 		canProduce := originalCanProduce(prod, res, islandRes, fallback)
@@ -61,6 +61,7 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 		gs.setOriginalProductionAnimation(id, prod, canProduce)
 		if !canProduce || prod.Interval <= 0 {
 			prod.Elapsed = 0
+			gs.syncOriginalProductionAnimationFrame(id, prod, res)
 			ecs.SetComponent(gs.World, id, *prod)
 			ecs.SetComponent(gs.World, id, *res)
 			if islandRes != nil && islandResID != 0 {
@@ -72,7 +73,7 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 		prod.Elapsed += dt
 		for prod.Elapsed >= prod.Interval {
 			if fallback {
-				debugReplenishOriginalProduction(prod, res)
+				debugReplenishOriginalProduction(prod, res, true)
 			}
 			if !originalCanProduce(prod, res, islandRes, fallback) {
 				break
@@ -88,20 +89,18 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 				res.Outbox[prod.Produces] = res.Capacity
 			}
 			if prod.AnimationMode == AnimationOnProduce {
-				if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
-					vis.AnimationFrame++
-					ecs.SetComponent(gs.World, id, *vis)
-				}
+				gs.syncOriginalProductionAnimationFrame(id, prod, res)
 			}
 		}
 		if fallback {
-			debugReplenishOriginalProduction(prod, res)
+			debugReplenishOriginalProduction(prod, res, false)
 		}
 		prod.Active = originalCanProduce(prod, res, islandRes, fallback)
 		if !prod.Active {
 			prod.Elapsed = 0
 		}
 		gs.setOriginalProductionAnimation(id, prod, prod.Active)
+		gs.syncOriginalProductionAnimationFrame(id, prod, res)
 		ecs.SetComponent(gs.World, id, *prod)
 		ecs.SetComponent(gs.World, id, *res)
 		if islandRes != nil && islandResID != 0 {
@@ -119,9 +118,10 @@ func (gs *GameState) originalProductionIslandResources(id ecs.EntityID) (*Island
 }
 
 // debugReplenishOriginalProduction tops up a producer's delivered input stock
-// and drains its produced output so it can run continuously without a working
-// resource-transport chain. Used only when DebugInfiniteResources is set.
-func debugReplenishOriginalProduction(prod *OriginalProductionComp, res *BuildingResourceComp) {
+// and optionally drains its produced output so it can run continuously without
+// a working resource-transport chain. Used only when DebugInfiniteResources is
+// set.
+func debugReplenishOriginalProduction(prod *OriginalProductionComp, res *BuildingResourceComp, clearOutbox bool) {
 	if res.Inbox == nil {
 		res.Inbox = make(map[string]float64)
 	}
@@ -137,7 +137,9 @@ func debugReplenishOriginalProduction(prod *OriginalProductionComp, res *Buildin
 		}
 	}
 	// Keep space free for the next unit so local capacity never blocks output.
-	if prod.Produces != "" {
+	// On-produce sprites must preserve their stored stock so the frame can
+	// reflect the actual outbox level.
+	if clearOutbox && prod.AnimationMode == AnimationContinuous && prod.Produces != "" {
 		res.Outbox[prod.Produces] = 0
 	}
 	// Never let a depleted ore deposit stall the debug producer.
@@ -238,6 +240,50 @@ func (gs *GameState) setOriginalProductionAnimation(id ecs.EntityID, prod *Origi
 		return
 	}
 	gs.World.Remove(id, "game.BuildingAnimationComp")
+}
+
+func (gs *GameState) syncOriginalProductionAnimationFrame(id ecs.EntityID, prod *OriginalProductionComp, res *BuildingResourceComp) {
+	if prod == nil || res == nil || prod.AnimationMode != AnimationOnProduce {
+		return
+	}
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		return
+	}
+
+	stock := res.Outbox[prod.Produces]
+	if stock < 0 {
+		stock = 0
+	}
+	maxStock := res.Capacity
+	if maxStock <= 0 {
+		maxStock = float64(prod.AnimationSteps)
+	}
+	if maxStock <= 0 {
+		vis.AnimationFrame = int(math.Round(stock))
+		ecs.SetComponent(gs.World, id, *vis)
+		return
+	}
+
+	steps := prod.AnimationSteps
+	if steps <= 0 {
+		steps = int(math.Round(maxStock))
+	}
+	if steps <= 0 {
+		vis.AnimationFrame = int(math.Round(stock))
+		ecs.SetComponent(gs.World, id, *vis)
+		return
+	}
+
+	frame := int(math.Round((stock / maxStock) * float64(steps)))
+	if frame < 0 {
+		frame = 0
+	}
+	if frame > steps {
+		frame = steps
+	}
+	vis.AnimationFrame = frame
+	ecs.SetComponent(gs.World, id, *vis)
 }
 
 func (gs *GameState) UpdateBuildingAnimations(dt float64) {
@@ -654,6 +700,7 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 	}
 	res.Outbox[prod.Produces] -= amount
 	ecs.SetComponent(gs.World, cart.TargetID, *res)
+	gs.syncOriginalProductionAnimationFrame(cart.TargetID, prod, res)
 
 	cart.Carrying = 0
 	if wareType, ok := originalCartWareType(prod.Produces); ok {

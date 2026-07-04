@@ -9,6 +9,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	"github.com/siredmar/mdcii-engine/internal/testsupport"
 	"github.com/siredmar/mdcii-engine/pkg/chunks"
 	buildingscod "github.com/siredmar/mdcii-engine/pkg/cod/buildings"
 	"github.com/siredmar/mdcii-engine/pkg/gam"
@@ -647,7 +648,7 @@ func TestLoadGameStateFromInstalledAnnoSavegame(t *testing.T) {
 	if len(savePaths) == 0 {
 		t.Skip("original savegames not available")
 	}
-	atlasObj := loadBundledAtlas(t)
+	atlasObj := testsupport.LoadGfxAtlas(t, gameDir)
 
 	for _, savePath := range savePaths {
 		t.Run(filepath.Base(savePath), func(t *testing.T) {
@@ -755,17 +756,4 @@ func assertVisualHasAtlasFrames(t *testing.T, id ecs.EntityID, vis *game.Buildin
 			t.Fatalf("entity %d atlas id = %d rotation %d frame has empty sprite bounds", id, vis.AtlasID, rot)
 		}
 	}
-}
-
-func loadBundledAtlas(t *testing.T) *atlas.TextureAtlas {
-	t.Helper()
-
-	atlasObj, err := atlas.LoadAtlasFromJSON(filepath.Join("..", "..", "assets", "gfx-stadtfld.json"))
-	if err != nil {
-		t.Fatalf("load bundled atlas: %v", err)
-	}
-	if len(atlasObj.ImagesMeta) == 0 {
-		t.Fatal("bundled atlas metadata has no image entries")
-	}
-	return atlasObj
 }

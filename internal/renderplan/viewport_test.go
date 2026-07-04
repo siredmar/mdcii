@@ -10,6 +10,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/game"
 	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/originalsave"
+	"github.com/siredmar/mdcii-engine/internal/testsupport"
 	atlaspkg "github.com/siredmar/mdcii-engine/pkg/texture/atlas"
 	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
 )
@@ -104,10 +105,7 @@ func TestAnchorNearScreen(t *testing.T) {
 
 func TestLastgameSpriteCullMarginMatchesLegacyVisibleFrames(t *testing.T) {
 	v := testLastgame(t)
-	atlasObj, err := atlaspkg.LoadAtlasFromJSON(filepath.Join("..", "..", "assets", "gfx-stadtfld.json"))
-	if err != nil {
-		t.Fatalf("load atlas metadata: %v", err)
-	}
+	atlasObj := testsupport.LoadGfxAtlas(t, "/home/armin/games/anno1602")
 
 	legacyVisible, legacyCandidates := resolveVisibleLastgameAtlasFrames(v, atlasObj, 1024)
 	currentVisible, currentCandidates := resolveVisibleLastgameAtlasFrames(v, atlasObj, SpriteCullMargin)
@@ -160,10 +158,7 @@ func BenchmarkUpdateLastgameSystems(b *testing.B) {
 
 func BenchmarkResolveVisibleLastgameAtlasFrames(b *testing.B) {
 	v := benchmarkLastgame(b)
-	atlasObj, err := atlaspkg.LoadAtlasFromJSON(filepath.Join("..", "..", "assets", "gfx-stadtfld.json"))
-	if err != nil {
-		b.Fatalf("load atlas metadata: %v", err)
-	}
+	atlasObj := testsupport.LoadGfxAtlas(b, "/home/armin/games/anno1602")
 	visibleFrames, candidates := resolveVisibleLastgameAtlasFrames(v, atlasObj, SpriteCullMargin)
 	if visibleFrames == 0 {
 		b.Fatal("expected visible atlas frames in lastgame viewport")

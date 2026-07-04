@@ -23,6 +23,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/siredmar/mdcii-engine/internal/runtimepaths"
 	"github.com/siredmar/mdcii-engine/pkg/bsh"
 	"github.com/siredmar/mdcii-engine/pkg/cod"
 	buildingsCod "github.com/siredmar/mdcii-engine/pkg/cod/buildings"
@@ -141,7 +142,15 @@ func init() {
 	// when this action is called directly.
 
 	rootCmd.Flags().StringVarP(&inputDir, "dir", "d", ".", "Game directory")
-	rootCmd.Flags().StringVarP(&outputDir, "output", "o", "assets/", "Output directory")
+	rootCmd.Flags().StringVarP(&outputDir, "output", "o", defaultOutputDir(), "Output directory")
+}
+
+func defaultOutputDir() string {
+	dir, err := runtimepaths.AtlasCacheDir()
+	if err != nil {
+		return "assets/"
+	}
+	return dir
 }
 
 // initConfig reads in config file and ENV variables if set.

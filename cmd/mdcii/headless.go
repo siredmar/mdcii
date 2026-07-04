@@ -6,8 +6,9 @@ import (
 	"flag"
 	"fmt"
 	"log"
-	"path/filepath"
 
+	"github.com/siredmar/mdcii-engine/internal/atlascache"
+	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	"github.com/siredmar/mdcii-engine/internal/originalsave"
@@ -15,16 +16,14 @@ import (
 	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
 )
 
-const bundledAtlasName = "gfx-stadtfld"
-
 func validateOriginalSavegame(gameDir, savePath string) error {
 	if savePath == "" {
 		return fmt.Errorf("savegame path is required")
 	}
 
-	atlasObj, err := atlas.LoadAtlasFromJSON(filepath.Join("assets", bundledAtlasName+".json"))
+	atlasObj, err := atlascache.LoadTextureAtlas(core.TilesetGfx, gameDir)
 	if err != nil {
-		return fmt.Errorf("load bundled atlas: %w", err)
+		return fmt.Errorf("load atlas cache: %w", err)
 	}
 	state, err := originalsave.LoadGameState(originalsave.Options{
 		GameDir: gameDir,

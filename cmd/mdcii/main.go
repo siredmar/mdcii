@@ -3,18 +3,16 @@
 package main
 
 import (
-	"bytes"
 	"flag"
 	"fmt"
 	"image/color"
-	"io"
 	"log"
 	"math"
 	"os"
-	"path/filepath"
 	"sort"
 	"time"
 
+	"github.com/siredmar/mdcii-engine/internal/atlascache"
 	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
@@ -42,9 +40,6 @@ const (
 	defaultScreenH = 720
 	mapSize        = 100
 
-	atlasDir         = "/tmp/atlas"
-	atlasName        = "texture-atlas"
-	bundledAtlasDir  = "assets"
 	visualCatalog    = "assets/building-visuals.json"
 	terrainChunkSize = 16
 )
@@ -138,7 +133,7 @@ func NewGame(opts GameOptions) *Game {
 	}
 	core.SetTileset(opts.Tileset)
 
-	atlasObj, err := loadTextureAtlas(opts.Tileset)
+	atlasObj, err := atlascache.LoadTextureAtlas(opts.Tileset, opts.OriginalGameDir)
 	if err != nil {
 		log.Fatalln("Error loading texture atlas:", err)
 	}
@@ -403,103 +398,6 @@ func hasAnimationID(ani *animations.Animations) func(int) bool {
 		_, ok := ani.Animations[id]
 		return ok
 	}
-}
-
-func loadTextureAtlas(tileset core.Tileset) (*atlas.TextureAtlas, error) {
-	// The working atlas lives in a per-tileset directory so switching tilesets
-	// never reuses another tileset's cached (wrong-size) sheets.
-	bundledName := tileset.AtlasName()
-	workingDir := filepath.Join(atlasDir, string(tileset))
-	atlasJSONPath := filepath.Join(workingDir, atlasName+".json")
-	if b, err := os.ReadFile(atlasJSONPath); err == nil && !atlasIsCurrent(b) {
-		if err := os.RemoveAll(workingDir); err != nil {
-			return nil, err
-		}
-	}
-
-	if _, err := os.Stat(atlasJSONPath); err != nil {
-		if !os.IsNotExist(err) {
-			return nil, err
-		}
-		fmt.Printf("Atlas for tileset %q does not exist, creating from bundled assets...\n", tileset)
-		if err := createTextureAtlasFromBundledAssets(workingDir, atlasName, bundledName); err != nil {
-			return nil, err
-		}
-		fmt.Println("Atlas created and exported.")
-	} else {
-		fmt.Printf("Loading existing atlas for tileset %q...\n", tileset)
-	}
-
-	atlasObj, err := atlas.LoadAtlasFromJSON(atlasJSONPath)
-	if err != nil {
-		return nil, err
-	}
-	fmt.Printf("Atlas loaded: %s (%dx%d), tiles %dx%d\n",
-		atlasObj.AtlasMeta.Name, atlasObj.AtlasMeta.Width, atlasObj.AtlasMeta.Height,
-		core.TileWidth, core.TileHeight)
-	return atlasObj, nil
-}
-
-func atlasIsCurrent(b []byte) bool {
-	return bytes.Contains(b, []byte("\"pivotX\"")) && bytes.Contains(b, []byte("\"version\":4"))
-}
-
-func createTextureAtlasFromBundledAssets(outputDir, outputName, bundledName string) error {
-	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		return err
-	}
-	stalePNGs, err := filepath.Glob(filepath.Join(outputDir, outputName+"-*.png"))
-	if err != nil {
-		return err
-	}
-	for _, stalePNGPath := range stalePNGs {
-		if err := os.Remove(stalePNGPath); err != nil {
-			return err
-		}
-	}
-
-	bundledJSONPath := filepath.Join(bundledAtlasDir, bundledName+".json")
-	outputJSONPath := filepath.Join(outputDir, outputName+".json")
-	if err := copyFile(outputJSONPath, bundledJSONPath); err != nil {
-		return fmt.Errorf("copy bundled atlas metadata: %w", err)
-	}
-
-	bundledPNGs, err := filepath.Glob(filepath.Join(bundledAtlasDir, bundledName+"-*.png"))
-	if err != nil {
-		return err
-	}
-	if len(bundledPNGs) == 0 {
-		return fmt.Errorf("no bundled atlas PNGs found for %s in %s", bundledName, bundledAtlasDir)
-	}
-	for i, bundledPNGPath := range bundledPNGs {
-		outputPNGPath := filepath.Join(outputDir, fmt.Sprintf("%s-%04d.png", outputName, i))
-		if err := copyFile(outputPNGPath, bundledPNGPath); err != nil {
-			return fmt.Errorf("copy bundled atlas sheet %s: %w", bundledPNGPath, err)
-		}
-	}
-	return nil
-}
-
-func copyFile(dst, src string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-
-	if _, err := io.Copy(out, in); err != nil {
-		_ = out.Close()
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	return nil
 }
 
 func (g *Game) Update() error {
@@ -1738,7 +1636,7 @@ func validateOriginalSavegame(gameDir, savePath string, tileset core.Tileset) er
 		return fmt.Errorf("-gam is required with -validate-gam")
 	}
 	core.SetTileset(tileset)
-	atlasObj, err := loadTextureAtlas(tileset)
+	atlasObj, err := atlascache.LoadTextureAtlas(tileset, gameDir)
 	if err != nil {
 		return err
 	}

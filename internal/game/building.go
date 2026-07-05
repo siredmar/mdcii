@@ -11,6 +11,14 @@ import (
 
 // CanPlaceBuilding checks whether a building of the given type can be placed at (x, y).
 func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
+	if btype == core.Field {
+		_, ok := gs.FarmForFieldAt(x, y)
+		return ok
+	}
+	if btype == core.Tree {
+		_, ok := gs.WoodcutterForTreeAt(x, y)
+		return ok
+	}
 	def := core.BuildingDefs[btype]
 	width, height := RotatedFootprint(def.Width, def.Height, gs.BuildRotation)
 
@@ -39,6 +47,12 @@ func (gs *GameState) PlaceBuilding(btype core.BuildingType, x, y int) ecs.Entity
 }
 
 func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int) ecs.EntityID {
+	if btype == core.Field {
+		return gs.PlaceField(x, y)
+	}
+	if btype == core.Tree {
+		return gs.PlaceCultivatedTree(x, y)
+	}
 	def := core.BuildingDefs[btype]
 	width, height := RotatedFootprint(def.Width, def.Height, rot)
 
@@ -119,20 +133,10 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		})
 
 	case core.Woodcutter:
-		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-			codID:         2001,
-			kind:          "Building",
-			buildSample:   "Standard",
-			produces:      "Wood",
-			produceAmount: 1,
-			// Atlas 2001 has 4 animation frames; in OnProduce mode the sprite
-			// advances one frame per produced unit, so cap stock at the frame
-			// count to keep the fill level and the sprite in lockstep.
-			capacity:               4,
-			interval:               8,
-			animationFrameDuration: 2,
-			animationMode:          AnimationOnProduce,
-		})
+		gs.setFieldBackedResourceBuilding(id, 2001, "Building", "Standard", 4)
+
+	case core.Farm:
+		gs.setFieldBackedResourceBuilding(id, gs.FieldConfig.FarmCODID, "Building", "Plantation", 4)
 
 	case core.House:
 		gs.addPopulation(islandID, 5)
@@ -155,6 +159,23 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	}
 
 	return id
+}
+
+func (gs *GameState) setFieldBackedResourceBuilding(id ecs.EntityID, codID int, kind, buildSample string, capacity float64) {
+	if capacity <= 0 {
+		capacity = 4
+	}
+	gs.World.Set(id, OriginalBuildingComp{
+		CODID:       codID,
+		Kind:        kind,
+		BuildSample: buildSample,
+	})
+	gs.World.Set(id, BuildingResourceComp{
+		Wares:    make(map[string]float64),
+		Inbox:    make(map[string]float64),
+		Outbox:   make(map[string]float64),
+		Capacity: capacity,
+	})
 }
 
 type placedOriginalProduction struct {
@@ -215,11 +236,105 @@ func BuildingDrawDepth(pos PositionComp, bc BuildingComp, mapW, mapH, viewRotati
 }
 
 func (gs *GameState) canReplaceOccupantForBuild(id ecs.EntityID, btype core.BuildingType) bool {
-	if btype == core.Tree || btype == core.Road {
+	if btype == core.Tree || btype == core.Road || btype == core.Field {
 		return false
 	}
 	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
 	return ok && bc.Type == core.Tree
+}
+
+func (gs *GameState) FarmForFieldAt(x, y int) (ecs.EntityID, bool) {
+	return gs.producerForCultivationAt(gs.FieldConfig.FarmType, x, y)
+}
+
+func (gs *GameState) WoodcutterForTreeAt(x, y int) (ecs.EntityID, bool) {
+	return gs.producerForCultivationAt(core.Woodcutter, x, y)
+}
+
+func (gs *GameState) producerForCultivationAt(ownerType core.BuildingType, x, y int) (ecs.EntityID, bool) {
+	if !gs.Map.InBounds(x, y) || !gs.Map.IsLand(x, y) || gs.buildingAt(x, y) != 0 {
+		return 0, false
+	}
+	var best ecs.EntityID
+	bestDist := math.Inf(1)
+	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+		if !ok || bc.Type != ownerType {
+			continue
+		}
+		br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
+		if !ok || br.Range <= 0 {
+			continue
+		}
+		dx := float64(x - br.CenterX)
+		dy := float64(y - br.CenterY)
+		dist := dx*dx + dy*dy
+		if dist <= float64(br.Range*br.Range) && dist < bestDist {
+			best = id
+			bestDist = dist
+		}
+	}
+	return best, best != 0
+}
+
+func (gs *GameState) PlaceField(x, y int) ecs.EntityID {
+	farmID, ok := gs.FarmForFieldAt(x, y)
+	if !ok {
+		return 0
+	}
+	cfg := gs.FieldConfig
+	vis := BuildingVisualComp{AtlasID: cfg.FieldCODID, AnimationFrame: 0}
+	if cfg.AnimationFrameID > 0 {
+		vis.AtlasID = cfg.AnimationFrameID
+	}
+	islandID := 0
+	if gs.Map.InBounds(x, y) {
+		islandID = gs.IslandIDs[y][x]
+	}
+	return gs.World.Spawn(
+		PositionComp{X: x, Y: y},
+		BuildingComp{Type: core.Field, Width: 1, Height: 1, Built: true},
+		vis,
+		FieldComp{
+			FarmID:           farmID,
+			Resource:         cfg.Resource,
+			State:            FieldInitial,
+			Stage:            0,
+			MaxStage:         cfg.MaxStage,
+			GrowthDuration:   cfg.GrowthDuration,
+			HarvestDuration:  cfg.HarvestDuration,
+			SourceCODID:      cfg.FieldCODID,
+			FarmCODID:        cfg.FarmCODID,
+			AnimationFrameID: cfg.AnimationFrameID,
+		},
+		IslandComp{IslandID: islandID},
+	)
+}
+
+func (gs *GameState) PlaceCultivatedTree(x, y int) ecs.EntityID {
+	woodcutterID, ok := gs.WoodcutterForTreeAt(x, y)
+	if !ok {
+		return 0
+	}
+	islandID := 0
+	if gs.Map.InBounds(x, y) {
+		islandID = gs.IslandIDs[y][x]
+	}
+	return gs.World.Spawn(
+		PositionComp{X: x, Y: y},
+		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AnimationFrame: 0},
+		FieldComp{
+			FarmID:          woodcutterID,
+			Resource:        "Wood",
+			State:           FieldInitial,
+			Stage:           0,
+			MaxStage:        gs.FieldConfig.MaxStage,
+			GrowthDuration:  gs.FieldConfig.GrowthDuration,
+			HarvestDuration: gs.FieldConfig.HarvestDuration,
+		},
+		IslandComp{IslandID: islandID},
+	)
 }
 
 // DeleteBuilding removes a building entity and cleans up related state.

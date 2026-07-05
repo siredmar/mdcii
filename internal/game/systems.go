@@ -37,6 +37,9 @@ func (gs *GameState) UpdateProduction(dt float64) {
 func (gs *GameState) UpdateOriginalProduction(dt float64) {
 	ids := gs.World.QueryUnsorted("game.OriginalProductionComp", "game.BuildingResourceComp")
 	for _, id := range ids {
+		if gs.isFieldBackedProducer(id) {
+			continue
+		}
 		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
 		if !ok {
 			continue
@@ -107,6 +110,17 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 			ecs.SetComponent(gs.World, islandResID, *islandRes)
 		}
 	}
+}
+
+func (gs *GameState) isFieldBackedProducer(id ecs.EntityID) bool {
+	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok && (bc.Type == core.Farm || bc.Type == core.Woodcutter) {
+		return true
+	}
+	orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
+	if !ok {
+		return false
+	}
+	return orig.CODID == 2001 || orig.BuildSample == "Plantation"
 }
 
 func (gs *GameState) originalProductionIslandResources(id ecs.EntityID) (*IslandResourceComp, ecs.EntityID, bool) {
@@ -329,6 +343,195 @@ func (gs *GameState) UpdateBuildingAnimations(dt float64) {
 
 const defaultBuildingAnimationFrameDuration = 0.085
 
+func (gs *GameState) UpdateFields(dt float64) {
+	gs.updateFieldGrowth(dt)
+	gs.dispatchFieldWorkers()
+	gs.updateFieldWorkers(dt)
+}
+
+func (gs *GameState) updateFieldGrowth(dt float64) {
+	for _, id := range gs.World.Query("game.FieldComp", "game.BuildingVisualComp") {
+		field, ok := ecs.GetComponent[FieldComp](gs.World, id)
+		if !ok || field.Harvesting || field.Stage >= field.MaxStage {
+			continue
+		}
+		if field.GrowthDuration <= 0 {
+			field.GrowthDuration = 1
+		}
+		field.State = FieldGrowing
+		field.GrowthElapsed += dt
+		for field.GrowthElapsed >= field.GrowthDuration && field.Stage < field.MaxStage {
+			field.GrowthElapsed -= field.GrowthDuration
+			field.Stage++
+		}
+		if field.Stage >= field.MaxStage {
+			field.Stage = field.MaxStage
+			field.State = FieldReady
+			field.GrowthElapsed = 0
+		}
+		gs.setFieldAnimationFrame(id, field.Stage)
+		ecs.SetComponent(gs.World, id, *field)
+	}
+}
+
+func (gs *GameState) dispatchFieldWorkers() {
+	busy := make(map[ecs.EntityID]bool)
+	for _, wid := range gs.World.Query("game.FieldWorkerComp") {
+		worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
+		if ok {
+			busy[worker.FarmID] = true
+		}
+	}
+	for _, fid := range gs.World.Query("game.FieldComp", "game.PositionComp") {
+		field, ok := ecs.GetComponent[FieldComp](gs.World, fid)
+		if !ok || field.State != FieldReady || field.Harvesting || busy[field.FarmID] {
+			continue
+		}
+		if !gs.fieldWithinFarmRange(field.FarmID, fid) {
+			continue
+		}
+		startX, startY, ok := gs.buildingCenterScreen(field.FarmID)
+		if !ok {
+			continue
+		}
+		wid := gs.World.Spawn(
+			WorldPosComp{X: startX, Y: startY},
+			FieldWorkerComp{FarmID: field.FarmID, FieldID: fid, State: FieldWorkerGoingToField, Speed: 48},
+		)
+		field.Harvesting = true
+		field.WorkerID = wid
+		ecs.SetComponent(gs.World, fid, *field)
+		busy[field.FarmID] = true
+	}
+}
+
+func (gs *GameState) updateFieldWorkers(dt float64) {
+	for _, wid := range gs.World.Query("game.FieldWorkerComp", "game.WorldPosComp") {
+		worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
+		if !ok {
+			continue
+		}
+		wp, ok := ecs.GetComponent[WorldPosComp](gs.World, wid)
+		if !ok {
+			continue
+		}
+		switch worker.State {
+		case FieldWorkerGoingToField:
+			tx, ty, ok := gs.buildingCenterScreen(worker.FieldID)
+			if !ok {
+				gs.World.Despawn(wid)
+				continue
+			}
+			if moveWorldPosToward(wp, tx, ty, worker.Speed*dt) {
+				worker.State = FieldWorkerHarvesting
+			}
+		case FieldWorkerHarvesting:
+			field, ok := ecs.GetComponent[FieldComp](gs.World, worker.FieldID)
+			if !ok {
+				worker.State = FieldWorkerReturning
+				break
+			}
+			field.State = FieldHarvesting
+			field.HarvestElapsed += dt
+			if field.HarvestDuration <= 0 {
+				field.HarvestDuration = 1
+			}
+			if field.HarvestElapsed >= field.HarvestDuration {
+				worker.CarryingResource = field.Resource
+				worker.Amount = 1
+				field.State = FieldInitial
+				field.Stage = 0
+				field.GrowthElapsed = 0
+				field.HarvestElapsed = 0
+				field.Harvesting = false
+				field.WorkerID = 0
+				gs.setFieldAnimationFrame(worker.FieldID, 0)
+				worker.State = FieldWorkerReturning
+			}
+			ecs.SetComponent(gs.World, worker.FieldID, *field)
+		case FieldWorkerReturning:
+			tx, ty, ok := gs.buildingCenterScreen(worker.FarmID)
+			if !ok || moveWorldPosToward(wp, tx, ty, worker.Speed*dt) {
+				gs.depositFieldWorkerResource(worker)
+				gs.World.Despawn(wid)
+				continue
+			}
+		}
+		ecs.SetComponent(gs.World, wid, *wp)
+		ecs.SetComponent(gs.World, wid, *worker)
+	}
+}
+
+func (gs *GameState) depositFieldWorkerResource(worker *FieldWorkerComp) {
+	if worker == nil || worker.CarryingResource == "" || worker.Amount <= 0 {
+		return
+	}
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, worker.FarmID)
+	if !ok {
+		return
+	}
+	if res.Outbox == nil {
+		res.Outbox = make(map[string]float64)
+	}
+	res.Outbox[worker.CarryingResource] += worker.Amount
+	if res.Capacity > 0 && res.Outbox[worker.CarryingResource] > res.Capacity {
+		res.Outbox[worker.CarryingResource] = res.Capacity
+	}
+	ecs.SetComponent(gs.World, worker.FarmID, *res)
+}
+
+func (gs *GameState) setFieldAnimationFrame(id ecs.EntityID, frame int) {
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		return
+	}
+	vis.AnimationFrame = frame
+	ecs.SetComponent(gs.World, id, *vis)
+}
+
+func (gs *GameState) fieldWithinFarmRange(farmID, fieldID ecs.EntityID) bool {
+	br, ok := ecs.GetComponent[BuildRangeComp](gs.World, farmID)
+	if !ok || br.Range <= 0 {
+		return false
+	}
+	pos, ok := ecs.GetComponent[PositionComp](gs.World, fieldID)
+	if !ok {
+		return false
+	}
+	dx := float64(pos.X - br.CenterX)
+	dy := float64(pos.Y - br.CenterY)
+	return dx*dx+dy*dy <= float64(br.Range*br.Range)
+}
+
+func (gs *GameState) buildingCenterScreen(id ecs.EntityID) (float64, float64, bool) {
+	pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
+	if !ok {
+		return 0, 0, false
+	}
+	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+	if !ok {
+		return 0, 0, false
+	}
+	tx := pos.X + bc.Width/2
+	ty := pos.Y + bc.Height/2
+	x, y := iso.TileToScreen(tx, ty, gs.Rotation)
+	return x, y, true
+}
+
+func moveWorldPosToward(pos *WorldPosComp, tx, ty, step float64) bool {
+	dx := tx - pos.X
+	dy := ty - pos.Y
+	dist := math.Hypot(dx, dy)
+	if dist <= step || dist == 0 {
+		pos.X = tx
+		pos.Y = ty
+		return true
+	}
+	pos.X += dx / dist * step
+	pos.Y += dy / dist * step
+	return false
+}
+
 // cartMaxLoad is the maximum tonnage a single cart carries in one run. Each
 // cart hauls one ware type (tracked via Carrying/CarryingWare) up to this cap.
 const cartMaxLoad = 10.0
@@ -427,6 +630,29 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 		}
 		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
 		if !ok || res.Outbox[prod.Produces] < 1.0 {
+			continue
+		}
+		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
+		if path != nil {
+			cart.State = CartGoingToProducer
+			cart.TargetID = pid
+			cart.Path = path
+			cart.PathIdx = 0
+			cart.Progress = 0
+			return
+		}
+	}
+
+	for _, pid := range gs.World.Query("game.BuildingResourceComp", "game.PositionComp") {
+		if claimed[pid] || !gs.isFieldBackedProducer(pid) || !gs.hubReaches(cart.OwnerID, pid) {
+			continue
+		}
+		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
+		if !ok {
+			continue
+		}
+		ware, amount := fieldBackedOutboxWare(res)
+		if ware == "" || amount < 1.0 || gs.cartDepositSpace(cart.OwnerID, ware) < 1.0 {
 			continue
 		}
 		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
@@ -675,8 +901,7 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, cart.TargetID)
 	if !ok {
-		cart.State = CartIdle
-		cart.Path = nil
+		gs.cartPickupFieldBackedGoods(cart)
 		return
 	}
 	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, cart.TargetID)
@@ -716,6 +941,58 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 	cart.PathIdx = 0
 	cart.Progress = 0
 	cart.State = CartReturning
+}
+
+func (gs *GameState) cartPickupFieldBackedGoods(cart *CartComp) {
+	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, cart.TargetID)
+	if !ok {
+		cart.State = CartIdle
+		cart.Path = nil
+		return
+	}
+	ware, amount := fieldBackedOutboxWare(res)
+	if ware == "" || amount < 1.0 {
+		cart.State = CartIdle
+		cart.Path = nil
+		return
+	}
+	if amount > cartMaxLoad {
+		amount = cartMaxLoad
+	}
+	if space := gs.cartDepositSpace(cart.OwnerID, ware); amount > space {
+		amount = space
+	}
+	if amount <= 0 {
+		cart.State = CartIdle
+		cart.Path = nil
+		return
+	}
+	res.Outbox[ware] -= amount
+	ecs.SetComponent(gs.World, cart.TargetID, *res)
+
+	cart.Carrying = 0
+	if wareType, ok := originalCartWareType(ware); ok {
+		cart.Carrying = wareType
+	}
+	cart.CarryingWare = ware
+	cart.Amount = amount
+	reversed := make([]core.TileCoord, len(cart.Path))
+	for i, tc := range cart.Path {
+		reversed[len(cart.Path)-1-i] = tc
+	}
+	cart.Path = reversed
+	cart.PathIdx = 0
+	cart.Progress = 0
+	cart.State = CartReturning
+}
+
+func fieldBackedOutboxWare(res *BuildingResourceComp) (string, float64) {
+	for ware, amount := range res.Outbox {
+		if amount >= 1.0 {
+			return ware, amount
+		}
+	}
+	return "", 0
 }
 
 func originalCartWareType(ware string) (core.WareType, bool) {

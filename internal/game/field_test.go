@@ -1,0 +1,245 @@
+package game
+
+import (
+	"path/filepath"
+	"testing"
+
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/mapgen"
+)
+
+func TestPlaceFieldRequiresFarmRangeAndStartsInitial(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
+	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
+	if farmID == 0 {
+		t.Fatal("missing farm")
+	}
+
+	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
+	if fieldID == 0 {
+		t.Fatal("field in farm range was not placed")
+	}
+	field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	if !ok {
+		t.Fatal("missing FieldComp")
+	}
+	if field.FarmID != farmID || field.State != FieldInitial || field.Stage != 0 {
+		t.Fatalf("field state = %+v, want farm link, initial state, stage 0", *field)
+	}
+	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, fieldID)
+	if !ok {
+		t.Fatal("missing field visual")
+	}
+	if vis.AnimationFrame != 0 {
+		t.Fatalf("new field animation frame = %d, want 0", vis.AnimationFrame)
+	}
+	if outside := gs.PlaceBuilding(core.Field, 11, 11); outside != 0 {
+		t.Fatalf("field outside farm range placed as %d, want 0", outside)
+	}
+}
+
+func TestFieldGrowthAdvancesAnimationFrameToMax(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
+	gs.PlaceBuilding(core.Farm, 4, 4)
+	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
+
+	gs.UpdateFields(2)
+	field, _ := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, fieldID)
+	if field.Stage != 1 || vis.AnimationFrame != 1 || field.State != FieldGrowing {
+		t.Fatalf("after first growth = field %+v visual %+v, want stage/frame 1 growing", *field, *vis)
+	}
+
+	gs.UpdateFields(4)
+	field, _ = ecs.GetComponent[FieldComp](gs.World, fieldID)
+	vis, _ = ecs.GetComponent[BuildingVisualComp](gs.World, fieldID)
+	if field.Stage != field.MaxStage || vis.AnimationFrame != field.MaxStage || field.State != FieldReady {
+		t.Fatalf("after final growth = field %+v visual %+v, want ready at max frame", *field, *vis)
+	}
+}
+
+func TestSaveLoadPreservesFieldStateAndAnimationFrame(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 4, GrowthDuration: 2, HarvestDuration: 1})
+	gs.PlaceBuilding(core.Farm, 4, 4)
+	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
+	field, _ := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	field.State = FieldReady
+	field.Stage = 3
+	ecs.SetComponent(gs.World, fieldID, *field)
+	vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, fieldID)
+	vis.AnimationFrame = 3
+	ecs.SetComponent(gs.World, fieldID, *vis)
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loadedField, ok := ecs.GetComponent[FieldComp](loaded.World, fieldID)
+	if !ok {
+		t.Fatal("missing loaded field")
+	}
+	loadedVis, ok := ecs.GetComponent[BuildingVisualComp](loaded.World, fieldID)
+	if !ok {
+		t.Fatal("missing loaded field visual")
+	}
+	if loadedField.State != FieldReady || loadedField.Stage != 3 || loadedVis.AnimationFrame != 3 {
+		t.Fatalf("loaded field = %+v visual %+v, want saved state/frame", *loadedField, *loadedVis)
+	}
+}
+
+func TestReadyFieldDispatchesWorkerHarvestsAndResets(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 2, GrowthDuration: 1, HarvestDuration: 0.5})
+	gs.PlaceBuilding(core.Farm, 4, 4)
+	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
+	gs.UpdateFields(2)
+
+	gs.UpdateFields(0.1)
+	if workers := gs.World.Query("game.FieldWorkerComp"); len(workers) != 1 {
+		t.Fatalf("worker count = %d, want 1", len(workers))
+	}
+	field, _ := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	if !field.Harvesting {
+		t.Fatal("ready field not locked for harvesting")
+	}
+	gs.UpdateFields(0.1)
+	if workers := gs.World.Query("game.FieldWorkerComp"); len(workers) != 1 {
+		t.Fatalf("worker count during lock = %d, want 1", len(workers))
+	}
+
+	reset := false
+	for i := 0; i < 80; i++ {
+		gs.UpdateFields(0.25)
+		field, _ = ecs.GetComponent[FieldComp](gs.World, fieldID)
+		vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, fieldID)
+		if field.State == FieldInitial && field.Stage == 0 && !field.Harvesting && vis.AnimationFrame == 0 {
+			reset = true
+			break
+		}
+	}
+	field, _ = ecs.GetComponent[FieldComp](gs.World, fieldID)
+	vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, fieldID)
+	if !reset {
+		t.Fatalf("harvested field = %+v visual %+v, want reset", *field, *vis)
+	}
+}
+
+func TestFarmProductionIsCreditedOnlyWhenWorkerReturns(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 100, HarvestDuration: 0.25})
+	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
+	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
+	field, _ := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	field.State = FieldReady
+	field.Stage = field.MaxStage
+	ecs.SetComponent(gs.World, fieldID, *field)
+	gs.setFieldAnimationFrame(fieldID, field.MaxStage)
+
+	gs.UpdateProduction(100)
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, farmID)
+	if got := res.Outbox["Grain"]; got != 0 {
+		t.Fatalf("farm passive grain = %.0f, want 0", got)
+	}
+
+	gs.UpdateFields(0.1)
+	res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, farmID)
+	if got := res.Outbox["Grain"]; got != 0 {
+		t.Fatalf("grain before worker return = %.0f, want 0", got)
+	}
+
+	returned := false
+	for i := 0; i < 120; i++ {
+		gs.UpdateFields(0.25)
+		res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, farmID)
+		if len(gs.World.Query("game.FieldWorkerComp")) == 0 && res.Outbox["Grain"] == 1 {
+			returned = true
+			break
+		}
+	}
+	if !returned {
+		res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, farmID)
+		t.Fatalf("grain after worker cycle = %.0f workers=%d, want 1 and no worker", res.Outbox["Grain"], len(gs.World.Query("game.FieldWorkerComp")))
+	}
+}
+
+func TestPlaceCultivatedTreeRequiresWoodcutterRange(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	if woodcutterID == 0 {
+		t.Fatal("missing woodcutter")
+	}
+
+	treeID := gs.PlaceBuilding(core.Tree, 7, 5)
+	if treeID == 0 {
+		t.Fatal("tree in woodcutter range was not placed")
+	}
+	tree, ok := ecs.GetComponent[FieldComp](gs.World, treeID)
+	if !ok {
+		t.Fatal("cultivated tree missing FieldComp")
+	}
+	if tree.FarmID != woodcutterID || tree.Resource != "Wood" || tree.State != FieldInitial || tree.Stage != 0 {
+		t.Fatalf("tree field = %+v, want linked initial tree", *tree)
+	}
+	if outside := gs.PlaceBuilding(core.Tree, 11, 11); outside != 0 {
+		t.Fatalf("tree outside woodcutter range placed as %d, want 0", outside)
+	}
+}
+
+func TestWoodcutterProductionIsCreditedOnlyWhenWorkerReturnsFromTree(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 100, HarvestDuration: 0.25})
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	treeID := gs.PlaceBuilding(core.Tree, 7, 5)
+	tree, _ := ecs.GetComponent[FieldComp](gs.World, treeID)
+	tree.State = FieldReady
+	tree.Stage = tree.MaxStage
+	ecs.SetComponent(gs.World, treeID, *tree)
+	gs.setFieldAnimationFrame(treeID, tree.MaxStage)
+
+	gs.UpdateProduction(100)
+	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, woodcutterID)
+	if got := res.Outbox["Wood"]; got != 0 {
+		t.Fatalf("woodcutter passive wood = %.0f, want 0", got)
+	}
+
+	returned := false
+	for i := 0; i < 120; i++ {
+		gs.UpdateFields(0.25)
+		res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, woodcutterID)
+		if len(gs.World.Query("game.FieldWorkerComp")) == 0 && res.Outbox["Wood"] == 1 {
+			returned = true
+			break
+		}
+	}
+	if !returned {
+		res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, woodcutterID)
+		t.Fatalf("wood after worker cycle = %.0f workers=%d, want 1 and no worker", res.Outbox["Wood"], len(gs.World.Query("game.FieldWorkerComp")))
+	}
+}
+
+func TestImportedFieldBackedProducersDoNotProducePassively(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	for _, original := range []OriginalBuildingComp{
+		{CODID: 2001, BuildSample: "Standard"},
+		{CODID: 3000, BuildSample: "Plantation"},
+	} {
+		id := gs.World.Spawn(
+			original,
+			BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+			OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
+		)
+		gs.UpdateProduction(10)
+		res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+		if got := res.Outbox["Wood"]; got != 0 {
+			t.Fatalf("imported field-backed producer %+v passive output = %.0f, want 0", original, got)
+		}
+	}
+}

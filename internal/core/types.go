@@ -100,8 +100,10 @@ const (
 	House
 	FisherHut
 	Woodcutter
+	Farm
 	Road
 	Tree
+	Field
 )
 
 // BuildingProduction holds gameplay values taken over from the original
@@ -130,8 +132,10 @@ var BuildingDefs = map[BuildingType]BuildingDef{
 	House:       {Type: House, Name: "House", Width: 2, Height: 2, Production: BuildingProduction{Radius: 6}},
 	FisherHut:   {Type: FisherHut, Name: "Fisher Hut", Width: 1, Height: 1, Production: BuildingProduction{Radius: 5}},
 	Woodcutter:  {Type: Woodcutter, Name: "Woodcutter", Width: 2, Height: 2, Production: BuildingProduction{Radius: 3}},
+	Farm:        {Type: Farm, Name: "Farm", Width: 3, Height: 2, Production: BuildingProduction{Radius: 4}},
 	Road:        {Type: Road, Name: "Road", Width: 1, Height: 1},
 	Tree:        {Type: Tree, Name: "Tree", Width: 1, Height: 1},
+	Field:       {Type: Field, Name: "Field", Width: 1, Height: 1},
 }
 
 // SetBuildingRadius injects the influence/build radius for a building type at

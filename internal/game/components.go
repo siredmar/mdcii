@@ -36,6 +36,52 @@ type BuildingVisualComp struct {
 	HasAnchorOffset        bool
 }
 
+type FieldState int
+
+const (
+	FieldInitial FieldState = iota
+	FieldGrowing
+	FieldReady
+	FieldHarvesting
+)
+
+// FieldComp tracks one farmed tile. Growth stage and visual frame are kept in
+// lockstep: Stage == BuildingVisualComp.AnimationFrame.
+type FieldComp struct {
+	FarmID           ecs.EntityID
+	Resource         string
+	State            FieldState
+	Stage            int
+	MaxStage         int
+	GrowthElapsed    float64
+	GrowthDuration   float64
+	HarvestElapsed   float64
+	HarvestDuration  float64
+	Harvesting       bool
+	WorkerID         ecs.EntityID
+	SourceCODID      int
+	FarmCODID        int
+	AnimationFrameID int
+}
+
+type FieldWorkerState int
+
+const (
+	FieldWorkerGoingToField FieldWorkerState = iota
+	FieldWorkerHarvesting
+	FieldWorkerReturning
+)
+
+// FieldWorkerComp renders and drives the blue farm worker dot.
+type FieldWorkerComp struct {
+	FarmID           ecs.EntityID
+	FieldID          ecs.EntityID
+	State            FieldWorkerState
+	Speed            float64
+	CarryingResource string
+	Amount           float64
+}
+
 // NonBlockingComp marks visual entities that should not reserve map tiles.
 type NonBlockingComp struct{}
 

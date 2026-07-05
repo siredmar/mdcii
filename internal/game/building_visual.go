@@ -21,6 +21,8 @@ var buildingTypeKeys = map[string]core.BuildingType{
 	"house":       core.House,
 	"fisher_hut":  core.FisherHut,
 	"woodcutter":  core.Woodcutter,
+	"farm":        core.Farm,
+	"field":       core.Field,
 }
 
 func DefaultBuildingVisualCatalog() BuildingVisualCatalog {
@@ -30,6 +32,8 @@ func DefaultBuildingVisualCatalog() BuildingVisualCatalog {
 		core.House:       {AtlasID: 606},
 		core.FisherHut:   {AtlasID: 1075},
 		core.Woodcutter:  {AtlasID: 2001},
+		core.Farm:        {AtlasID: 2001},
+		core.Field:       {AtlasID: 2001},
 	}
 }
 
@@ -90,6 +94,39 @@ func (gs *GameState) AtlasBuildingIDForType(btype core.BuildingType) (int, bool)
 	}
 	def, ok := catalog[btype]
 	return def.AtlasID, ok
+}
+
+func DefaultFieldConfig() FieldConfig {
+	return FieldConfig{
+		FarmType:        core.Farm,
+		FarmCODID:       2001,
+		FieldCODID:      2001,
+		Resource:        "Grain",
+		MaxStage:        4,
+		GrowthDuration:  8,
+		HarvestDuration: 2,
+	}
+}
+
+func (gs *GameState) SetFieldConfig(config FieldConfig) {
+	if config.FarmType == 0 {
+		config.FarmType = core.Farm
+	}
+	if config.MaxStage <= 0 {
+		config.MaxStage = 1
+	}
+	if config.GrowthDuration <= 0 {
+		config.GrowthDuration = 1
+	}
+	if config.HarvestDuration <= 0 {
+		config.HarvestDuration = 1
+	}
+	if config.FieldCODID <= 0 {
+		if atlasID, ok := gs.AtlasBuildingIDForType(core.Field); ok {
+			config.FieldCODID = atlasID
+		}
+	}
+	gs.FieldConfig = config
 }
 
 func RotatedFootprint(width, height, rot int) (int, int) {

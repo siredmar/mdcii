@@ -149,12 +149,13 @@ func NewGame(opts GameOptions) *Game {
 		log.Fatalln("Error loading building catalog:", err)
 	}
 	originalsave.ApplyBuildingRadii(catalog)
-	log.Printf("cod coverage radii: Harbor=%d Marketplace=%d House=%d FisherHut=%d Woodcutter=%d",
+	log.Printf("cod coverage radii: Harbor=%d Marketplace=%d House=%d FisherHut=%d Woodcutter=%d Farm=%d",
 		core.BuildingDefs[core.Harbor].Production.Radius,
 		core.BuildingDefs[core.Marketplace].Production.Radius,
 		core.BuildingDefs[core.House].Production.Radius,
 		core.BuildingDefs[core.FisherHut].Production.Radius,
-		core.BuildingDefs[core.Woodcutter].Production.Radius)
+		core.BuildingDefs[core.Woodcutter].Production.Radius,
+		core.BuildingDefs[core.Farm].Production.Radius)
 
 	var state *game.GameState
 	if opts.OriginalSave != "" {
@@ -169,6 +170,7 @@ func NewGame(opts GameOptions) *Game {
 		seed := time.Now().UnixNano()
 		state = game.NewGameState(mapgen.GenerateMap(mapSize, mapSize, seed))
 	}
+	originalsave.ApplyFieldConfig(state, catalog)
 	state.DebugInfiniteResources = opts.DebugInfiniteResources
 	configureBuildingVisuals(state, hasAnimationID(ani))
 
@@ -237,6 +239,9 @@ func (g *Game) buildPanel() {
 		{"House", game.ModeBuild, core.House},
 		{"Fisher Hut", game.ModeBuild, core.FisherHut},
 		{"Woodcutter", game.ModeBuild, core.Woodcutter},
+		{"Farm", game.ModeBuild, core.Farm},
+		{"Field", game.ModeBuild, core.Field},
+		{"Tree", game.ModeBuild, core.Tree},
 		{"Road", game.ModeRoad, core.Road},
 		{"Delete", game.ModeDelete, core.Road},
 	}
@@ -493,6 +498,7 @@ func (g *Game) Update() error {
 
 	// Game systems
 	g.state.UpdateProduction(dt)
+	g.state.UpdateFields(dt)
 	g.state.UpdateBuildingAnimations(dt)
 	g.state.UpdateCarts(dt)
 	g.state.UpdateShips(dt)
@@ -784,6 +790,7 @@ func (g *Game) drawActors(screen *ebiten.Image) {
 	actors := make([]actorDraw, 0)
 	actors = append(actors, g.collectBuildingDraws()...)
 	actors = append(actors, g.collectShipDraws()...)
+	actors = append(actors, g.collectFieldWorkerDraws()...)
 	actors = append(actors, g.collectCartDraws()...)
 
 	sort.SliceStable(actors, func(i, j int) bool {
@@ -1058,6 +1065,42 @@ func (g *Game) collectCartDraws() []actorDraw {
 		if cart.Kind == game.CartProducerCollector {
 			clr = color.RGBA{0xF5, 0xD0, 0x20, 0xFF}
 		}
+		if g.worldPointOutsideRadius(wp.X, wp.Y) {
+			clr = color.RGBA{
+				R: uint8(float64(clr.R) * radiusShadowScale),
+				G: uint8(float64(clr.G) * radiusShadowScale),
+				B: uint8(float64(clr.B) * radiusShadowScale),
+				A: clr.A,
+			}
+		}
+		actors = append(actors, actorDraw{
+			depth: wp.Y,
+			layer: 2,
+			draw: func(screen *ebiten.Image) {
+				vector.DrawFilledCircle(screen, float32(cx), float32(cy), radius, clr, true)
+			},
+		})
+	}
+	return actors
+}
+
+func (g *Game) collectFieldWorkerDraws() []actorDraw {
+	ids := g.state.World.Query("game.FieldWorkerComp", "game.WorldPosComp")
+	actors := make([]actorDraw, 0, len(ids))
+	for _, id := range ids {
+		wp, ok := ecs.GetComponent[game.WorldPosComp](g.state.World, id)
+		if !ok {
+			continue
+		}
+		rs := g.renderScale()
+		drawX := (wp.X - g.camX) * rs
+		drawY := (wp.Y - g.camY) * rs
+		cx, cy := drawX, drawY
+		radius := float32(4 * rs)
+		if radius < 3 {
+			radius = 3
+		}
+		clr := color.RGBA{0x20, 0x80, 0xFF, 0xFF}
 		if g.worldPointOutsideRadius(wp.X, wp.Y) {
 			clr = color.RGBA{
 				R: uint8(float64(clr.R) * radiusShadowScale),

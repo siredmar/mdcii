@@ -430,6 +430,49 @@ func TestOriginalResourceComponentsMapsAnimationModeFromAnicontflg(t *testing.T)
 	}
 }
 
+func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
+	oldFarm := core.BuildingDefs[core.Farm]
+	defer func() { core.BuildingDefs[core.Farm] = oldFarm }()
+
+	catalog := &buildingscod.Buildings{
+		BuildingsVector: []*buildingscod.Building{
+			{
+				Id:              3000,
+				AnimationAmount: 2,
+				HouseProduction: buildingscod.HouseProductionType{
+					Kind:       buildingscod.ProdtypPlantation,
+					Ware:       buildingscod.WareTobacco,
+					Rohstoff:   buildingscod.RawMaterialTobaccoPlant,
+					Interval:   12,
+					Radius:     7,
+					Figurnr:    buildingscod.FigureHarvester,
+					Anicontflg: 1,
+				},
+			},
+			{
+				Id:              3100,
+				AnimationAmount: 5,
+				AnimationTime:   250,
+				HouseProduction: buildingscod.HouseProductionType{
+					Kind: buildingscod.ProdtypRawGrowth,
+					Ware: buildingscod.WareTobaccoPlant,
+				},
+			},
+		},
+	}
+
+	cfg := FieldConfigFromCatalog(catalog)
+	if cfg.FarmCODID != 3000 || cfg.FieldCODID != 3100 || cfg.Resource != "TobaccoPlant" || cfg.MaxStage != 5 {
+		t.Fatalf("field config = %+v, want plantation/raw growth ids, resource, max stage from cod", cfg)
+	}
+	if cfg.GrowthDuration != 0.25 {
+		t.Fatalf("growth duration = %.2f, want 0.25s from raw growth animation time", cfg.GrowthDuration)
+	}
+	if got := core.BuildingDefs[core.Farm].Production.Radius; got != 7 {
+		t.Fatalf("farm radius = %d, want cod radius 7", got)
+	}
+}
+
 func TestImportedBuildingIsClickableAcrossFullFootprint(t *testing.T) {
 	island := &chunks.Island5{}
 	island.Width = 4

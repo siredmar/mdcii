@@ -83,6 +83,14 @@ type Game struct {
 	// all wares). Toggled with the R key.
 	showIslandResources bool
 
+	debugOverlay            bool
+	debugLayer              debugOverlayLayer
+	debugSelectedProducer   ecs.EntityID
+	debugSelectedField      ecs.EntityID
+	debugSelectedTileX      int
+	debugSelectedTileY      int
+	debugSelectedTileActive bool
+
 	// Influence-radius overlay context, recomputed each frame (see
 	// computeRadiusOverlay). When active, the covered area is outlined in white
 	// and everything outside it is shadowed grey. Coverage is measured as the
@@ -96,6 +104,12 @@ type Game struct {
 	radiusMaxY   float64
 	radiusR2     float64
 }
+
+type debugOverlayLayer int
+
+const (
+	debugLayerFarmsWoodworkers debugOverlayLayer = iota
+)
 
 type tileKey struct {
 	X int
@@ -481,6 +495,10 @@ func (g *Game) Update() error {
 	if inpututil.IsKeyJustPressed(ebiten.KeyR) {
 		g.showIslandResources = !g.showIslandResources
 	}
+	if inpututil.IsKeyJustPressed(ebiten.KeyO) {
+		g.debugOverlay = !g.debugOverlay
+		g.debugLayer = debugLayerFarmsWoodworkers
+	}
 
 	// Escape to normal mode
 	if inpututil.IsKeyJustPressed(ebiten.KeyEscape) {
@@ -493,7 +511,11 @@ func (g *Game) Update() error {
 
 	// Mouse click on world
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && !g.isMouseOnUI() {
-		g.handleWorldClick()
+		if g.debugOverlay {
+			g.handleDebugOverlayWorldClick()
+		} else {
+			g.handleWorldClick()
+		}
 	}
 
 	// Game systems
@@ -593,6 +615,58 @@ func (g *Game) handleWorldClick() {
 	}
 }
 
+func (g *Game) handleDebugOverlayWorldClick() {
+	tx, ty := g.cursorMapTile()
+	g.debugSelectedTileX = tx
+	g.debugSelectedTileY = ty
+	g.debugSelectedTileActive = true
+	g.debugSelectedField = 0
+
+	if fieldID, ok := g.debugFieldAtTile(tx, ty); ok {
+		field, _ := ecs.GetComponent[game.FieldComp](g.state.World, fieldID)
+		g.debugSelectedField = fieldID
+		g.debugSelectedProducer = field.FarmID
+		return
+	}
+
+	id, found := g.state.GetBuildingAtTile(tx, ty)
+	if !found {
+		g.debugSelectedProducer = 0
+		return
+	}
+	if field, ok := ecs.GetComponent[game.FieldComp](g.state.World, id); ok {
+		g.debugSelectedField = id
+		g.debugSelectedProducer = field.FarmID
+		return
+	}
+	if g.state.IsFieldBackedProducer(id) {
+		g.debugSelectedProducer = id
+		return
+	}
+	g.debugSelectedProducer = 0
+}
+
+func (g *Game) debugFieldAtTile(tx, ty int) (ecs.EntityID, bool) {
+	for _, id := range g.state.World.Query("game.FieldComp", "game.PositionComp") {
+		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
+		if !ok {
+			continue
+		}
+		if pos.X == tx && pos.Y == ty {
+			return id, true
+		}
+	}
+	return 0, false
+}
+
+func (g *Game) cursorMapTile() (int, int) {
+	mx, my := ebiten.CursorPosition()
+	worldX := float64(mx)/g.renderScale() + g.camX
+	worldY := float64(my)/g.renderScale() + g.camY
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	return iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
+}
+
 func (g *Game) updateInfoBar() {
 	mode := "Select"
 	switch g.state.Mode {
@@ -631,6 +705,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawActors(screen)
 	g.drawBuildPreview(screen)
 	g.drawRadiusOverlay(screen)
+	g.drawDebugWorldOverlay(screen)
 
 	// UI
 	g.infoBar.Draw(screen)
@@ -647,6 +722,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawShipInfo(screen)
 	g.drawBuildingInfo(screen)
 	g.drawIslandResourcesOverlay(screen)
+	g.drawDebugOverlay(screen)
 
 	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), g.screenW-int(80*g.uiScale), g.screenH-int(16*g.uiScale))
 }
@@ -1476,6 +1552,197 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 	}
 	if island, ok := ecs.GetComponent[game.IslandComp](g.state.World, g.state.SelectedBuilding); ok {
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Island %d", island.IslandID), x, y)
+	}
+}
+
+func (g *Game) drawDebugWorldOverlay(screen *ebiten.Image) {
+	if !g.debugOverlay || g.debugLayer != debugLayerFarmsWoodworkers {
+		return
+	}
+	g.drawReadyFieldHighlights(screen)
+	if g.debugSelectedTileActive {
+		g.drawTileDiamond(screen, g.debugSelectedTileX, g.debugSelectedTileY, color.RGBA{0x40, 0xA0, 0xFF, 0x70})
+	}
+}
+
+func (g *Game) drawReadyFieldHighlights(screen *ebiten.Image) {
+	if g.debugSelectedProducer == 0 {
+		return
+	}
+	for _, id := range g.state.World.Query("game.FieldComp", "game.PositionComp") {
+		field, ok := ecs.GetComponent[game.FieldComp](g.state.World, id)
+		if !ok || field.FarmID != g.debugSelectedProducer || field.State != game.FieldReady || field.Harvesting {
+			continue
+		}
+		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
+		if !ok || !g.debugFieldWithinSelectedProducer(pos.X, pos.Y) {
+			continue
+		}
+		g.drawTileDiamond(screen, pos.X, pos.Y, color.RGBA{0xFF, 0xD0, 0x20, 0x95})
+	}
+}
+
+func (g *Game) debugFieldWithinSelectedProducer(x, y int) bool {
+	br, ok := ecs.GetComponent[game.BuildRangeComp](g.state.World, g.debugSelectedProducer)
+	if !ok || br.Range <= 0 {
+		return false
+	}
+	dx := float64(x - br.CenterX)
+	dy := float64(y - br.CenterY)
+	return dx*dx+dy*dy <= float64(br.Range*br.Range)
+}
+
+func (g *Game) drawTileDiamond(screen *ebiten.Image, tx, ty int, clr color.RGBA) {
+	rot := g.state.Rotation
+	vx, vy := iso.RotateTile(tx, ty, g.state.Map.Width, g.state.Map.Height, (4-rot)%4)
+	sx, sy := iso.TileToScreen(vx, vy, 0)
+	drawX := float32((sx - g.camX) * g.renderScale())
+	drawY := float32((sy - g.camY) * g.renderScale())
+	scale := float32(g.renderScale())
+	hw := float32(core.TileWidth) / 2 * scale
+	hh := float32(core.TileHeight) / 2 * scale
+
+	var p vector.Path
+	p.MoveTo(drawX, drawY)
+	p.LineTo(drawX+hw, drawY+hh)
+	p.LineTo(drawX, drawY+2*hh)
+	p.LineTo(drawX-hw, drawY+hh)
+	p.Close()
+	op := &vector.DrawPathOptions{}
+	op.ColorScale.ScaleWithColor(clr)
+	vector.FillPath(screen, &p, nil, op)
+}
+
+func (g *Game) drawDebugOverlay(screen *ebiten.Image) {
+	if !g.debugOverlay {
+		return
+	}
+	s := g.uiScale
+	x := int(12 * s)
+	y := int(82 * s)
+	w := float32(360 * s)
+	h := float32(230 * s)
+	vector.DrawFilledRect(screen, float32(x), float32(y), w, h, color.RGBA{0x08, 0x14, 0x18, 0xDD}, false)
+	ebitenutil.DebugPrintAt(screen, "Debug Overlay (O)", x+int(8*s), y+int(8*s))
+	ebitenutil.DebugPrintAt(screen, "[x] farms/woodworkers", x+int(8*s), y+int(26*s))
+	y += int(48 * s)
+
+	if g.debugSelectedTileActive {
+		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("selected tile: %d,%d", g.debugSelectedTileX, g.debugSelectedTileY), x+int(8*s), y)
+		y += int(14 * s)
+	}
+	if g.debugSelectedField != 0 {
+		for _, line := range g.debugFieldLines(g.debugSelectedField) {
+			ebitenutil.DebugPrintAt(screen, line, x+int(8*s), y)
+			y += int(14 * s)
+		}
+	}
+	if g.debugSelectedProducer == 0 {
+		if g.debugSelectedTileActive {
+			ebitenutil.DebugPrintAt(screen, "no farm/woodworker data at tile", x+int(8*s), y)
+		} else {
+			ebitenutil.DebugPrintAt(screen, "click a farm, woodcutter, field, or tree", x+int(8*s), y)
+		}
+		return
+	}
+	ebitenutil.DebugPrintAt(screen, g.debugProducerLine(g.debugSelectedProducer), x+int(8*s), y)
+	y += int(16 * s)
+	for _, line := range g.debugWorkerLines(g.debugSelectedProducer) {
+		ebitenutil.DebugPrintAt(screen, line, x+int(8*s), y)
+		y += int(14 * s)
+	}
+}
+
+func (g *Game) debugProducerLine(id ecs.EntityID) string {
+	name := g.state.FieldBackedProducerName(id)
+	ready := 0
+	total := 0
+	for _, fid := range g.state.World.Query("game.FieldComp", "game.PositionComp") {
+		field, ok := ecs.GetComponent[game.FieldComp](g.state.World, fid)
+		if !ok || field.FarmID != id {
+			continue
+		}
+		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, fid)
+		if !ok || !g.debugFieldWithinProducer(id, pos.X, pos.Y) {
+			continue
+		}
+		total++
+		if field.State == game.FieldReady && !field.Harvesting {
+			ready++
+		}
+	}
+	return fmt.Sprintf("%s #%d ready %d/%d", name, id, ready, total)
+}
+
+func (g *Game) debugFieldWithinProducer(producer ecs.EntityID, x, y int) bool {
+	old := g.debugSelectedProducer
+	g.debugSelectedProducer = producer
+	ok := g.debugFieldWithinSelectedProducer(x, y)
+	g.debugSelectedProducer = old
+	return ok
+}
+
+func (g *Game) debugFieldLines(id ecs.EntityID) []string {
+	field, ok := ecs.GetComponent[game.FieldComp](g.state.World, id)
+	if !ok {
+		return []string{"field: missing"}
+	}
+	pos, _ := ecs.GetComponent[game.PositionComp](g.state.World, id)
+	vis, _ := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id)
+	return []string{
+		fmt.Sprintf("tile: %d,%d resource=%s", pos.X, pos.Y, field.Resource),
+		fmt.Sprintf("state=%s stage=%d/%d frame=%d", debugFieldStateName(field.State), field.Stage, field.MaxStage, vis.AnimationFrame),
+		fmt.Sprintf("growth %.1f/%.1fs harvest %.1f/%.1fs", field.GrowthElapsed, field.GrowthDuration, field.HarvestElapsed, field.HarvestDuration),
+	}
+}
+
+func (g *Game) debugWorkerLines(producer ecs.EntityID) []string {
+	for _, id := range g.state.World.Query("game.FieldWorkerComp") {
+		worker, ok := ecs.GetComponent[game.FieldWorkerComp](g.state.World, id)
+		if !ok || worker.FarmID != producer {
+			continue
+		}
+		target := "none"
+		if pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, worker.FieldID); ok {
+			target = fmt.Sprintf("%d,%d", pos.X, pos.Y)
+		}
+		carry := "empty"
+		if worker.CarryingResource != "" {
+			carry = fmt.Sprintf("%.0f %s", worker.Amount, worker.CarryingResource)
+		}
+		return []string{
+			fmt.Sprintf("worker: %s -> %s", debugWorkerStateName(worker.State), target),
+			fmt.Sprintf("carrying: %s", carry),
+		}
+	}
+	return []string{"worker: idle"}
+}
+
+func debugFieldStateName(state game.FieldState) string {
+	switch state {
+	case game.FieldInitial:
+		return "initial"
+	case game.FieldGrowing:
+		return "growing"
+	case game.FieldReady:
+		return "ready"
+	case game.FieldHarvesting:
+		return "harvesting"
+	default:
+		return fmt.Sprintf("unknown(%d)", state)
+	}
+}
+
+func debugWorkerStateName(state game.FieldWorkerState) string {
+	switch state {
+	case game.FieldWorkerGoingToField:
+		return "going to field"
+	case game.FieldWorkerHarvesting:
+		return "harvesting"
+	case game.FieldWorkerReturning:
+		return "returning"
+	default:
+		return fmt.Sprintf("unknown(%d)", state)
 	}
 }
 

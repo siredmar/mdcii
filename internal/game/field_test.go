@@ -243,3 +243,86 @@ func TestImportedFieldBackedProducersDoNotProducePassively(t *testing.T) {
 		}
 	}
 }
+
+func TestNaturalTreeNearWoodcutterIsGatheredByWorker(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	treeID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+	)
+
+	gs.UpdateFields(0.1)
+
+	tree, ok := ecs.GetComponent[FieldComp](gs.World, treeID)
+	if !ok {
+		t.Fatal("natural tree near woodcutter was not converted to a gatherable field")
+	}
+	if tree.FarmID != woodcutterID || tree.Resource != "Wood" || tree.State != FieldReady || !tree.Harvesting {
+		t.Fatalf("tree field = %+v, want ready wood target locked by worker", *tree)
+	}
+	if workers := gs.World.Query("game.FieldWorkerComp"); len(workers) != 1 {
+		t.Fatalf("worker count = %d, want 1", len(workers))
+	}
+}
+
+func TestImportedOriginalWoodcutterGathersImportedForest(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	woodcutterID := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
+		OriginalBuildingComp{CODID: 2001, Kind: "Building", BuildSample: "Standard"},
+		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+	)
+	treeID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 700},
+		OriginalBuildingComp{CODID: 700, Kind: "Forrest"},
+	)
+
+	gs.UpdateFields(0.1)
+
+	if !gs.IsFieldBackedProducer(woodcutterID) {
+		t.Fatal("imported original woodcutter was not recognized as a field-backed producer")
+	}
+	tree, ok := ecs.GetComponent[FieldComp](gs.World, treeID)
+	if !ok {
+		t.Fatal("imported forest near original woodcutter was not converted to a gatherable field")
+	}
+	if tree.FarmID != woodcutterID || tree.Resource != "Wood" || tree.State != FieldReady || !tree.Harvesting {
+		t.Fatalf("imported tree field = %+v, want ready wood target locked by worker", *tree)
+	}
+}
+
+func TestImportedOriginalFarmLinksImportedFieldAndRestoresFrame(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FarmCODID: 3000, FieldCODID: 3100, Resource: "TobaccoPlant", MaxStage: 5, GrowthDuration: 2, HarvestDuration: 1})
+	farmID := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
+		OriginalBuildingComp{CODID: 3000, Kind: "Building", BuildSample: "Plantation"},
+		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+	)
+	fieldID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 3},
+		OriginalBuildingComp{CODID: 3100, Kind: "Building"},
+	)
+
+	gs.UpdateFields(0)
+
+	if !gs.IsFieldBackedProducer(farmID) {
+		t.Fatal("imported original plantation was not recognized as a field-backed producer")
+	}
+	field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	if !ok {
+		t.Fatal("imported field was not linked to original plantation")
+	}
+	if field.FarmID != farmID || field.Resource != "TobaccoPlant" || field.Stage != 3 || field.State != FieldGrowing {
+		t.Fatalf("imported field = %+v, want linked growing field with restored frame stage", *field)
+	}
+}

@@ -66,71 +66,34 @@ func TestPlacedBuildingsCarryTypeCoverageRadius(t *testing.T) {
 	}
 }
 
-func TestUpdateProductionControlsPlacedProducerAnimation(t *testing.T) {
+func TestPlacedWoodcutterDoesNotProduceWithoutFieldWorker(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)
 
 	if _, ok := ecs.GetComponent[ProducerComp](gs.World, id); ok {
-		t.Fatal("placed woodcutter should use original COD production, not legacy ProducerComp")
+		t.Fatal("placed woodcutter should not use legacy ProducerComp")
 	}
-	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
-	if !ok {
-		t.Fatal("placed woodcutter missing original production")
-	}
-	if prod.Produces != "Wood" || prod.Interval != 8 || prod.ProduceAmount != 1 {
-		t.Fatalf("placed woodcutter production = %+v, want COD wood every 8", *prod)
+	if _, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id); ok {
+		t.Fatal("placed woodcutter should not passively produce via OriginalProductionComp")
 	}
 	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
 		t.Fatal("placed woodcutter missing building resources")
 	}
 	if res.Capacity != 4 {
-		t.Fatalf("placed woodcutter capacity = %.0f, want 4 (matching the 4 animation frames)", res.Capacity)
-	}
-	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
-	if !ok {
-		t.Fatal("placed woodcutter missing visual")
-	}
-	if vis.AnimationFrameDuration != 2 {
-		t.Fatalf("placed woodcutter animation frame duration = %.1f, want 2s from COD interval/frames", vis.AnimationFrameDuration)
-	}
-	if prod.AnimationMode != AnimationOnProduce {
-		t.Fatalf("placed woodcutter animation mode = %v, want on-produce", prod.AnimationMode)
+		t.Fatalf("placed woodcutter capacity = %.0f, want 4", res.Capacity)
 	}
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
-		t.Fatal("on-produce producer should never carry BuildingAnimationComp")
+		t.Fatal("field-backed woodcutter should not animate as a passive producer")
 	}
 
-	gs.UpdateProduction(1)
+	gs.UpdateProduction(80)
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
-		t.Fatal("on-produce producer should never carry BuildingAnimationComp")
-	}
-	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 0 {
-		t.Fatalf("on-produce frame before first unit = %d, want 0", vis.AnimationFrame)
-	}
-
-	gs.UpdateProduction(7)
-	res, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
-	if !ok {
-		t.Fatal("placed woodcutter missing building resources after tick")
-	}
-	if got := res.Outbox["Wood"]; got != 1 {
-		t.Fatalf("wood after one COD interval = %.0f, want 1", got)
-	}
-	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 1 {
-		t.Fatalf("on-produce frame after first unit = %d, want 1", vis.AnimationFrame)
-	}
-
-	gs.UpdateProduction(72)
-	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
-		t.Fatal("on-produce producer should never carry BuildingAnimationComp")
+		t.Fatal("field-backed woodcutter should not animate as a passive producer")
 	}
 	res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, id)
-	if got := res.Outbox["Wood"]; got != 4 {
-		t.Fatalf("wood at capacity = %.0f, want 4 (matching the 4 animation frames)", got)
-	}
-	if vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id); vis.AnimationFrame != 4 {
-		t.Fatalf("on-produce frame at capacity = %d, want one per produced unit (4)", vis.AnimationFrame)
+	if got := res.Outbox["Wood"]; got != 0 {
+		t.Fatalf("wood after passive production ticks = %.0f, want 0", got)
 	}
 }
 
@@ -1442,11 +1405,10 @@ func TestTransportStartsFullProductionChainFromScratch(t *testing.T) {
 }
 
 func TestPlacedProducerAndMarketAutoTransportOverRoad(t *testing.T) {
-	// Mirrors the app: place a marketplace (spawns carts) and a woodcutter via
-	// the same placement API mouse clicks use, connect them with a road, then
-	// drive the exact system loop from Game.Update. No manual seeding, no debug
-	// flag — collection must start automatically because the two are
-	// road-connected.
+	// Mirrors the app: place a marketplace (spawns carts), a woodcutter, and a
+	// cultivated tree via the same placement API mouse clicks use. The tree is
+	// harvested by the woodcutter worker first; only then can marketplace carts
+	// collect the produced wood.
 	gs := NewGameState(testMap(20, 12, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
@@ -1462,6 +1424,10 @@ func TestPlacedProducerAndMarketAutoTransportOverRoad(t *testing.T) {
 	if wcID == 0 {
 		t.Fatal("failed to place woodcutter")
 	}
+	treeID := gs.PlaceBuilding(core.Tree, woodcutterX+3, woodcutterY+1)
+	if treeID == 0 {
+		t.Fatal("failed to place cultivated tree")
+	}
 
 	// Road spine from the marketplace tile to the woodcutter.
 	roadY := marketPos.Y
@@ -1473,6 +1439,7 @@ func TestPlacedProducerAndMarketAutoTransportOverRoad(t *testing.T) {
 	// Drive the app's real system order for a while.
 	for i := 0; i < 2000; i++ {
 		gs.UpdateProduction(0.5)
+		gs.UpdateFields(0.5)
 		gs.UpdateCarts(0.5)
 	}
 
@@ -1482,9 +1449,8 @@ func TestPlacedProducerAndMarketAutoTransportOverRoad(t *testing.T) {
 	}
 	wcRes, _ := ecs.GetComponent[BuildingResourceComp](gs.World, wcID)
 
-	// The woodcutter produced wood into its outbox and carts moved it to the
-	// island store — the marketplace's carts serviced a road-connected producer
-	// automatically.
+	// The woodcutter worker gathered wood from a tree into its outbox and carts
+	// moved it to the island store.
 	if islandRes.Wares["Wood"] <= 0 {
 		t.Fatalf("expected wood collected to island store, got island=%.0f outbox=%.0f",
 			islandRes.Wares["Wood"], wcRes.Outbox["Wood"])

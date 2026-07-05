@@ -35,6 +35,7 @@ type GameState struct {
 	Rotation             int
 	BuildRotation        int
 	BuildingVisuals      BuildingVisualCatalog
+	FieldConfig          FieldConfig
 	Islands              map[int]*IslandInfo
 	IslandIDs            [][]int
 
@@ -62,6 +63,17 @@ type GameState struct {
 	hubReach map[ecs.EntityID]map[core.TileCoord]bool
 }
 
+type FieldConfig struct {
+	FarmType         core.BuildingType
+	FarmCODID        int
+	FieldCODID       int
+	Resource         string
+	MaxStage         int
+	GrowthDuration   float64
+	HarvestDuration  float64
+	AnimationFrameID int
+}
+
 // buildingAnimTimer holds the per-building elapsed accumulator and cached frame
 // duration for time-based (continuous) sprite animations.
 type buildingAnimTimer struct {
@@ -85,6 +97,7 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 		World:           ecs.NewWorld(),
 		Map:             gameMap,
 		BuildingVisuals: DefaultBuildingVisualCatalog(),
+		FieldConfig:     DefaultFieldConfig(),
 		Islands:         make(map[int]*IslandInfo),
 		roadIndex:       make(map[core.TileCoord]ecs.EntityID),
 	}

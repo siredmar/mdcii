@@ -93,6 +93,7 @@ var buildingRadiusCODIDs = map[core.BuildingType]int{
 	core.House:       605,
 	core.FisherHut:   1075,
 	core.Woodcutter:  2001,
+	core.Farm:        2001,
 }
 
 // ApplyBuildingRadii injects the real cod coverage radius for every
@@ -115,6 +116,81 @@ func ApplyBuildingRadii(catalog *buildingscod.Buildings) {
 	}
 }
 
+func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
+	cfg := game.DefaultFieldConfig()
+	if catalog == nil {
+		return cfg
+	}
+	farm := firstPlantationBuilding(catalog)
+	if farm == nil {
+		return cfg
+	}
+	cfg.FarmCODID = farm.Id
+	cfg.FarmType = core.Farm
+	cfg.Resource = originalRawMaterialName(farm.HouseProduction.Rohstoff)
+	if cfg.Resource == "" {
+		cfg.Resource = originalWareName(farm.HouseProduction.Ware)
+	}
+	if farm.HouseProduction.Interval > 0 {
+		cfg.GrowthDuration = float64(farm.HouseProduction.Interval)
+	}
+	if farm.HouseProduction.Radius > 0 {
+		core.SetBuildingRadius(core.Farm, farm.HouseProduction.Radius)
+	}
+	if field := rawGrowthFieldForPlantation(catalog, farm); field != nil {
+		cfg.FieldCODID = field.Id
+		if field.AnimationAmount > 0 {
+			cfg.MaxStage = field.AnimationAmount
+		}
+		if field.AnimationTime > 0 {
+			cfg.GrowthDuration = importedVisualAnimationFrameDuration(field.AnimationTime)
+		}
+	} else if farm.AnimationAmount > 0 {
+		cfg.MaxStage = farm.AnimationAmount
+	}
+	if cfg.MaxStage <= 0 {
+		cfg.MaxStage = 1
+	}
+	return cfg
+}
+
+func ApplyFieldConfig(state *game.GameState, catalog *buildingscod.Buildings) {
+	if state == nil {
+		return
+	}
+	state.SetFieldConfig(FieldConfigFromCatalog(catalog))
+}
+
+func firstPlantationBuilding(catalog *buildingscod.Buildings) *buildingscod.Building {
+	for _, b := range catalog.BuildingsVector {
+		if b != nil && b.HouseProduction.Kind == buildingscod.ProdtypPlantation {
+			return b
+		}
+	}
+	return nil
+}
+
+func rawGrowthFieldForPlantation(catalog *buildingscod.Buildings, farm *buildingscod.Building) *buildingscod.Building {
+	want := originalRawMaterialName(farm.HouseProduction.Rohstoff)
+	if want == "" {
+		want = originalWareName(farm.HouseProduction.Ware)
+	}
+	for _, b := range catalog.BuildingsVector {
+		if b == nil {
+			continue
+		}
+		switch b.HouseProduction.Kind {
+		case buildingscod.ProdtypRawGrowth, buildingscod.ProdtypRawMaterial:
+		default:
+			continue
+		}
+		if originalWareName(b.HouseProduction.Ware) == want || originalRawMaterialName(b.HouseProduction.Rohstoff) == want {
+			return b
+		}
+	}
+	return nil
+}
+
 func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Buildings) *game.GameState {
 	gameMap := newMapForIslands(parser.Islands5)
 	for _, island := range parser.Islands5 {
@@ -122,6 +198,7 @@ func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Bu
 	}
 
 	state := game.NewGameStateWithOptions(gameMap, game.GameStateOptions{SpawnForestTrees: false})
+	ApplyFieldConfig(state, buildingCatalog)
 	for _, island := range parser.Islands5 {
 		spawnIslandVisuals(state, island, buildingCatalog)
 	}
@@ -340,10 +417,10 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 // engine's animation modes: continuous (sails spin while working) when the
 // flag is set, otherwise good-based (sprite ticks per produced unit).
 func originalAnimationMode(codBuilding *buildingscod.Building) game.AnimationMode {
-	if codBuilding.AnimationTime == buildingscod.TIMENEVER {
-		return game.AnimationOnProduce
+	if codBuilding.HouseProduction.Anicontflg != 0 && codBuilding.AnimationTime != buildingscod.TIMENEVER {
+		return game.AnimationContinuous
 	}
-	return game.AnimationContinuous
+	return game.AnimationOnProduce
 }
 
 func importKontor2Stock(state *game.GameState, parser *gam.GamParser) {

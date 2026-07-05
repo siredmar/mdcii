@@ -13,5 +13,11 @@
   },
   "woodcutter": {
     "atlas_id": 2001
+  },
+  "farm": {
+    "atlas_id": 2001
+  },
+  "field": {
+    "atlas_id": 2001
   }
 }

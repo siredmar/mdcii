@@ -616,6 +616,7 @@ func (g *Game) handleWorldClick() {
 }
 
 func (g *Game) handleDebugOverlayWorldClick() {
+	g.state.EnsureFieldBackedTiles()
 	tx, ty := g.cursorMapTile()
 	g.debugSelectedTileX = tx
 	g.debugSelectedTileY = ty
@@ -626,20 +627,20 @@ func (g *Game) handleDebugOverlayWorldClick() {
 		field, _ := ecs.GetComponent[game.FieldComp](g.state.World, fieldID)
 		g.debugSelectedField = fieldID
 		g.debugSelectedProducer = field.FarmID
+		if g.debugSelectedProducer == 0 {
+			if producerID, ok := g.debugProducerForField(fieldID); ok {
+				g.debugSelectedProducer = producerID
+			}
+		}
 		return
 	}
-
-	id, found := g.state.GetBuildingAtTile(tx, ty)
-	if !found {
+	if growthID, ok := g.debugGrowthAtTile(tx, ty); ok {
+		g.debugSelectedField = growthID
 		g.debugSelectedProducer = 0
 		return
 	}
-	if field, ok := ecs.GetComponent[game.FieldComp](g.state.World, id); ok {
-		g.debugSelectedField = id
-		g.debugSelectedProducer = field.FarmID
-		return
-	}
-	if g.state.IsFieldBackedProducer(id) {
+
+	if id, found := g.debugProducerAtTile(tx, ty); found {
 		g.debugSelectedProducer = id
 		return
 	}
@@ -648,15 +649,53 @@ func (g *Game) handleDebugOverlayWorldClick() {
 
 func (g *Game) debugFieldAtTile(tx, ty int) (ecs.EntityID, bool) {
 	for _, id := range g.state.World.Query("game.FieldComp", "game.PositionComp") {
-		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
-		if !ok {
-			continue
-		}
-		if pos.X == tx && pos.Y == ty {
+		if g.debugEntityCoversTile(id, tx, ty) {
 			return id, true
 		}
 	}
 	return 0, false
+}
+
+func (g *Game) debugGrowthAtTile(tx, ty int) (ecs.EntityID, bool) {
+	for _, id := range g.state.World.Query("game.PositionComp", "game.BuildingComp") {
+		if !g.state.IsGrowthTile(id) || !g.debugEntityCoversTile(id, tx, ty) {
+			continue
+		}
+		return id, true
+	}
+	return 0, false
+}
+
+func (g *Game) debugProducerForField(fieldID ecs.EntityID) (ecs.EntityID, bool) {
+	for _, id := range g.state.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+		if g.state.CanProducerHarvestField(id, fieldID) {
+			return id, true
+		}
+	}
+	return 0, false
+}
+
+func (g *Game) debugProducerAtTile(tx, ty int) (ecs.EntityID, bool) {
+	for _, id := range g.state.World.Query("game.PositionComp", "game.BuildingComp") {
+		if !g.state.IsFieldBackedProducer(id) || !g.debugEntityCoversTile(id, tx, ty) {
+			continue
+		}
+		return id, true
+	}
+	return 0, false
+}
+
+func (g *Game) debugEntityCoversTile(id ecs.EntityID, tx, ty int) bool {
+	pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
+	if !ok {
+		return false
+	}
+	width, height := 1, 1
+	if bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id); ok {
+		width = bc.Width
+		height = bc.Height
+	}
+	return tx >= pos.X && tx < pos.X+width && ty >= pos.Y && ty < pos.Y+height
 }
 
 func (g *Game) cursorMapTile() (int, int) {
@@ -1571,7 +1610,7 @@ func (g *Game) drawReadyFieldHighlights(screen *ebiten.Image) {
 	}
 	for _, id := range g.state.World.Query("game.FieldComp", "game.PositionComp") {
 		field, ok := ecs.GetComponent[game.FieldComp](g.state.World, id)
-		if !ok || field.FarmID != g.debugSelectedProducer || field.State != game.FieldReady || field.Harvesting {
+		if !ok || field.State != game.FieldReady || field.Harvesting || !g.state.CanProducerHarvestField(g.debugSelectedProducer, id) {
 			continue
 		}
 		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
@@ -1659,7 +1698,7 @@ func (g *Game) debugProducerLine(id ecs.EntityID) string {
 	total := 0
 	for _, fid := range g.state.World.Query("game.FieldComp", "game.PositionComp") {
 		field, ok := ecs.GetComponent[game.FieldComp](g.state.World, fid)
-		if !ok || field.FarmID != id {
+		if !ok || !g.state.CanProducerHarvestField(id, fid) {
 			continue
 		}
 		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, fid)
@@ -1685,7 +1724,7 @@ func (g *Game) debugFieldWithinProducer(producer ecs.EntityID, x, y int) bool {
 func (g *Game) debugFieldLines(id ecs.EntityID) []string {
 	field, ok := ecs.GetComponent[game.FieldComp](g.state.World, id)
 	if !ok {
-		return []string{"field: missing"}
+		return g.debugRawGrowthLines(id)
 	}
 	pos, _ := ecs.GetComponent[game.PositionComp](g.state.World, id)
 	vis, _ := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id)
@@ -1693,6 +1732,31 @@ func (g *Game) debugFieldLines(id ecs.EntityID) []string {
 		fmt.Sprintf("tile: %d,%d resource=%s", pos.X, pos.Y, field.Resource),
 		fmt.Sprintf("state=%s stage=%d/%d frame=%d", debugFieldStateName(field.State), field.Stage, field.MaxStage, vis.AnimationFrame),
 		fmt.Sprintf("growth %.1f/%.1fs harvest %.1f/%.1fs", field.GrowthElapsed, field.GrowthDuration, field.HarvestElapsed, field.HarvestDuration),
+	}
+}
+
+func (g *Game) debugRawGrowthLines(id ecs.EntityID) []string {
+	pos, _ := ecs.GetComponent[game.PositionComp](g.state.World, id)
+	vis, _ := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id)
+	kind := "growth"
+	resource := "unknown"
+	if orig, ok := ecs.GetComponent[game.OriginalBuildingComp](g.state.World, id); ok {
+		if orig.Kind != "" {
+			kind = orig.Kind
+		}
+		if orig.RawMaterial != "" {
+			resource = orig.RawMaterial
+		} else if orig.Produces != "" {
+			resource = orig.Produces
+		}
+	} else if bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id); ok && bc.Type == core.Tree {
+		kind = "Forrest"
+		resource = "Wood"
+	}
+	return []string{
+		fmt.Sprintf("tile: %d,%d resource=%s", pos.X, pos.Y, resource),
+		fmt.Sprintf("kind=%s visual-only frame=%d", kind, vis.AnimationFrame),
+		"worker: no farm/woodcutter in range",
 	}
 }
 

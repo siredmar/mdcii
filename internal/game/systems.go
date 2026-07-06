@@ -120,7 +120,7 @@ func (gs *GameState) IsFieldBackedProducer(id ecs.EntityID) bool {
 	if !ok {
 		return false
 	}
-	return orig.CODID == 2001 || orig.BuildSample == "Plantation"
+	return orig.CODID == 2001 || orig.BuildSample == "Plantation" || orig.ProductionKind == "Plantation"
 }
 
 func (gs *GameState) FieldBackedProducerName(id ecs.EntityID) string {
@@ -136,11 +136,24 @@ func (gs *GameState) FieldBackedProducerName(id ecs.EntityID) string {
 		switch {
 		case orig.CODID == 2001:
 			return core.BuildingDefs[core.Woodcutter].Name
-		case orig.BuildSample == "Plantation":
+		case orig.BuildSample == "Plantation" || orig.ProductionKind == "Plantation":
 			return core.BuildingDefs[core.Farm].Name
 		}
 	}
 	return "producer"
+}
+
+func (gs *GameState) IsGrowthTile(id ecs.EntityID) bool {
+	if _, ok := ecs.GetComponent[FieldComp](gs.World, id); ok {
+		return true
+	}
+	if gs.isTreeEntity(id) {
+		return true
+	}
+	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok && gs.isFarmFieldEntity(id, orig) {
+		return true
+	}
+	return false
 }
 
 func (gs *GameState) originalProductionIslandResources(id ecs.EntityID) (*IslandResourceComp, ecs.EntityID, bool) {
@@ -364,45 +377,48 @@ func (gs *GameState) UpdateBuildingAnimations(dt float64) {
 const defaultBuildingAnimationFrameDuration = 0.085
 
 func (gs *GameState) UpdateFields(dt float64) {
-	gs.ensureImportedFieldBackedTiles()
+	gs.EnsureFieldBackedTiles()
 	gs.updateFieldGrowth(dt)
 	gs.dispatchFieldWorkers()
 	gs.updateFieldWorkers(dt)
 }
 
+func (gs *GameState) EnsureFieldBackedTiles() {
+	if gs.fieldBackedTilesNormalized {
+		return
+	}
+	gs.ensureImportedFieldBackedTiles()
+	gs.fieldBackedTilesNormalized = true
+}
+
 func (gs *GameState) ensureImportedFieldBackedTiles() {
-	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.OriginalBuildingComp") {
+	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp") {
 		if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField {
-			continue
-		}
-		orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
-		if !ok {
 			continue
 		}
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 		if !ok {
 			continue
 		}
-		if orig.CODID == gs.FieldConfig.FieldCODID && !gs.IsFieldBackedProducer(id) {
-			farmID := gs.nearestFieldBackedProducerForTile(core.BuildingDefs[core.Farm].Name, pos.X, pos.Y)
-			if farmID == 0 {
-				continue
-			}
-			stage := gs.importedFieldStage(id)
+		orig, hasOriginal := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
+		if hasOriginal && gs.isFarmFieldEntity(id, orig) {
+			resource := gs.importedFieldResource(orig)
+			maxStage := gs.importedFieldMaxStage(orig)
+			stage := gs.importedFieldStage(id, maxStage)
 			state := FieldInitial
 			if stage > 0 {
 				state = FieldGrowing
 			}
-			if stage >= gs.FieldConfig.MaxStage {
+			if stage >= maxStage {
 				state = FieldReady
 			}
+			growthDuration := gs.importedFieldGrowthDuration(id)
 			gs.World.Set(id, FieldComp{
-				FarmID:           farmID,
-				Resource:         gs.FieldConfig.Resource,
+				Resource:         resource,
 				State:            state,
 				Stage:            stage,
-				MaxStage:         gs.FieldConfig.MaxStage,
-				GrowthDuration:   gs.FieldConfig.GrowthDuration,
+				MaxStage:         maxStage,
+				GrowthDuration:   growthDuration,
 				HarvestDuration:  gs.FieldConfig.HarvestDuration,
 				SourceCODID:      orig.CODID,
 				FarmCODID:        gs.FieldConfig.FarmCODID,
@@ -420,7 +436,7 @@ func (gs *GameState) ensureImportedFieldBackedTiles() {
 	}
 }
 
-func (gs *GameState) importedFieldStage(id ecs.EntityID) int {
+func (gs *GameState) importedFieldStage(id ecs.EntityID, maxStage int) int {
 	stage := 0
 	if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
 		stage = vis.AnimationFrame
@@ -428,10 +444,104 @@ func (gs *GameState) importedFieldStage(id ecs.EntityID) int {
 	if stage < 0 {
 		return 0
 	}
-	if stage > gs.FieldConfig.MaxStage {
-		return gs.FieldConfig.MaxStage
+	if stage > maxStage {
+		return maxStage
 	}
 	return stage
+}
+
+func (gs *GameState) importedFieldMaxStage(orig *OriginalBuildingComp) int {
+	if orig != nil && orig.AnimationSteps > 0 {
+		return orig.AnimationSteps
+	}
+	return gs.FieldConfig.MaxStage
+}
+
+func (gs *GameState) importedFieldGrowthDuration(id ecs.EntityID) float64 {
+	if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok && vis.AnimationFrameDuration > 0 {
+		return vis.AnimationFrameDuration
+	}
+	return gs.FieldConfig.GrowthDuration
+}
+
+func (gs *GameState) importedFieldResource(orig *OriginalBuildingComp) string {
+	if orig != nil {
+		if orig.RawMaterial != "" {
+			return orig.RawMaterial
+		}
+		if orig.Produces != "" {
+			return orig.Produces
+		}
+	}
+	return gs.FieldConfig.Resource
+}
+
+func (gs *GameState) isFarmFieldEntity(id ecs.EntityID, orig *OriginalBuildingComp) bool {
+	if orig == nil || gs.IsFieldBackedProducer(id) {
+		return false
+	}
+	if orig.CODID == gs.FieldConfig.FieldCODID {
+		return true
+	}
+	switch orig.ProductionKind {
+	case "RawGrowth", "RawMaterial":
+	default:
+		return false
+	}
+	switch gs.importedFieldResource(orig) {
+	case "", "Tree", "Fish", "Grass", "Wild":
+		return false
+	default:
+		return true
+	}
+}
+
+func (gs *GameState) nearestFarmProducerForField(resource string, x, y int) ecs.EntityID {
+	var fallback ecs.EntityID
+	fallbackDist := math.MaxFloat64
+	var best ecs.EntityID
+	bestDist := math.MaxFloat64
+	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+		if !gs.IsFieldBackedProducer(id) || gs.FieldBackedProducerName(id) != core.BuildingDefs[core.Farm].Name || !gs.tileWithinProducerRange(id, x, y) {
+			continue
+		}
+		br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		dx := float64(x - br.CenterX)
+		dy := float64(y - br.CenterY)
+		dist := dx*dx + dy*dy
+		if dist < fallbackDist {
+			fallbackDist = dist
+			fallback = id
+		}
+		if !gs.farmProducerMatchesResource(id, resource) {
+			continue
+		}
+		if dist < bestDist {
+			bestDist = dist
+			best = id
+		}
+	}
+	if best != 0 {
+		return best
+	}
+	return fallback
+}
+
+func (gs *GameState) farmProducerMatchesResource(id ecs.EntityID, resource string) bool {
+	if resource == "" {
+		return true
+	}
+	orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
+	if !ok {
+		return true
+	}
+	if orig.RawMaterial == "" && orig.Produces == "" {
+		return true
+	}
+	return orig.RawMaterial == resource || orig.Produces == resource
 }
 
 func (gs *GameState) updateFieldGrowth(dt float64) {
@@ -467,27 +577,70 @@ func (gs *GameState) dispatchFieldWorkers() {
 			busy[worker.FarmID] = true
 		}
 	}
-	gs.ensureReadyTreesForIdleWoodcutters(busy)
-	for _, fid := range gs.World.Query("game.FieldComp", "game.PositionComp") {
-		field, ok := ecs.GetComponent[FieldComp](gs.World, fid)
-		if !ok || field.State != FieldReady || field.Harvesting || busy[field.FarmID] {
+	for _, producerID := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+		if busy[producerID] || !gs.IsFieldBackedProducer(producerID) {
 			continue
 		}
-		if !gs.fieldWithinFarmRange(field.FarmID, fid) {
+		fieldID := gs.readyFieldForProducer(producerID)
+		if fieldID == 0 {
 			continue
 		}
-		startX, startY, ok := gs.buildingCenterScreen(field.FarmID)
+		startX, startY, ok := gs.buildingCenterScreen(producerID)
 		if !ok {
 			continue
 		}
 		wid := gs.World.Spawn(
 			WorldPosComp{X: startX, Y: startY},
-			FieldWorkerComp{FarmID: field.FarmID, FieldID: fid, State: FieldWorkerGoingToField, Speed: 48},
+			FieldWorkerComp{FarmID: producerID, FieldID: fieldID, State: FieldWorkerGoingToField, Speed: 48},
 		)
+		field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+		if !ok {
+			gs.World.Despawn(wid)
+			continue
+		}
 		field.Harvesting = true
 		field.WorkerID = wid
-		ecs.SetComponent(gs.World, fid, *field)
-		busy[field.FarmID] = true
+		ecs.SetComponent(gs.World, fieldID, *field)
+		busy[producerID] = true
+	}
+}
+
+func (gs *GameState) readyFieldForProducer(producerID ecs.EntityID) ecs.EntityID {
+	for _, fieldID := range gs.World.Query("game.FieldComp", "game.PositionComp") {
+		field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+		if !ok || field.State != FieldReady || field.Harvesting {
+			continue
+		}
+		if !gs.canProducerHarvestField(producerID, fieldID, field) {
+			continue
+		}
+		return fieldID
+	}
+	return 0
+}
+
+func (gs *GameState) CanProducerHarvestField(producerID, fieldID ecs.EntityID) bool {
+	field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	if !ok {
+		return false
+	}
+	return gs.canProducerHarvestField(producerID, fieldID, field)
+}
+
+func (gs *GameState) canProducerHarvestField(producerID, fieldID ecs.EntityID, field *FieldComp) bool {
+	if field == nil || !gs.fieldWithinFarmRange(producerID, fieldID) {
+		return false
+	}
+	switch gs.FieldBackedProducerName(producerID) {
+	case core.BuildingDefs[core.Woodcutter].Name:
+		return field.Resource == "Wood"
+	case core.BuildingDefs[core.Farm].Name:
+		if field.Resource == "Wood" {
+			return false
+		}
+		return gs.farmProducerMatchesResource(producerID, field.Resource)
+	default:
+		return false
 	}
 }
 

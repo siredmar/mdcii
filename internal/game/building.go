@@ -158,6 +158,10 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		gs.World.Set(id, RoadConnectionComp{Connected: gs.IsBuildingRoadConnected(id)})
 	}
 
+	if btype == core.Farm || btype == core.Woodcutter {
+		gs.fieldBackedTilesNormalized = false
+	}
+
 	return id
 }
 

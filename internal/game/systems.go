@@ -2,10 +2,12 @@ package game
 
 import (
 	"math"
+	"strings"
 
 	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/iso"
+	"github.com/siredmar/mdcii-engine/internal/mapgen"
 )
 
 // UpdateProduction updates all producer buildings, increasing stock over time.
@@ -378,6 +380,7 @@ const defaultBuildingAnimationFrameDuration = 0.085
 
 func (gs *GameState) UpdateFields(dt float64) {
 	gs.EnsureFieldBackedTiles()
+	gs.EnsureFieldTargetIndex()
 	gs.updateFieldGrowth(dt)
 	gs.dispatchFieldWorkers()
 	gs.updateFieldWorkers(dt)
@@ -389,6 +392,35 @@ func (gs *GameState) EnsureFieldBackedTiles() {
 	}
 	gs.ensureImportedFieldBackedTiles()
 	gs.fieldBackedTilesNormalized = true
+	gs.InvalidateFieldTargets()
+}
+
+func (gs *GameState) InvalidateFieldTargets() {
+	gs.fieldTargetIndexDirty = true
+}
+
+func (gs *GameState) EnsureFieldTargetIndex() {
+	if !gs.fieldTargetIndexDirty {
+		return
+	}
+	gs.RebuildFieldTargetIndex()
+}
+
+func (gs *GameState) RebuildFieldTargetIndex() {
+	producers := gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp")
+	for _, producerID := range producers {
+		if !gs.IsFieldBackedProducer(producerID) {
+			continue
+		}
+		targets := FieldTargetComp{}
+		for _, fieldID := range gs.World.Query("game.FieldComp", "game.PositionComp") {
+			if gs.CanProducerHarvestField(producerID, fieldID) {
+				targets.FieldIDs = append(targets.FieldIDs, fieldID)
+			}
+		}
+		gs.World.Set(producerID, targets)
+	}
+	gs.fieldTargetIndexDirty = false
 }
 
 func (gs *GameState) ensureImportedFieldBackedTiles() {
@@ -401,6 +433,14 @@ func (gs *GameState) ensureImportedFieldBackedTiles() {
 			continue
 		}
 		orig, hasOriginal := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
+		if gs.isTreeEntity(id) {
+			woodcutterID := gs.nearestFieldBackedProducerForTile(core.BuildingDefs[core.Woodcutter].Name, pos.X, pos.Y)
+			if woodcutterID == 0 {
+				continue
+			}
+			gs.attachReadyTreeField(id, woodcutterID)
+			continue
+		}
 		if hasOriginal && gs.isFarmFieldEntity(id, orig) {
 			resource := gs.importedFieldResource(orig)
 			maxStage := gs.importedFieldMaxStage(orig)
@@ -426,14 +466,84 @@ func (gs *GameState) ensureImportedFieldBackedTiles() {
 			})
 			continue
 		}
-		if gs.isTreeEntity(id) {
-			woodcutterID := gs.nearestFieldBackedProducerForTile(core.BuildingDefs[core.Woodcutter].Name, pos.X, pos.Y)
-			if woodcutterID == 0 {
-				continue
+	}
+	gs.ensureForestTileTreeFields()
+}
+
+func (gs *GameState) ensureForestTileTreeFields() {
+	if gs.Map == nil {
+		return
+	}
+	for _, woodcutterID := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+		if gs.FieldBackedProducerName(woodcutterID) != core.BuildingDefs[core.Woodcutter].Name {
+			continue
+		}
+		br, ok := ecs.GetComponent[BuildRangeComp](gs.World, woodcutterID)
+		if !ok || br.Range <= 0 {
+			continue
+		}
+		minX, maxX := br.CenterX-br.Range, br.CenterX+br.Range
+		minY, maxY := br.CenterY-br.Range, br.CenterY+br.Range
+		if minX < 0 {
+			minX = 0
+		}
+		if minY < 0 {
+			minY = 0
+		}
+		if maxX >= gs.Map.Width {
+			maxX = gs.Map.Width - 1
+		}
+		if maxY >= gs.Map.Height {
+			maxY = gs.Map.Height - 1
+		}
+		for y := minY; y <= maxY; y++ {
+			for x := minX; x <= maxX; x++ {
+				if gs.Map.GetTile(x, y) != mapgen.TileForest || !gs.tileWithinProducerRange(woodcutterID, x, y) {
+					continue
+				}
+				if existingID := gs.fieldOrForestTileEntityAt(x, y); existingID != 0 {
+					if _, hasField := ecs.GetComponent[FieldComp](gs.World, existingID); !hasField {
+						gs.attachReadyTreeField(existingID, woodcutterID)
+					}
+					continue
+				}
+				if gs.buildingAt(x, y) != 0 {
+					continue
+				}
+				islandID := 0
+				if y >= 0 && y < len(gs.IslandIDs) && x >= 0 && x < len(gs.IslandIDs[y]) {
+					islandID = gs.IslandIDs[y][x]
+				}
+				treeID := gs.World.Spawn(
+					PositionComp{X: x, Y: y},
+					BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+					BuildingVisualComp{AnimationFrame: 0},
+					IslandComp{IslandID: islandID},
+				)
+				gs.attachReadyTreeField(treeID, woodcutterID)
 			}
-			gs.attachReadyTreeField(id, woodcutterID)
 		}
 	}
+}
+
+func (gs *GameState) fieldOrForestTileEntityAt(x, y int) ecs.EntityID {
+	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp") {
+		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+		if !ok || x < pos.X || x >= pos.X+bc.Width || y < pos.Y || y >= pos.Y+bc.Height {
+			continue
+		}
+		if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField || gs.isTreeEntity(id) {
+			return id
+		}
+		if _, hasOriginal := ecs.GetComponent[OriginalBuildingComp](gs.World, id); hasOriginal && !gs.IsFieldBackedProducer(id) && bc.Width == 1 && bc.Height == 1 {
+			return id
+		}
+	}
+	return 0
 }
 
 func (gs *GameState) importedFieldStage(id ecs.EntityID, maxStage int) int {
@@ -478,6 +588,9 @@ func (gs *GameState) importedFieldResource(orig *OriginalBuildingComp) string {
 
 func (gs *GameState) isFarmFieldEntity(id ecs.EntityID, orig *OriginalBuildingComp) bool {
 	if orig == nil || gs.IsFieldBackedProducer(id) {
+		return false
+	}
+	if gs.isTreeEntity(id) {
 		return false
 	}
 	if orig.CODID == gs.FieldConfig.FieldCODID {
@@ -606,7 +719,11 @@ func (gs *GameState) dispatchFieldWorkers() {
 }
 
 func (gs *GameState) readyFieldForProducer(producerID ecs.EntityID) ecs.EntityID {
-	for _, fieldID := range gs.World.Query("game.FieldComp", "game.PositionComp") {
+	targets, ok := ecs.GetComponent[FieldTargetComp](gs.World, producerID)
+	if !ok {
+		return 0
+	}
+	for _, fieldID := range targets.FieldIDs {
 		field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
 		if !ok || field.State != FieldReady || field.Harvesting {
 			continue
@@ -625,6 +742,18 @@ func (gs *GameState) CanProducerHarvestField(producerID, fieldID ecs.EntityID) b
 		return false
 	}
 	return gs.canProducerHarvestField(producerID, fieldID, field)
+}
+
+func (gs *GameState) FieldTargetsForProducer(producerID ecs.EntityID) []ecs.EntityID {
+	gs.EnsureFieldBackedTiles()
+	gs.EnsureFieldTargetIndex()
+	targets, ok := ecs.GetComponent[FieldTargetComp](gs.World, producerID)
+	if !ok || len(targets.FieldIDs) == 0 {
+		return nil
+	}
+	out := make([]ecs.EntityID, len(targets.FieldIDs))
+	copy(out, targets.FieldIDs)
+	return out
 }
 
 func (gs *GameState) canProducerHarvestField(producerID, fieldID ecs.EntityID, field *FieldComp) bool {
@@ -693,8 +822,11 @@ func (gs *GameState) isTreeEntity(id ecs.EntityID) bool {
 	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok && bc.Type == core.Tree {
 		return true
 	}
-	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok && orig.Kind == "Forrest" {
-		return true
+	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok {
+		switch strings.ToLower(orig.Kind) {
+		case "forrest", "forest", "wald":
+			return true
+		}
 	}
 	return false
 }
@@ -813,15 +945,47 @@ func (gs *GameState) fieldWithinFarmRange(farmID, fieldID ecs.EntityID) bool {
 	return gs.tileWithinProducerRange(farmID, pos.X, pos.Y)
 }
 
+func (gs *GameState) ProducerTileInRange(producerID ecs.EntityID, x, y int) bool {
+	return gs.tileWithinProducerRange(producerID, x, y)
+}
+
 func (gs *GameState) tileWithinProducerRange(producerID ecs.EntityID, x, y int) bool {
 	br, ok := ecs.GetComponent[BuildRangeComp](gs.World, producerID)
 	if !ok || br.Range <= 0 {
 		return false
 	}
-	dx := float64(x - br.CenterX)
-	dy := float64(y - br.CenterY)
-	return dx*dx+dy*dy <= float64(br.Range*br.Range)
+	pos, hasPos := ecs.GetComponent[PositionComp](gs.World, producerID)
+	bc, hasBuilding := ecs.GetComponent[BuildingComp](gs.World, producerID)
+	if !hasPos || !hasBuilding {
+		dx := float64(x - br.CenterX)
+		dy := float64(y - br.CenterY)
+		effective := float64(br.Range) + radiusCornerBonus
+		return dx*dx+dy*dy <= effective*effective
+	}
+
+	minX := float64(pos.X)
+	minY := float64(pos.Y)
+	maxX := float64(pos.X + bc.Width - 1)
+	maxY := float64(pos.Y + bc.Height - 1)
+	dx := 0.0
+	mx := float64(x)
+	if mx < minX {
+		dx = minX - mx
+	} else if mx > maxX {
+		dx = mx - maxX
+	}
+	dy := 0.0
+	my := float64(y)
+	if my < minY {
+		dy = minY - my
+	} else if my > maxY {
+		dy = my - maxY
+	}
+	effective := float64(br.Range) + radiusCornerBonus
+	return dx*dx+dy*dy <= effective*effective
 }
+
+const radiusCornerBonus = 0.5
 
 func (gs *GameState) buildingCenterScreen(id ecs.EntityID) (float64, float64, bool) {
 	pos, ok := ecs.GetComponent[PositionComp](gs.World, id)

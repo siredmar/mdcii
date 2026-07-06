@@ -63,6 +63,7 @@ type GameState struct {
 	hubReach map[ecs.EntityID]map[core.TileCoord]bool
 
 	fieldBackedTilesNormalized bool
+	fieldTargetIndexDirty      bool
 }
 
 type FieldConfig struct {
@@ -96,12 +97,13 @@ func NewGameState(gameMap *mapgen.GameMap) *GameState {
 // NewGameStateWithOptions creates a new game state from a map.
 func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *GameState {
 	gs := &GameState{
-		World:           ecs.NewWorld(),
-		Map:             gameMap,
-		BuildingVisuals: DefaultBuildingVisualCatalog(),
-		FieldConfig:     DefaultFieldConfig(),
-		Islands:         make(map[int]*IslandInfo),
-		roadIndex:       make(map[core.TileCoord]ecs.EntityID),
+		World:                 ecs.NewWorld(),
+		Map:                   gameMap,
+		BuildingVisuals:       DefaultBuildingVisualCatalog(),
+		FieldConfig:           DefaultFieldConfig(),
+		Islands:               make(map[int]*IslandInfo),
+		roadIndex:             make(map[core.TileCoord]ecs.EntityID),
+		fieldTargetIndexDirty: true,
 	}
 
 	gs.IslandIDs = make([][]int, gameMap.Height)

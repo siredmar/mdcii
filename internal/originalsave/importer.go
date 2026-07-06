@@ -79,42 +79,14 @@ func LoadBuildingCatalog(gameDir string) (*buildingscod.Buildings, error) {
 	return buildingscod.NewBuildings(haeuserCod)
 }
 
-// buildingRadiusCODIDs is the single source of truth mapping each
-// player-placeable core.BuildingType to its raw haeuser.cod tile id, so
-// ApplyBuildingRadii can inject each type's real coverage radius.
-//
-// The hubs are matched by id rather than by BuildSample scan: BuildSample=
-// Warehouse is non-unique (small storage warehouses share it with a radius of
-// 5), and id 2101 is the real trading-post Kontor. Matching on the concrete id
-// avoids that radius-5 ambiguity.
-var buildingRadiusCODIDs = map[core.BuildingType]int{
-	core.Harbor:      2101,
-	core.Marketplace: 809,
-	core.House:       605,
-	core.FisherHut:   1075,
-	core.Woodcutter:  2001,
-	core.Farm:        2001,
-}
-
-// ApplyBuildingRadii injects the real cod coverage radius for every
-// player-placeable building type into the core building definitions, using the
-// buildingRadiusCODIDs map as the type→cod-id source of truth. A zero or
-// missing cod value is ignored, keeping the compile-time fallback in
-// core.BuildingDefs; a non-zero cod value always wins.
+// ApplyBuildingRadii registers every decoded COD building as a core.BuildingType.
+// Legacy simple BuildingDefs keep their built-in fallback radii; runtime code
+// selects the COD-derived types when a catalog is available.
 func ApplyBuildingRadii(catalog *buildingscod.Buildings) {
 	if catalog == nil {
 		return
 	}
 	RegisterCODBuildingTypes(catalog)
-	for t, id := range buildingRadiusCODIDs {
-		b, err := catalog.GetBuilding(id)
-		if err != nil || b == nil {
-			continue
-		}
-		if r := b.HouseProduction.Radius; r > 0 {
-			core.SetBuildingRadius(t, r)
-		}
-	}
 }
 
 func RegisterCODBuildingTypes(catalog *buildingscod.Buildings) {
@@ -135,12 +107,53 @@ func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool) {
 		return
 	}
 	seen[b.Id] = true
+	prod := b.HouseProduction
+	rawMaterial := originalRawMaterialName(prod.Rohstoff)
+	produces := originalWareName(prod.Ware)
+	produceAmount := float64(prod.Prodmenge)
+	if produceAmount <= 0 {
+		produceAmount = 1
+	}
+	capacity := float64(prod.Maxlager)
+	if capacity <= 0 {
+		capacity = 1
+	}
+	inputs := map[string]float64{}
+	if raw := originalRawMaterialName(prod.Rohstoff); raw != "" && originalRawMaterialRequiresStorage(prod.Rohstoff, prod.Ware) {
+		amount := float64(prod.Rohmenge)
+		if amount <= 0 {
+			amount = 1
+		}
+		inputs[raw] = amount
+	}
+	if material := originalMaterialName(prod.Workstoff); material != "" {
+		amount := float64(prod.Workmenge)
+		if amount <= 0 {
+			amount = 1
+		}
+		inputs[material] += amount
+	}
+	animationFrameDuration := importedVisualAnimationFrameDuration(b.AnimationTime)
 	core.RegisterBuildingDef(core.BuildingDef{
-		Type:       core.BuildingTypeForCODID(b.Id),
-		Name:       fmt.Sprintf("COD %d %s %s", b.Id, b.Kind, b.HouseProduction.Kind),
-		Width:      positiveOrDefault(b.Size.W, 1),
-		Height:     positiveOrDefault(b.Size.H, 1),
-		Production: core.BuildingProduction{Radius: b.HouseProduction.Radius},
+		Type:                   core.BuildingTypeForCODID(b.Id),
+		Name:                   fmt.Sprintf("COD %d %s %s", b.Id, b.Kind, prod.Kind),
+		Width:                  positiveOrDefault(b.Size.W, 1),
+		Height:                 positiveOrDefault(b.Size.H, 1),
+		Production:             core.BuildingProduction{Radius: prod.Radius},
+		CODID:                  b.Id,
+		Kind:                   string(b.Kind),
+		BuildSample:            string(b.BuildSample),
+		ProductionKind:         string(prod.Kind),
+		RawMaterial:            rawMaterial,
+		Produces:               produces,
+		ProduceAmount:          produceAmount,
+		Inputs:                 inputs,
+		Capacity:               capacity,
+		Interval:               float64(prod.Interval),
+		AnimationMode:          int(originalAnimationMode(b)),
+		AnimationSteps:         b.AnimationAmount,
+		AnimationFrameDuration: animationFrameDuration,
+		DepositResource:        originalOreDepositResource(prod),
 	})
 }
 
@@ -156,11 +169,11 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 	if catalog == nil {
 		return cfg
 	}
-	farm := firstPlantationBuilding(catalog)
+	farm := firstFarmPlantationBuilding(catalog)
 	if farm == nil {
 		return cfg
 	}
-	if woodcutter, err := catalog.GetBuilding(buildingRadiusCODIDs[core.Woodcutter]); err == nil && woodcutter != nil {
+	if woodcutter := firstWoodcutterPlantationBuilding(catalog); woodcutter != nil {
 		cfg.WoodcutterCODID = woodcutter.Id
 		if resource := originalRawMaterialName(woodcutter.HouseProduction.Rohstoff); resource != "" {
 			cfg.TreeResource = resource
@@ -209,9 +222,73 @@ func ApplyFieldConfig(state *game.GameState, catalog *buildingscod.Buildings) {
 	state.SetFieldConfig(FieldConfigFromCatalog(catalog))
 }
 
-func firstPlantationBuilding(catalog *buildingscod.Buildings) *buildingscod.Building {
+type BuildMenuTypes struct {
+	Harbor      core.BuildingType
+	Marketplace core.BuildingType
+	House       core.BuildingType
+	FisherHut   core.BuildingType
+	Woodcutter  core.BuildingType
+	Farm        core.BuildingType
+}
+
+func BuildMenuTypesFromCatalog(catalog *buildingscod.Buildings) BuildMenuTypes {
+	types := BuildMenuTypes{
+		Harbor:      core.Harbor,
+		Marketplace: core.Marketplace,
+		House:       core.House,
+		FisherHut:   core.FisherHut,
+		Woodcutter:  core.Woodcutter,
+		Farm:        core.Farm,
+	}
+	if catalog == nil {
+		return types
+	}
 	for _, b := range catalog.BuildingsVector {
-		if b != nil && b.HouseProduction.Kind == buildingscod.ProdtypPlantation {
+		if b == nil {
+			continue
+		}
+		btype := core.BuildingTypeForCODID(b.Id)
+		switch {
+		case types.Harbor == core.Harbor && b.Kind == buildingscod.KindHeadquarters:
+			types.Harbor = btype
+		case types.Marketplace == core.Marketplace && b.HouseProduction.Kind == buildingscod.ProdtypMarket:
+			types.Marketplace = btype
+		case types.House == core.House && b.HouseProduction.Kind == buildingscod.ProdtypResidence:
+			types.House = btype
+		case types.FisherHut == core.FisherHut && b.HouseProduction.Kind == buildingscod.ProdtypFishery:
+			types.FisherHut = btype
+		case types.Woodcutter == core.Woodcutter && b.HouseProduction.Kind == buildingscod.ProdtypPlantation && b.HouseProduction.Ware == buildingscod.WareWood:
+			types.Woodcutter = btype
+		}
+	}
+	for _, b := range catalog.BuildingsVector {
+		if b == nil || b.HouseProduction.Kind != buildingscod.ProdtypPlantation || b.HouseProduction.Ware == buildingscod.WareWood {
+			continue
+		}
+		if rawGrowthFieldForPlantation(catalog, b) == nil {
+			continue
+		}
+		types.Farm = core.BuildingTypeForCODID(b.Id)
+		break
+	}
+	return types
+}
+
+func firstWoodcutterPlantationBuilding(catalog *buildingscod.Buildings) *buildingscod.Building {
+	for _, b := range catalog.BuildingsVector {
+		if b != nil && b.HouseProduction.Kind == buildingscod.ProdtypPlantation && b.HouseProduction.Ware == buildingscod.WareWood {
+			return b
+		}
+	}
+	return nil
+}
+
+func firstFarmPlantationBuilding(catalog *buildingscod.Buildings) *buildingscod.Building {
+	for _, b := range catalog.BuildingsVector {
+		if b == nil || b.HouseProduction.Kind != buildingscod.ProdtypPlantation || b.HouseProduction.Ware == buildingscod.WareWood {
+			continue
+		}
+		if rawGrowthFieldForPlantation(catalog, b) != nil {
 			return b
 		}
 	}
@@ -402,9 +479,9 @@ func importedVisualAnimates(codBuilding *buildingscod.Building) bool {
 
 func originalCapacityProviderType(codBuilding *buildingscod.Building) (core.BuildingType, bool) {
 	switch {
-	case codBuilding.Id == buildingRadiusCODIDs[core.Harbor] || codBuilding.Kind == buildingscod.KindHeadquarters:
+	case codBuilding.Kind == buildingscod.KindHeadquarters:
 		return core.Harbor, true
-	case codBuilding.Id == buildingRadiusCODIDs[core.Marketplace]:
+	case codBuilding.HouseProduction.Kind == buildingscod.ProdtypMarket:
 		return core.Marketplace, true
 	default:
 		return core.House, false

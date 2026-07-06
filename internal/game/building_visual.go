@@ -93,7 +93,13 @@ func (gs *GameState) AtlasBuildingIDForType(btype core.BuildingType) (int, bool)
 		catalog = DefaultBuildingVisualCatalog()
 	}
 	def, ok := catalog[btype]
-	return def.AtlasID, ok
+	if ok {
+		return def.AtlasID, true
+	}
+	if codID, ok := core.CODIDForBuildingType(btype); ok {
+		return codID, true
+	}
+	return 0, false
 }
 
 func DefaultFieldConfig() FieldConfig {

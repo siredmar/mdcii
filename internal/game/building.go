@@ -134,10 +134,10 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		})
 
 	case core.Woodcutter:
-		gs.setFieldBackedResourceBuilding(id, 2001, "Building", "Standard", 4)
+		gs.setFieldBackedResourceBuilding(id, gs.FieldConfig.WoodcutterCODID, "Building", "Plantation", gs.FieldConfig.TreeResource, gs.FieldConfig.TreeOutput, 4)
 
 	case core.Farm:
-		gs.setFieldBackedResourceBuilding(id, gs.FieldConfig.FarmCODID, "Building", "Plantation", 4)
+		gs.setFieldBackedResourceBuilding(id, gs.FieldConfig.FarmCODID, "Building", "Plantation", gs.FieldConfig.Resource, gs.FieldConfig.ResourceOutput, 4)
 
 	case core.House:
 		gs.addPopulation(islandID, 5)
@@ -167,14 +167,16 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	return id
 }
 
-func (gs *GameState) setFieldBackedResourceBuilding(id ecs.EntityID, codID int, kind, buildSample string, capacity float64) {
+func (gs *GameState) setFieldBackedResourceBuilding(id ecs.EntityID, codID int, kind, productionKind, rawMaterial, produces string, capacity float64) {
 	if capacity <= 0 {
 		capacity = 4
 	}
 	gs.World.Set(id, OriginalBuildingComp{
-		CODID:       codID,
-		Kind:        kind,
-		BuildSample: buildSample,
+		CODID:          codID,
+		Kind:           kind,
+		ProductionKind: productionKind,
+		RawMaterial:    rawMaterial,
+		Produces:       produces,
 	})
 	gs.World.Set(id, BuildingResourceComp{
 		Wares:    make(map[string]float64),
@@ -334,7 +336,7 @@ func (gs *GameState) PlaceCultivatedTree(x, y int) ecs.EntityID {
 		BuildingVisualComp{AnimationFrame: 0},
 		FieldComp{
 			FarmID:          woodcutterID,
-			Resource:        "Wood",
+			Resource:        gs.producerTargetResource(woodcutterID),
 			State:           FieldInitial,
 			Stage:           0,
 			MaxStage:        gs.FieldConfig.MaxStage,
@@ -444,7 +446,7 @@ func buildingProvidesIslandCapacity(bc *BuildingComp, id ecs.EntityID, world *ec
 	if !ok {
 		return false
 	}
-	return orig.BuildSample == "Warehouse" || orig.BuildSample == "Market"
+	return orig.CODID == 2101 || orig.CODID == 809 || orig.Kind == "Headquarters"
 }
 
 func buildingProvidesPopulation(bc *BuildingComp, id ecs.EntityID, world *ecs.World) bool {
@@ -455,7 +457,7 @@ func buildingProvidesPopulation(bc *BuildingComp, id ecs.EntityID, world *ecs.Wo
 	if !ok {
 		return true
 	}
-	return orig.BuildSample == "ResidentialHouse"
+	return orig.ProductionKind == "Residence"
 }
 
 // buildingAt returns the entity ID of a building occupying tile (x, y), or 0 if none.

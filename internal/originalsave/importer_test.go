@@ -35,7 +35,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	fields[6] = chunks.Field{Id: 2101, Posx: 2, Posy: 1}
 	fields[8] = chunks.Field{Id: 166, Posx: 0, Posy: 2}
 	fields[9] = chunks.Field{Id: 166, Posx: 1, Posy: 2}
-	fields[10] = chunks.Field{Id: 2103, Posx: 2, Posy: 2}
+	fields[10] = chunks.Field{Id: 809, Posx: 2, Posy: 2}
 	fields[11] = chunks.Field{Id: 501, Posx: 3, Posy: 2}
 	island.Layers.Top = &chunks.IslandHouse{
 		Size:   chunks.IslandDimensions{Width: 4, Height: 3},
@@ -48,7 +48,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 			606:  {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			700:  {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			2103: {Id: 2103, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMarket, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			809:  {Id: 809, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			501: {
 				Id: 501, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMill, Size: buildingscod.BuildingSize{W: 1, H: 1},
 				HouseProduction: buildingscod.HouseProductionType{
@@ -131,7 +131,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	}
 	warehouseID := entityForOriginalCODID(t, state, 2101)
 	assertImportedCapacityProvider(t, state, warehouseID, 1, true)
-	marketID := entityForOriginalCODID(t, state, 2103)
+	marketID := entityForOriginalCODID(t, state, 809)
 	assertImportedCapacityProvider(t, state, marketID, 1, false)
 
 	producerID := entityForOriginalCODID(t, state, 501)

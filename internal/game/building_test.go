@@ -776,7 +776,7 @@ func TestDeleteImportedCapacityProviders(t *testing.T) {
 	marketID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 2103, Kind: "Building", BuildSample: "Market"},
+		OriginalBuildingComp{CODID: 809, Kind: "Building", BuildSample: "Market"},
 	)
 	gs.ConfigureCapacityProviderBuilding(warehouseID, 1, 1, 1, 1, 1, core.Harbor, 10)
 	gs.ConfigureCapacityProviderBuilding(marketID, 1, 2, 1, 1, 1, core.Marketplace, 8)
@@ -832,12 +832,12 @@ func TestDeleteImportedBuildingPopulationSideEffects(t *testing.T) {
 	marketID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 2103, Kind: "Building", BuildSample: "Market"},
+		OriginalBuildingComp{CODID: 809, Kind: "Building", BuildSample: "Market"},
 	)
 	residenceID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 606, Kind: "Building", BuildSample: "ResidentialHouse"},
+		OriginalBuildingComp{CODID: 606, Kind: "Building", ProductionKind: "Residence"},
 	)
 
 	gs.DeleteBuilding(marketID)

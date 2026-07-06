@@ -115,14 +115,13 @@ func (gs *GameState) UpdateOriginalProduction(dt float64) {
 }
 
 func (gs *GameState) IsFieldBackedProducer(id ecs.EntityID) bool {
-	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok && (bc.Type == core.Farm || bc.Type == core.Woodcutter) {
-		return true
+	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok {
+		return isOriginalFarmProducer(orig)
 	}
-	orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
-	if !ok {
-		return false
+	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
+		return bc.Type == core.Farm || bc.Type == core.Woodcutter
 	}
-	return isOriginalFarmProducer(orig)
+	return false
 }
 
 func (gs *GameState) FieldBackedProducerName(id ecs.EntityID) string {

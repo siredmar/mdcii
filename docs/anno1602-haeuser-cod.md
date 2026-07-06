@@ -207,6 +207,8 @@ Other production types also reference `RawMaterial.Ware` via their `Rohstoff`, b
 
 Current implementation state:
 
+- Every imported COD id is registered as its own `core.BuildingType` via `core.BuildingTypeForCODID(codID)`.
+- Imported savegame entities use their COD-derived `BuildingType` in `BuildingComp.Type`, rather than being collapsed to generic `core.House`/`core.Road`.
 - Field target matching uses producer `OriginalBuildingComp.RawMaterial` (COD `Rohstoff`) against field `FieldComp.Resource`, which is loaded from raw source tile `OriginalBuildingComp.Produces` (COD `Ware`).
 - Worker output uses producer `OriginalBuildingComp.Produces` (COD `Ware`), not the harvested field resource. Example: a tree field resource is `Tree`, the returned output is `Wood`.
 - New core farm/woodcutter placement receives its raw/output resource metadata from `FieldConfig`; when an original catalog is loaded, `FieldConfig` is populated from `HAEUSER.COD`.

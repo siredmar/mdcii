@@ -601,7 +601,7 @@ func (g *Game) handleWorldClick() {
 				continue
 			}
 			if tx >= pos.X && tx < pos.X+bc.Width && ty >= pos.Y && ty < pos.Y+bc.Height {
-				if bc.Type == core.Road {
+				if isRoadEntity(g.state.World, id, bc) {
 					g.state.DeleteRoad(pos.X, pos.Y)
 				} else {
 					g.state.DeleteBuilding(id)
@@ -959,7 +959,7 @@ func (g *Game) ensureBuildingRenderIndex() {
 
 func buildingRenderAnchorTile(world *ecs.World, id ecs.EntityID, pos *game.PositionComp, bc *game.BuildingComp) (int, int) {
 	anchorTileX, anchorTileY := pos.X, pos.Y
-	if vis, ok := ecs.GetComponent[game.BuildingVisualComp](world, id); ok && bc.Type != core.Tree && bc.Type != core.Road {
+	if vis, ok := ecs.GetComponent[game.BuildingVisualComp](world, id); ok && bc.Type != core.Tree && !isRoadEntity(world, id, bc) {
 		offX, offY := 0, 0
 		if vis.HasAnchorOffset {
 			offX, offY = vis.AnchorOffsetX, vis.AnchorOffsetY
@@ -970,6 +970,14 @@ func buildingRenderAnchorTile(world *ecs.World, id ecs.EntityID, pos *game.Posit
 		anchorTileY += offY
 	}
 	return anchorTileX, anchorTileY
+}
+
+func isRoadEntity(world *ecs.World, id ecs.EntityID, bc *game.BuildingComp) bool {
+	if bc != nil && bc.Type == core.Road {
+		return true
+	}
+	_, ok := ecs.GetComponent[game.RoadComp](world, id)
+	return ok
 }
 
 func (g *Game) collectBuildingDraws() []actorDraw {
@@ -1018,7 +1026,7 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 		hasAtlasAnchor = true
 	} else if bc.Type == core.Tree {
 		img = g.atlas.Tree[rot]
-	} else if bc.Type == core.Road {
+	} else if isRoadEntity(g.state.World, entry.id, bc) {
 		img = g.atlas.Road["straight_h"]
 		hasTileAnchor = true
 	} else if imgs, ok := g.atlas.Buildings[bc.Type]; ok {
@@ -1033,7 +1041,7 @@ func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen
 		if !hasAtlasAnchor && !hasTileAnchor {
 			if bc.Type == core.Tree {
 				anchorY = g.atlas.TreeFootY
-			} else if bc.Type != core.Road {
+			} else if !isRoadEntity(g.state.World, entry.id, bc) {
 				anchorY = g.atlas.FootprintY[bc.Type]
 			}
 		}
@@ -1361,11 +1369,7 @@ func influenceRadius(btype core.BuildingType, override float64) float64 {
 
 // buildingCoverageRadius returns the coverage radius (in tiles) to display for an
 // existing building entity. The per-entity BuildRangeComp is authoritative: it
-// carries the building's real cod radius (set for player-placed buildings and
-// for every imported building). Imported/original buildings are all typed
-// core.House by the importer, so their type radius is meaningless — absent a
-// BuildRangeComp their true coverage is 0. Only genuinely type-driven
-// player-placed buildings fall back to the type radius.
+// carries the building's real COD radius.
 func (g *Game) buildingCoverageRadius(id ecs.EntityID, btype core.BuildingType) float64 {
 	if br, ok := ecs.GetComponent[game.BuildRangeComp](g.state.World, id); ok && br.Range > 0 {
 		return float64(br.Range)
@@ -1406,7 +1410,7 @@ func (g *Game) computeRadiusOverlay() {
 			return
 		}
 		bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, g.state.SelectedBuilding)
-		if !ok || bc.Type == core.Road {
+		if !ok || isRoadEntity(g.state.World, g.state.SelectedBuilding, bc) {
 			return
 		}
 		minX, minY = float64(pos.X), float64(pos.Y)
@@ -1569,7 +1573,7 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 		ebitenutil.DebugPrintAt(screen, status, x, y)
 		y += 14
 	}
-	if bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, g.state.SelectedBuilding); ok && bc.Type != core.Road {
+	if bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, g.state.SelectedBuilding); ok && !isRoadEntity(g.state.World, g.state.SelectedBuilding, bc) {
 		radius := g.buildingCoverageRadius(g.state.SelectedBuilding, bc.Type)
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Coverage radius: %.0f", radius), x, y)
 		y += 14

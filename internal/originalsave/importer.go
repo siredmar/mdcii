@@ -105,6 +105,7 @@ func ApplyBuildingRadii(catalog *buildingscod.Buildings) {
 	if catalog == nil {
 		return
 	}
+	RegisterCODBuildingTypes(catalog)
 	for t, id := range buildingRadiusCODIDs {
 		b, err := catalog.GetBuilding(id)
 		if err != nil || b == nil {
@@ -114,6 +115,40 @@ func ApplyBuildingRadii(catalog *buildingscod.Buildings) {
 			core.SetBuildingRadius(t, r)
 		}
 	}
+}
+
+func RegisterCODBuildingTypes(catalog *buildingscod.Buildings) {
+	if catalog == nil {
+		return
+	}
+	seen := make(map[int]bool)
+	for _, b := range catalog.BuildingsVector {
+		registerCODBuildingType(b, seen)
+	}
+	for _, b := range catalog.Buildings {
+		registerCODBuildingType(b, seen)
+	}
+}
+
+func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool) {
+	if b == nil || b.Id < 0 || seen[b.Id] {
+		return
+	}
+	seen[b.Id] = true
+	core.RegisterBuildingDef(core.BuildingDef{
+		Type:       core.BuildingTypeForCODID(b.Id),
+		Name:       fmt.Sprintf("COD %d %s %s", b.Id, b.Kind, b.HouseProduction.Kind),
+		Width:      positiveOrDefault(b.Size.W, 1),
+		Height:     positiveOrDefault(b.Size.H, 1),
+		Production: core.BuildingProduction{Radius: b.HouseProduction.Radius},
+	})
+}
+
+func positiveOrDefault(value, fallback int) int {
+	if value > 0 {
+		return value
+	}
+	return fallback
 }
 
 func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
@@ -205,6 +240,7 @@ func rawGrowthFieldForPlantation(catalog *buildingscod.Buildings, farm *building
 }
 
 func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Buildings) *game.GameState {
+	RegisterCODBuildingTypes(buildingCatalog)
 	gameMap := newMapForIslands(parser.Islands5)
 	for _, island := range parser.Islands5 {
 		copyIslandTiles(gameMap, island, buildingCatalog)
@@ -291,11 +327,8 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			if production != nil && production.DepositResource != "" {
 				production.DepositRemaining = originalDepositStock(island, x, y, claimedDeposits)
 			}
-			buildingType := core.House
+			buildingType := core.BuildingTypeForCODID(codBuilding.Id)
 			isRoad := codBuilding.Kind.IsRoad()
-			if isRoad {
-				buildingType = core.Road
-			}
 			components := []any{
 				game.PositionComp{X: wx, Y: wy},
 				game.BuildingComp{
@@ -347,11 +380,8 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			if providerType, ok := originalCapacityProviderType(codBuilding); ok {
 				state.ConfigureCapacityProviderBuilding(id, islandID, wx, wy, drawW, drawH, providerType, codBuilding.HouseProduction.Radius)
 			} else if !isRoad && codBuilding.HouseProduction.Radius > 0 {
-				// Every imported building projects its own cod coverage radius, not
-				// the core.House default: the importer types all non-road buildings
-				// as core.House, so only a per-entity BuildRangeComp carrying the
-				// building's real HouseProduction.Radius yields the correct overlay
-				// when it is clicked. Hubs get their BuildRangeComp above.
+				// Every imported building projects its own COD coverage radius.
+				// Hubs get their BuildRangeComp above.
 				state.World.Set(id, game.BuildRangeComp{
 					Range:   codBuilding.HouseProduction.Radius,
 					CenterX: wx + drawW/2,

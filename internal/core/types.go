@@ -106,6 +106,24 @@ const (
 	Field
 )
 
+const codBuildingTypeOffset BuildingType = 100000
+
+func BuildingTypeForCODID(codID int) BuildingType {
+	return codBuildingTypeOffset + BuildingType(codID)
+}
+
+func CODIDForBuildingType(t BuildingType) (int, bool) {
+	if t < codBuildingTypeOffset {
+		return 0, false
+	}
+	return int(t - codBuildingTypeOffset), true
+}
+
+func IsCODBuildingType(t BuildingType) bool {
+	_, ok := CODIDForBuildingType(t)
+	return ok
+}
+
 // BuildingProduction holds gameplay values taken over from the original
 // haeuser.cod HouseProductionType, adopted field-by-field as needed.
 type BuildingProduction struct {
@@ -145,6 +163,10 @@ func SetBuildingRadius(t BuildingType, radius int) {
 	def := BuildingDefs[t]
 	def.Production.Radius = radius
 	BuildingDefs[t] = def
+}
+
+func RegisterBuildingDef(def BuildingDef) {
+	BuildingDefs[def.Type] = def
 }
 
 type WareSlot struct {

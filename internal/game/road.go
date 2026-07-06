@@ -255,8 +255,7 @@ func (gs *GameState) IsBuildingRoadConnected(id ecs.EntityID) bool {
 // Called after roads or buildings change, and after load/import.
 func (gs *GameState) RefreshRoadConnections() {
 	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp") {
-		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
-		if !ok || bc.Type == core.Road {
+		if gs.isRoadEntity(id) {
 			continue
 		}
 		connected := gs.IsBuildingRoadConnected(id)
@@ -276,13 +275,20 @@ func (gs *GameState) refreshRoadConnectionsNear(x, y int) {
 		if id == 0 || refreshed[id] {
 			continue
 		}
-		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
-		if !ok || bc.Type == core.Road {
+		if gs.isRoadEntity(id) {
 			continue
 		}
 		refreshed[id] = true
 		gs.World.Set(id, RoadConnectionComp{Connected: gs.IsBuildingRoadConnected(id)})
 	}
+}
+
+func (gs *GameState) isRoadEntity(id ecs.EntityID) bool {
+	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok && bc.Type == core.Road {
+		return true
+	}
+	_, ok := ecs.GetComponent[RoadComp](gs.World, id)
+	return ok
 }
 
 // FindRoadPathBetweenBuildings finds the shortest road path connecting two

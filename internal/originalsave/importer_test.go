@@ -130,11 +130,14 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 		t.Fatalf("island capacity = %v providers = %d, want 100 and 2", islandRes.Capacity, islandRes.Providers)
 	}
 	warehouseID := entityForOriginalCODID(t, state, 2101)
+	assertImportedCODBuildingType(t, state, warehouseID, 2101)
 	assertImportedCapacityProvider(t, state, warehouseID, 1, true)
 	marketID := entityForOriginalCODID(t, state, 809)
+	assertImportedCODBuildingType(t, state, marketID, 809)
 	assertImportedCapacityProvider(t, state, marketID, 1, false)
 
 	producerID := entityForOriginalCODID(t, state, 501)
+	assertImportedCODBuildingType(t, state, producerID, 501)
 	prod, ok := ecs.GetComponent[game.OriginalProductionComp](state.World, producerID)
 	if !ok {
 		t.Fatal("missing original production component")
@@ -148,6 +151,26 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	}
 	if buildingRes.Capacity != 6 {
 		t.Fatalf("producer capacity = %v, want 6", buildingRes.Capacity)
+	}
+}
+
+func TestRegisterCODBuildingTypesCreatesCoreTypePerCODID(t *testing.T) {
+	catalog := &buildingscod.Buildings{
+		BuildingsVector: []*buildingscod.Building{
+			{Id: 1302, Kind: buildingscod.KindForrest, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypRawMaterial, Ware: buildingscod.WareGrain}},
+			{Id: 1517, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 2, H: 2}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypPlantation, Radius: 2}},
+		},
+	}
+
+	RegisterCODBuildingTypes(catalog)
+
+	grainType := core.BuildingTypeForCODID(1302)
+	if got, ok := core.BuildingDefs[grainType]; !ok || got.Type != grainType || got.Width != 1 || got.Height != 1 {
+		t.Fatalf("grain COD building def = %+v ok=%v, want registered 1x1 COD type", got, ok)
+	}
+	vineyardType := core.BuildingTypeForCODID(1517)
+	if got, ok := core.BuildingDefs[vineyardType]; !ok || got.Type != vineyardType || got.Width != 2 || got.Height != 2 || got.Production.Radius != 2 {
+		t.Fatalf("vineyard COD building def = %+v ok=%v, want registered 2x2 radius 2 COD type", got, ok)
 	}
 }
 
@@ -305,6 +328,20 @@ func countBuildingType(state *game.GameState, btype core.BuildingType) int {
 		}
 	}
 	return count
+}
+
+func assertImportedCODBuildingType(t *testing.T, state *game.GameState, id ecs.EntityID, codID int) {
+	t.Helper()
+	bc, ok := ecs.GetComponent[game.BuildingComp](state.World, id)
+	if !ok {
+		t.Fatalf("entity %d missing BuildingComp", id)
+	}
+	if want := core.BuildingTypeForCODID(codID); bc.Type != want {
+		t.Fatalf("entity %d building type = %d, want COD type %d for COD id %d", id, bc.Type, want, codID)
+	}
+	if _, ok := core.BuildingDefs[core.BuildingTypeForCODID(codID)]; !ok {
+		t.Fatalf("missing core BuildingDef for COD id %d", codID)
+	}
 }
 
 func visualForAtlasID(t *testing.T, state *game.GameState, atlasID int) *game.BuildingVisualComp {
@@ -514,11 +551,8 @@ func TestImportedBuildingIsClickableAcrossFullFootprint(t *testing.T) {
 }
 
 func TestImportedBuildingsCarryOwnCoverageRadius(t *testing.T) {
-	// The importer types every non-road building as core.House, so each imported
-	// building must carry its own cod HouseProduction.Radius as a per-entity
-	// BuildRangeComp — otherwise clicking any imported building would show the
-	// House type default instead of its real reach. Two residences with
-	// different cod radii, plus a radius-0 decorative building.
+	// Imported buildings keep their own COD radius as a per-entity BuildRangeComp.
+	// Two residences with different COD radii, plus a radius-0 decorative building.
 	island := &chunks.Island5{}
 	island.Width = 3
 	island.Height = 1

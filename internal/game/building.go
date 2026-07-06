@@ -450,12 +450,9 @@ func buildingProvidesIslandCapacity(bc *BuildingComp, id ecs.EntityID, world *ec
 }
 
 func buildingProvidesPopulation(bc *BuildingComp, id ecs.EntityID, world *ecs.World) bool {
-	if bc.Type != core.House {
-		return false
-	}
 	orig, ok := ecs.GetComponent[OriginalBuildingComp](world, id)
 	if !ok {
-		return true
+		return bc.Type == core.House
 	}
 	return orig.ProductionKind == "Residence"
 }

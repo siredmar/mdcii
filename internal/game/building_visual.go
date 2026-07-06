@@ -128,6 +128,7 @@ func (gs *GameState) SetFieldConfig(config FieldConfig) {
 	}
 	gs.FieldConfig = config
 	gs.fieldBackedTilesNormalized = false
+	gs.InvalidateFieldTargets()
 }
 
 func RotatedFootprint(width, height, rot int) (int, int) {

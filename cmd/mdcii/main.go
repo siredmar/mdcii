@@ -668,8 +668,10 @@ func (g *Game) debugGrowthAtTile(tx, ty int) (ecs.EntityID, bool) {
 
 func (g *Game) debugProducerForField(fieldID ecs.EntityID) (ecs.EntityID, bool) {
 	for _, id := range g.state.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
-		if g.state.CanProducerHarvestField(id, fieldID) {
-			return id, true
+		for _, targetID := range g.state.FieldTargetsForProducer(id) {
+			if targetID == fieldID {
+				return id, true
+			}
 		}
 	}
 	return 0, false
@@ -1598,37 +1600,35 @@ func (g *Game) drawDebugWorldOverlay(screen *ebiten.Image) {
 	if !g.debugOverlay || g.debugLayer != debugLayerFarmsWoodworkers {
 		return
 	}
-	g.drawReadyFieldHighlights(screen)
+	g.drawTargetableFieldHighlights(screen)
 	if g.debugSelectedTileActive {
 		g.drawTileDiamond(screen, g.debugSelectedTileX, g.debugSelectedTileY, color.RGBA{0x40, 0xA0, 0xFF, 0x70})
 	}
 }
 
-func (g *Game) drawReadyFieldHighlights(screen *ebiten.Image) {
+func (g *Game) drawTargetableFieldHighlights(screen *ebiten.Image) {
 	if g.debugSelectedProducer == 0 {
 		return
 	}
-	for _, id := range g.state.World.Query("game.FieldComp", "game.PositionComp") {
+	for _, id := range g.state.FieldTargetsForProducer(g.debugSelectedProducer) {
 		field, ok := ecs.GetComponent[game.FieldComp](g.state.World, id)
-		if !ok || field.State != game.FieldReady || field.Harvesting || !g.state.CanProducerHarvestField(g.debugSelectedProducer, id) {
+		if !ok {
 			continue
 		}
 		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
 		if !ok || !g.debugFieldWithinSelectedProducer(pos.X, pos.Y) {
 			continue
 		}
-		g.drawTileDiamond(screen, pos.X, pos.Y, color.RGBA{0xFF, 0xD0, 0x20, 0x95})
+		clr := color.RGBA{0xD8, 0x24, 0x18, 0x85}
+		if field.State == game.FieldReady && !field.Harvesting {
+			clr = color.RGBA{0xFF, 0xD0, 0x20, 0x95}
+		}
+		g.drawTileDiamond(screen, pos.X, pos.Y, clr)
 	}
 }
 
 func (g *Game) debugFieldWithinSelectedProducer(x, y int) bool {
-	br, ok := ecs.GetComponent[game.BuildRangeComp](g.state.World, g.debugSelectedProducer)
-	if !ok || br.Range <= 0 {
-		return false
-	}
-	dx := float64(x - br.CenterX)
-	dy := float64(y - br.CenterY)
-	return dx*dx+dy*dy <= float64(br.Range*br.Range)
+	return g.state.ProducerTileInRange(g.debugSelectedProducer, x, y)
 }
 
 func (g *Game) drawTileDiamond(screen *ebiten.Image, tx, ty int, clr color.RGBA) {
@@ -1696,9 +1696,9 @@ func (g *Game) debugProducerLine(id ecs.EntityID) string {
 	name := g.state.FieldBackedProducerName(id)
 	ready := 0
 	total := 0
-	for _, fid := range g.state.World.Query("game.FieldComp", "game.PositionComp") {
+	for _, fid := range g.state.FieldTargetsForProducer(id) {
 		field, ok := ecs.GetComponent[game.FieldComp](g.state.World, fid)
-		if !ok || !g.state.CanProducerHarvestField(id, fid) {
+		if !ok {
 			continue
 		}
 		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, fid)

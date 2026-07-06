@@ -82,6 +82,12 @@ type FieldWorkerComp struct {
 	Amount           float64
 }
 
+// FieldTargetComp caches the fields/trees a farm or woodcutter may consider.
+// It is rebuilt when producers or growth tiles are added/removed.
+type FieldTargetComp struct {
+	FieldIDs []ecs.EntityID
+}
+
 // NonBlockingComp marks visual entities that should not reserve map tiles.
 type NonBlockingComp struct{}
 

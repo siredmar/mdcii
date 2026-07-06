@@ -70,6 +70,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 				if ok && bc.Type == core.Tree {
 					gs.World.Despawn(tid)
 					gs.Map.SetTile(tx, ty, mapgen.TileGrass)
+					gs.InvalidateFieldTargets()
 				}
 			}
 		}
@@ -160,6 +161,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 
 	if btype == core.Farm || btype == core.Woodcutter {
 		gs.fieldBackedTilesNormalized = false
+		gs.InvalidateFieldTargets()
 	}
 
 	return id
@@ -295,7 +297,7 @@ func (gs *GameState) PlaceField(x, y int) ecs.EntityID {
 	if gs.Map.InBounds(x, y) {
 		islandID = gs.IslandIDs[y][x]
 	}
-	return gs.World.Spawn(
+	id := gs.World.Spawn(
 		PositionComp{X: x, Y: y},
 		BuildingComp{Type: core.Field, Width: 1, Height: 1, Built: true},
 		vis,
@@ -313,6 +315,8 @@ func (gs *GameState) PlaceField(x, y int) ecs.EntityID {
 		},
 		IslandComp{IslandID: islandID},
 	)
+	gs.InvalidateFieldTargets()
+	return id
 }
 
 func (gs *GameState) PlaceCultivatedTree(x, y int) ecs.EntityID {
@@ -324,7 +328,7 @@ func (gs *GameState) PlaceCultivatedTree(x, y int) ecs.EntityID {
 	if gs.Map.InBounds(x, y) {
 		islandID = gs.IslandIDs[y][x]
 	}
-	return gs.World.Spawn(
+	id := gs.World.Spawn(
 		PositionComp{X: x, Y: y},
 		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AnimationFrame: 0},
@@ -339,6 +343,8 @@ func (gs *GameState) PlaceCultivatedTree(x, y int) ecs.EntityID {
 		},
 		IslandComp{IslandID: islandID},
 	)
+	gs.InvalidateFieldTargets()
+	return id
 }
 
 // DeleteBuilding removes a building entity and cleans up related state.
@@ -346,6 +352,7 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 	if !gs.World.Alive(id) {
 		return
 	}
+	gs.InvalidateFieldTargets()
 
 	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
 	if !ok {
@@ -371,6 +378,24 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 		for _, cid := range hc.CartIDs {
 			gs.World.Despawn(cid)
 		}
+	}
+
+	if gs.isTreeEntity(id) {
+		if pos, ok := ecs.GetComponent[PositionComp](gs.World, id); ok {
+			width, height := bc.Width, bc.Height
+			if width <= 0 {
+				width = 1
+			}
+			if height <= 0 {
+				height = 1
+			}
+			for dy := 0; dy < height; dy++ {
+				for dx := 0; dx < width; dx++ {
+					gs.Map.SetTile(pos.X+dx, pos.Y+dy, mapgen.TileGrass)
+				}
+			}
+		}
+		gs.fieldBackedTilesNormalized = false
 	}
 
 	gs.World.Despawn(id)

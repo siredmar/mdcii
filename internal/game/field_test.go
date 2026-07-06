@@ -507,3 +507,296 @@ func TestNonFarmProducerCannotTargetFarmland(t *testing.T) {
 		t.Fatalf("worker count = %d, want no non-farm field worker", len(workers))
 	}
 }
+
+func TestProducerTargetabilityIncludesReadyAndGrowingMatchingFieldsOnly(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	farmID := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		BuildRangeComp{Range: 5, CenterX: 5, CenterY: 5},
+		OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
+		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+	)
+	readyID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 4},
+		OriginalBuildingComp{CODID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+	)
+	growingID := gs.World.Spawn(
+		PositionComp{X: 8, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 2},
+		OriginalBuildingComp{CODID: 3101, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+	)
+	wrongResourceID := gs.World.Spawn(
+		PositionComp{X: 6, Y: 6},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 4},
+		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
+	)
+
+	gs.EnsureFieldBackedTiles()
+
+	if !gs.CanProducerHarvestField(farmID, readyID) {
+		t.Fatal("ready matching field should be potentially targetable")
+	}
+	if !gs.CanProducerHarvestField(farmID, growingID) {
+		t.Fatal("growing matching field should be potentially targetable for overlay")
+	}
+	if gs.CanProducerHarvestField(farmID, wrongResourceID) {
+		t.Fatal("wrong resource field should not be potentially targetable")
+	}
+}
+
+func TestFieldTargetIndexRegistersMatchingFieldsAndUpdatesOnChanges(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
+	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
+	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
+
+	targets := gs.FieldTargetsForProducer(farmID)
+	if len(targets) != 1 || targets[0] != fieldID {
+		t.Fatalf("initial farm targets = %v, want [%d]", targets, fieldID)
+	}
+
+	field2ID := gs.PlaceBuilding(core.Field, 7, 6)
+	targets = gs.FieldTargetsForProducer(farmID)
+	if !containsEntity(targets, fieldID) || !containsEntity(targets, field2ID) {
+		t.Fatalf("targets after field placement = %v, want %d and %d", targets, fieldID, field2ID)
+	}
+
+	gs.DeleteBuilding(fieldID)
+	targets = gs.FieldTargetsForProducer(farmID)
+	if containsEntity(targets, fieldID) || !containsEntity(targets, field2ID) {
+		t.Fatalf("targets after field delete = %v, want only %d", targets, field2ID)
+	}
+}
+
+func TestProducerTargetsUseVisualFootprintRadius(t *testing.T) {
+	gs := NewGameState(testMap(14, 14, mapgen.TileGrass))
+	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
+	fieldID := gs.PlaceBuilding(core.Field, 8, 3)
+
+	if !gs.ProducerTileInRange(farmID, 8, 3) {
+		t.Fatal("field should be in visual footprint radius")
+	}
+	targets := gs.FieldTargetsForProducer(farmID)
+	if !containsEntity(targets, fieldID) {
+		t.Fatalf("targets = %v, want visual-radius field %d", targets, fieldID)
+	}
+}
+
+func TestFieldTargetIndexRegistersNaturalTreesForWoodcutter(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	treeID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+	)
+	gs.fieldBackedTilesNormalized = false
+	gs.InvalidateFieldTargets()
+
+	targets := gs.FieldTargetsForProducer(woodcutterID)
+	if len(targets) != 1 || targets[0] != treeID {
+		t.Fatalf("woodcutter targets = %v, want natural tree %d", targets, treeID)
+	}
+	if _, ok := ecs.GetComponent[FieldComp](gs.World, treeID); !ok {
+		t.Fatal("natural tree was not normalized to FieldComp")
+	}
+}
+
+func TestFieldTargetIndexRegistersMapForestTilesForWoodcutter(t *testing.T) {
+	m := testMap(14, 14, mapgen.TileGrass)
+	m.SetTile(7, 5, mapgen.TileForest)
+	m.SetTile(8, 5, mapgen.TileForest)
+	m.SetTile(13, 13, mapgen.TileForest)
+	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+
+	targets := gs.FieldTargetsForProducer(woodcutterID)
+	if len(targets) != 2 {
+		t.Fatalf("woodcutter targets = %v, want two in-range forest tiles", targets)
+	}
+	for _, pos := range []PositionComp{{X: 7, Y: 5}, {X: 8, Y: 5}} {
+		fieldID := fieldTargetAtPosition(t, gs, targets, pos.X, pos.Y)
+		field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+		if !ok || field.Resource != "Wood" || field.State != FieldReady {
+			t.Fatalf("forest tile field at %d,%d = %+v ok=%v, want ready wood", pos.X, pos.Y, field, ok)
+		}
+	}
+	if id := fieldTargetAtPositionOrZero(gs, targets, 13, 13); id != 0 {
+		t.Fatalf("outside forest tile target = %d, want none", id)
+	}
+}
+
+func TestFieldTargetIndexRegistersUnknownOriginalEntityOnForestTile(t *testing.T) {
+	m := testMap(12, 12, mapgen.TileGrass)
+	m.SetTile(7, 5, mapgen.TileForest)
+	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	forestVisualID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 7100, Kind: "Decoration"},
+	)
+	gs.fieldBackedTilesNormalized = false
+	gs.InvalidateFieldTargets()
+
+	targets := gs.FieldTargetsForProducer(woodcutterID)
+	if !containsEntity(targets, forestVisualID) {
+		t.Fatalf("woodcutter targets = %v, want original forest visual %d", targets, forestVisualID)
+	}
+	field, ok := ecs.GetComponent[FieldComp](gs.World, forestVisualID)
+	if !ok || field.Resource != "Wood" {
+		t.Fatalf("original forest visual field = %+v ok=%v, want wood FieldComp", field, ok)
+	}
+}
+
+func TestFieldTargetIndexDoesNotRegisterRealBuildingOnForestTile(t *testing.T) {
+	m := testMap(12, 12, mapgen.TileGrass)
+	m.SetTile(7, 5, mapgen.TileForest)
+	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	houseID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+	)
+	gs.fieldBackedTilesNormalized = false
+	gs.InvalidateFieldTargets()
+
+	targets := gs.FieldTargetsForProducer(woodcutterID)
+	if containsEntity(targets, houseID) || fieldTargetAtPositionOrZero(gs, targets, 7, 5) != 0 {
+		t.Fatalf("woodcutter targets = %v, want real building ignored", targets)
+	}
+}
+
+func TestDeletedMapForestTreeDoesNotRespawnAsWoodcutterTarget(t *testing.T) {
+	m := testMap(12, 12, mapgen.TileGrass)
+	m.SetTile(7, 5, mapgen.TileForest)
+	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+
+	targets := gs.FieldTargetsForProducer(woodcutterID)
+	treeID := fieldTargetAtPosition(t, gs, targets, 7, 5)
+	gs.DeleteBuilding(treeID)
+
+	targets = gs.FieldTargetsForProducer(woodcutterID)
+	if containsEntity(targets, treeID) || fieldTargetAtPositionOrZero(gs, targets, 7, 5) != 0 {
+		t.Fatalf("targets after deleting forest tree = %v, want no respawned target", targets)
+	}
+	if got := m.GetTile(7, 5); got != mapgen.TileGrass {
+		t.Fatalf("tile after deleting forest tree = %v, want grass", got)
+	}
+}
+
+func TestFieldTargetIndexRegistersAllTreeKindsInWoodcutterRange(t *testing.T) {
+	gs := NewGameState(testMap(14, 14, mapgen.TileGrass))
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	coreTreeID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+	)
+	forrestID := gs.World.Spawn(
+		PositionComp{X: 8, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 700, Kind: "Forrest"},
+	)
+	forestID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 6},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 701, Kind: "Forest"},
+	)
+	waldID := gs.World.Spawn(
+		PositionComp{X: 6, Y: 7},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 702, Kind: "Wald"},
+	)
+	outsideID := gs.World.Spawn(
+		PositionComp{X: 13, Y: 13},
+		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+	)
+	gs.fieldBackedTilesNormalized = false
+	gs.InvalidateFieldTargets()
+
+	targets := gs.FieldTargetsForProducer(woodcutterID)
+	for _, want := range []ecs.EntityID{coreTreeID, forrestID, forestID, waldID} {
+		if !containsEntity(targets, want) {
+			t.Fatalf("woodcutter targets = %v, missing tree %d", targets, want)
+		}
+		field, ok := ecs.GetComponent[FieldComp](gs.World, want)
+		if !ok || field.Resource != "Wood" {
+			t.Fatalf("tree %d field = %+v ok=%v, want wood FieldComp", want, field, ok)
+		}
+	}
+	if containsEntity(targets, outsideID) {
+		t.Fatalf("woodcutter targets = %v, outside tree %d must not be registered", targets, outsideID)
+	}
+}
+
+func TestOriginalForrestRawGrowthIsWoodNotFarmField(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	forestID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		OriginalBuildingComp{CODID: 2821, Kind: "Forrest", BuildSample: "Standard", ProductionKind: "RawGrowth", Produces: "Stones"},
+	)
+	gs.fieldBackedTilesNormalized = false
+	gs.InvalidateFieldTargets()
+
+	targets := gs.FieldTargetsForProducer(woodcutterID)
+	if !containsEntity(targets, forestID) {
+		t.Fatalf("woodcutter targets = %v, missing original forrest %d", targets, forestID)
+	}
+	field, ok := ecs.GetComponent[FieldComp](gs.World, forestID)
+	if !ok || field.Resource != "Wood" {
+		t.Fatalf("original forrest field = %+v ok=%v, want wood FieldComp", field, ok)
+	}
+}
+
+func TestOverlappingWoodcuttersBothRegisterTreeInRange(t *testing.T) {
+	gs := NewGameState(testMap(14, 14, mapgen.TileGrass))
+	woodcutterA := gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	woodcutterB := gs.PlaceBuilding(core.Woodcutter, 6, 4)
+	treeID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+	)
+	gs.fieldBackedTilesNormalized = false
+	gs.InvalidateFieldTargets()
+
+	targetsA := gs.FieldTargetsForProducer(woodcutterA)
+	targetsB := gs.FieldTargetsForProducer(woodcutterB)
+	if !containsEntity(targetsA, treeID) || !containsEntity(targetsB, treeID) {
+		t.Fatalf("overlapping woodcutters targets A=%v B=%v, both must include tree %d", targetsA, targetsB, treeID)
+	}
+}
+
+func containsEntity(ids []ecs.EntityID, want ecs.EntityID) bool {
+	for _, id := range ids {
+		if id == want {
+			return true
+		}
+	}
+	return false
+}
+
+func fieldTargetAtPosition(t *testing.T, gs *GameState, ids []ecs.EntityID, x, y int) ecs.EntityID {
+	t.Helper()
+	if id := fieldTargetAtPositionOrZero(gs, ids, x, y); id != 0 {
+		return id
+	}
+	t.Fatalf("targets = %v, missing field at %d,%d", ids, x, y)
+	return 0
+}
+
+func fieldTargetAtPositionOrZero(gs *GameState, ids []ecs.EntityID, x, y int) ecs.EntityID {
+	for _, id := range ids {
+		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
+		if ok && pos.X == x && pos.Y == y {
+			return id
+		}
+	}
+	return 0
+}

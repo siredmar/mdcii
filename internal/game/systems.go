@@ -575,8 +575,12 @@ func (gs *GameState) importedFieldStage(id ecs.EntityID, maxStage int) int {
 }
 
 func (gs *GameState) importedFieldMaxStage(orig *OriginalBuildingComp) int {
-	if orig != nil && orig.AnimationSteps > 0 {
-		return orig.AnimationSteps
+	// AnimationSteps is the COD AnimationAmount, i.e. the number of growth
+	// frames (e.g. 5 for a crop with frames 0..4). MaxStage is the last frame
+	// index, so a ready field renders the final mature frame rather than
+	// wrapping back to the bare initial frame (Stage % frameCount).
+	if orig != nil && orig.AnimationSteps > 1 {
+		return orig.AnimationSteps - 1
 	}
 	return gs.FieldConfig.MaxStage
 }

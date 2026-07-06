@@ -343,7 +343,7 @@ func TestImportedOriginalFarmLinksAnyRawGrowthFieldInRange(t *testing.T) {
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 4, AnimationFrameDuration: 0.5},
+		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 3, AnimationFrameDuration: 0.5},
 		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
 	)
 
@@ -353,7 +353,9 @@ func TestImportedOriginalFarmLinksAnyRawGrowthFieldInRange(t *testing.T) {
 	if !ok {
 		t.Fatal("raw growth field with non-config CODID was not linked to original plantation")
 	}
-	if field.Resource != "SugarCane" || field.Stage != 4 || field.MaxStage != 4 || field.State != FieldReady || !field.Harvesting {
+	// AnimationSteps 4 => frames 0..3, so MaxStage is 3 (the mature frame) and a
+	// ready field renders frame 3 rather than wrapping back to bare frame 0.
+	if field.Resource != "SugarCane" || field.Stage != 3 || field.MaxStage != 3 || field.State != FieldReady || !field.Harvesting {
 		t.Fatalf("raw growth field = %+v, want ready SugarCane target locked by worker", *field)
 	}
 

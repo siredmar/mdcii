@@ -499,7 +499,9 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 	}
 
 	cfg := FieldConfigFromCatalog(catalog)
-	if cfg.FarmCODID != 3000 || cfg.FieldCODID != 3100 || cfg.Resource != "TobaccoPlant" || cfg.MaxStage != 5 {
+	// AnimationAmount 5 => MaxStage 4 (last frame index), so a ready field
+	// renders the final mature frame instead of wrapping to the bare frame 0.
+	if cfg.FarmCODID != 3000 || cfg.FieldCODID != 3100 || cfg.Resource != "TobaccoPlant" || cfg.MaxStage != 4 {
 		t.Fatalf("field config = %+v, want plantation/raw growth ids, resource, max stage from cod", cfg)
 	}
 	if cfg.GrowthDuration != 0.25 {

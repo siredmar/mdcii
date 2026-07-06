@@ -200,14 +200,17 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 	}
 	if field := rawGrowthFieldForPlantation(catalog, farm); field != nil {
 		cfg.FieldCODID = field.Id
-		if field.AnimationAmount > 0 {
-			cfg.MaxStage = field.AnimationAmount
+		// AnimationAmount is the growth-frame count; MaxStage is the last frame
+		// index, so a ready field shows the final mature frame instead of
+		// wrapping back to the bare initial frame.
+		if field.AnimationAmount > 1 {
+			cfg.MaxStage = field.AnimationAmount - 1
 		}
 		if field.AnimationTime > 0 {
 			cfg.GrowthDuration = importedVisualAnimationFrameDuration(field.AnimationTime)
 		}
-	} else if farm.AnimationAmount > 0 {
-		cfg.MaxStage = farm.AnimationAmount
+	} else if farm.AnimationAmount > 1 {
+		cfg.MaxStage = farm.AnimationAmount - 1
 	}
 	if cfg.MaxStage <= 0 {
 		cfg.MaxStage = 1

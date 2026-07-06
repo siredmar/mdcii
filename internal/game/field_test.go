@@ -185,7 +185,7 @@ func TestPlaceCultivatedTreeRequiresWoodcutterRange(t *testing.T) {
 	if !ok {
 		t.Fatal("cultivated tree missing FieldComp")
 	}
-	if tree.FarmID != woodcutterID || tree.Resource != "Wood" || tree.State != FieldInitial || tree.Stage != 0 {
+	if tree.FarmID != woodcutterID || tree.Resource != "Tree" || tree.State != FieldInitial || tree.Stage != 0 {
 		t.Fatalf("tree field = %+v, want linked initial tree", *tree)
 	}
 	if outside := gs.PlaceBuilding(core.Tree, 11, 11); outside != 0 {
@@ -228,8 +228,8 @@ func TestWoodcutterProductionIsCreditedOnlyWhenWorkerReturnsFromTree(t *testing.
 func TestImportedFieldBackedProducersDoNotProducePassively(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	for _, original := range []OriginalBuildingComp{
-		{CODID: 2001, BuildSample: "Standard"},
-		{CODID: 3000, BuildSample: "Plantation"},
+		{CODID: 2001, ProductionKind: "Plantation", RawMaterial: "Tree", Produces: "Wood"},
+		{CODID: 3000, ProductionKind: "Plantation", RawMaterial: "Grain", Produces: "Grain"},
 	} {
 		id := gs.World.Spawn(
 			original,
@@ -258,7 +258,7 @@ func TestNaturalTreeNearWoodcutterIsGatheredByWorker(t *testing.T) {
 	if !ok {
 		t.Fatal("natural tree near woodcutter was not converted to a gatherable field")
 	}
-	if tree.FarmID != woodcutterID || tree.Resource != "Wood" || tree.State != FieldReady || !tree.Harvesting {
+	if tree.FarmID != woodcutterID || tree.Resource != "Tree" || tree.State != FieldReady || !tree.Harvesting {
 		t.Fatalf("tree field = %+v, want ready wood target locked by worker", *tree)
 	}
 	if workers := gs.World.Query("game.FieldWorkerComp"); len(workers) != 1 {
@@ -272,7 +272,7 @@ func TestImportedOriginalWoodcutterGathersImportedForest(t *testing.T) {
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 2001, Kind: "Building", BuildSample: "Standard"},
+		OriginalBuildingComp{CODID: 2001, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Tree", Produces: "Wood"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	treeID := gs.World.Spawn(
@@ -291,7 +291,7 @@ func TestImportedOriginalWoodcutterGathersImportedForest(t *testing.T) {
 	if !ok {
 		t.Fatal("imported forest near original woodcutter was not converted to a gatherable field")
 	}
-	if tree.FarmID != woodcutterID || tree.Resource != "Wood" || tree.State != FieldReady || !tree.Harvesting {
+	if tree.FarmID != woodcutterID || tree.Resource != "Tree" || tree.State != FieldReady || !tree.Harvesting {
 		t.Fatalf("imported tree field = %+v, want ready wood target locked by worker", *tree)
 	}
 }
@@ -303,14 +303,14 @@ func TestImportedOriginalFarmLinksImportedFieldAndRestoresFrame(t *testing.T) {
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 3000, Kind: "Building", BuildSample: "Plantation"},
+		OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant", Produces: "Tobacco"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 3},
-		OriginalBuildingComp{CODID: 3100, Kind: "Building"},
+		OriginalBuildingComp{CODID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 5},
 	)
 
 	gs.UpdateFields(0)
@@ -322,8 +322,8 @@ func TestImportedOriginalFarmLinksImportedFieldAndRestoresFrame(t *testing.T) {
 	if !ok {
 		t.Fatal("imported field was not linked to original plantation")
 	}
-	if field.FarmID != 0 || field.Resource != "TobaccoPlant" || field.Stage != 3 || field.State != FieldGrowing {
-		t.Fatalf("imported field = %+v, want unowned growing field with restored frame stage", *field)
+	if field.Resource != "TobaccoPlant" || field.Stage != 3 || field.State != FieldGrowing {
+		t.Fatalf("imported field = %+v, want growing tobacco field with restored frame stage", *field)
 	}
 	if !gs.CanProducerHarvestField(farmID, fieldID) {
 		t.Fatal("plantation cannot target matching imported field in range")
@@ -337,7 +337,7 @@ func TestImportedOriginalFarmLinksAnyRawGrowthFieldInRange(t *testing.T) {
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 3000, Kind: "Building", BuildSample: "Plantation"},
+		OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "SugarCane", Produces: "Sugar"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(
@@ -353,7 +353,7 @@ func TestImportedOriginalFarmLinksAnyRawGrowthFieldInRange(t *testing.T) {
 	if !ok {
 		t.Fatal("raw growth field with non-config CODID was not linked to original plantation")
 	}
-	if field.FarmID != 0 || field.Resource != "SugarCane" || field.Stage != 4 || field.MaxStage != 4 || field.State != FieldReady || !field.Harvesting {
+	if field.Resource != "SugarCane" || field.Stage != 4 || field.MaxStage != 4 || field.State != FieldReady || !field.Harvesting {
 		t.Fatalf("raw growth field = %+v, want ready SugarCane target locked by worker", *field)
 	}
 
@@ -361,14 +361,14 @@ func TestImportedOriginalFarmLinksAnyRawGrowthFieldInRange(t *testing.T) {
 	for i := 0; i < 120; i++ {
 		gs.UpdateFields(0.25)
 		res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, farmID)
-		if len(gs.World.Query("game.FieldWorkerComp")) == 0 && res.Outbox["SugarCane"] == 1 {
+		if len(gs.World.Query("game.FieldWorkerComp")) == 0 && res.Outbox["Sugar"] == 1 {
 			returned = true
 			break
 		}
 	}
 	if !returned {
 		res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, farmID)
-		t.Fatalf("SugarCane after worker cycle = %.0f workers=%d, want 1 and no worker", res.Outbox["SugarCane"], len(gs.World.Query("game.FieldWorkerComp")))
+		t.Fatalf("Sugar after worker cycle = %.0f workers=%d, want 1 and no worker", res.Outbox["Sugar"], len(gs.World.Query("game.FieldWorkerComp")))
 	}
 }
 
@@ -378,7 +378,7 @@ func TestImportedOriginalFarmRecognizedByProductionKind(t *testing.T) {
 		PositionComp{X: 2, Y: 2},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 3, CenterY: 3},
-		OriginalBuildingComp{CODID: 3300, Kind: "Building", ProductionKind: "Plantation"},
+		OriginalBuildingComp{CODID: 3300, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant", Produces: "Tobacco"},
 	)
 
 	if !gs.IsFieldBackedProducer(farmID) {
@@ -386,6 +386,121 @@ func TestImportedOriginalFarmRecognizedByProductionKind(t *testing.T) {
 	}
 	if got := gs.FieldBackedProducerName(farmID); got != core.BuildingDefs[core.Farm].Name {
 		t.Fatalf("producer name = %q, want farm", got)
+	}
+}
+
+func TestBuildSampleDoesNotMakeOriginalBuildingAFieldBackedFarm(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	farmID := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
+		OriginalBuildingComp{CODID: 3000, Kind: "Building", BuildSample: "Plantation"},
+		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+	)
+	fieldID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 4, AnimationFrameDuration: 0.5},
+		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+	)
+
+	gs.EnsureFieldBackedTiles()
+
+	if gs.IsFieldBackedProducer(farmID) {
+		t.Fatal("BuildSample must not mark an original building as field-backed farm")
+	}
+	if gs.CanProducerHarvestField(farmID, fieldID) {
+		t.Fatal("BuildSample-only building must not target farm fields")
+	}
+}
+
+func TestRawMaterialFieldWithProducesOnlyIsFarmField(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	farmID := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
+		OriginalBuildingComp{CODID: 1517, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grapes", Produces: "Alcohol"},
+		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+	)
+	fieldID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 1344, AnimationFrame: 2, AnimationFrameDuration: 0.5},
+		OriginalBuildingComp{CODID: 1344, Kind: "Building", ProductionKind: "RawMaterial", Produces: "Grapes", AnimationSteps: 4},
+	)
+
+	gs.EnsureFieldBackedTiles()
+
+	field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	if !ok || field.Resource != "Grapes" {
+		t.Fatalf("raw material field = %+v ok=%v, want Grapes FieldComp", field, ok)
+	}
+	if !gs.CanProducerHarvestField(farmID, fieldID) {
+		t.Fatal("grapes plantation cannot target grapes field")
+	}
+}
+
+func TestOriginalForrestPlantResourceIsFarmFieldNotWood(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	farmID := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
+		OriginalBuildingComp{CODID: 1517, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grapes", Produces: "Alcohol"},
+		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+	)
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 1, 1)
+	fieldID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 1344, AnimationFrame: 2, AnimationFrameDuration: 0.5},
+		OriginalBuildingComp{CODID: 1344, Kind: "Forrest", ProductionKind: "RawMaterial", Produces: "Grapes", AnimationSteps: 4},
+	)
+
+	gs.EnsureFieldBackedTiles()
+
+	field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	if !ok || field.Resource != "Grapes" {
+		t.Fatalf("forrest plant field = %+v ok=%v, want Grapes FieldComp", field, ok)
+	}
+	if !gs.CanProducerHarvestField(farmID, fieldID) {
+		t.Fatal("grapes plantation cannot target forrest-kind grapes field")
+	}
+	if gs.CanProducerHarvestField(woodcutterID, fieldID) {
+		t.Fatal("woodcutter must not target forrest-kind farm plant")
+	}
+}
+
+func TestOriginalForrestGrainResourceIsFarmFieldNotWood(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	farmID := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
+		OriginalBuildingComp{CODID: 1503, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grain", Produces: "Grain"},
+		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+	)
+	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 1, 1)
+	fieldID := gs.World.Spawn(
+		PositionComp{X: 7, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 1302, AnimationFrame: 0, AnimationFrameDuration: 0.5},
+		OriginalBuildingComp{CODID: 1302, Kind: "Forrest", ProductionKind: "RawMaterial", Produces: "Grain", AnimationSteps: 4},
+	)
+
+	gs.EnsureFieldBackedTiles()
+
+	field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+	if !ok || field.Resource != "Grain" {
+		t.Fatalf("forrest grain field = %+v ok=%v, want Grain FieldComp", field, ok)
+	}
+	if !gs.CanProducerHarvestField(farmID, fieldID) {
+		t.Fatal("grain plantation cannot target forrest-kind grain field")
+	}
+	if gs.CanProducerHarvestField(woodcutterID, fieldID) {
+		t.Fatal("woodcutter must not target forrest-kind grain field")
 	}
 }
 
@@ -429,11 +544,11 @@ func TestImportedOriginalFarmLinksFieldsByResourceWhenFarmTypesOverlap(t *testin
 	if !ok {
 		t.Fatal("missing sugar field component")
 	}
-	if tobaccoField.FarmID != 0 || tobaccoField.Resource != "TobaccoPlant" || !tobaccoField.Harvesting {
-		t.Fatalf("tobacco field = %+v, want unowned tobacco field locked by worker", *tobaccoField)
+	if tobaccoField.Resource != "TobaccoPlant" || !tobaccoField.Harvesting {
+		t.Fatalf("tobacco field = %+v, want tobacco field locked by worker", *tobaccoField)
 	}
-	if sugarField.FarmID != 0 || sugarField.Resource != "SugarCane" || !sugarField.Harvesting {
-		t.Fatalf("sugar field = %+v, want unowned sugar field locked by worker", *sugarField)
+	if sugarField.Resource != "SugarCane" || !sugarField.Harvesting {
+		t.Fatalf("sugar field = %+v, want sugar field locked by worker", *sugarField)
 	}
 	if !gs.CanProducerHarvestField(tobaccoFarmID, tobaccoFieldID) || gs.CanProducerHarvestField(tobaccoFarmID, sugarFieldID) {
 		t.Fatal("tobacco farm targeting does not respect resource")
@@ -469,12 +584,8 @@ func TestOverlappingMatchingFarmsCanTargetSameUnownedField(t *testing.T) {
 
 	gs.EnsureFieldBackedTiles()
 
-	field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
-	if !ok {
+	if _, ok := ecs.GetComponent[FieldComp](gs.World, fieldID); !ok {
 		t.Fatal("missing shared field component")
-	}
-	if field.FarmID != 0 {
-		t.Fatalf("shared field owner = %d, want no owner", field.FarmID)
 	}
 	if !gs.CanProducerHarvestField(farmA, fieldID) || !gs.CanProducerHarvestField(farmB, fieldID) {
 		t.Fatal("overlapping matching farms cannot both target same unowned field")
@@ -621,7 +732,7 @@ func TestFieldTargetIndexRegistersMapForestTilesForWoodcutter(t *testing.T) {
 	for _, pos := range []PositionComp{{X: 7, Y: 5}, {X: 8, Y: 5}} {
 		fieldID := fieldTargetAtPosition(t, gs, targets, pos.X, pos.Y)
 		field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
-		if !ok || field.Resource != "Wood" || field.State != FieldReady {
+		if !ok || field.Resource != "Tree" || field.State != FieldReady {
 			t.Fatalf("forest tile field at %d,%d = %+v ok=%v, want ready wood", pos.X, pos.Y, field, ok)
 		}
 	}
@@ -648,8 +759,8 @@ func TestFieldTargetIndexRegistersUnknownOriginalEntityOnForestTile(t *testing.T
 		t.Fatalf("woodcutter targets = %v, want original forest visual %d", targets, forestVisualID)
 	}
 	field, ok := ecs.GetComponent[FieldComp](gs.World, forestVisualID)
-	if !ok || field.Resource != "Wood" {
-		t.Fatalf("original forest visual field = %+v ok=%v, want wood FieldComp", field, ok)
+	if !ok || field.Resource != "Tree" {
+		t.Fatalf("original forest visual field = %+v ok=%v, want tree FieldComp", field, ok)
 	}
 }
 
@@ -725,8 +836,8 @@ func TestFieldTargetIndexRegistersAllTreeKindsInWoodcutterRange(t *testing.T) {
 			t.Fatalf("woodcutter targets = %v, missing tree %d", targets, want)
 		}
 		field, ok := ecs.GetComponent[FieldComp](gs.World, want)
-		if !ok || field.Resource != "Wood" {
-			t.Fatalf("tree %d field = %+v ok=%v, want wood FieldComp", want, field, ok)
+		if !ok || field.Resource != "Tree" {
+			t.Fatalf("tree %d field = %+v ok=%v, want tree FieldComp", want, field, ok)
 		}
 	}
 	if containsEntity(targets, outsideID) {
@@ -750,8 +861,8 @@ func TestOriginalForrestRawGrowthIsWoodNotFarmField(t *testing.T) {
 		t.Fatalf("woodcutter targets = %v, missing original forrest %d", targets, forestID)
 	}
 	field, ok := ecs.GetComponent[FieldComp](gs.World, forestID)
-	if !ok || field.Resource != "Wood" {
-		t.Fatalf("original forrest field = %+v ok=%v, want wood FieldComp", field, ok)
+	if !ok || field.Resource != "Tree" {
+		t.Fatalf("original forrest field = %+v ok=%v, want tree FieldComp", field, ok)
 	}
 }
 

@@ -69,8 +69,12 @@ type GameState struct {
 type FieldConfig struct {
 	FarmType         core.BuildingType
 	FarmCODID        int
+	WoodcutterCODID  int
 	FieldCODID       int
 	Resource         string
+	ResourceOutput   string
+	TreeResource     string
+	TreeOutput       string
 	MaxStage         int
 	GrowthDuration   float64
 	HarvestDuration  float64

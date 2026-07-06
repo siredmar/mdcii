@@ -100,8 +100,12 @@ func DefaultFieldConfig() FieldConfig {
 	return FieldConfig{
 		FarmType:        core.Farm,
 		FarmCODID:       2001,
+		WoodcutterCODID: 2001,
 		FieldCODID:      2001,
 		Resource:        "Grain",
+		ResourceOutput:  "Grain",
+		TreeResource:    "Tree",
+		TreeOutput:      "Wood",
 		MaxStage:        4,
 		GrowthDuration:  8,
 		HarvestDuration: 2,
@@ -109,17 +113,56 @@ func DefaultFieldConfig() FieldConfig {
 }
 
 func (gs *GameState) SetFieldConfig(config FieldConfig) {
+	base := gs.FieldConfig
+	if base.FarmType == 0 {
+		base = DefaultFieldConfig()
+	}
 	if config.FarmType == 0 {
-		config.FarmType = core.Farm
+		config.FarmType = base.FarmType
+	}
+	if config.FarmCODID <= 0 {
+		config.FarmCODID = base.FarmCODID
+	}
+	if config.WoodcutterCODID <= 0 {
+		config.WoodcutterCODID = base.WoodcutterCODID
+	}
+	if config.Resource == "" {
+		config.Resource = base.Resource
+	}
+	if config.ResourceOutput == "" {
+		if base.ResourceOutput != "" {
+			config.ResourceOutput = base.ResourceOutput
+		} else {
+			config.ResourceOutput = config.Resource
+		}
+	}
+	if config.TreeResource == "" {
+		config.TreeResource = base.TreeResource
+	}
+	if config.TreeOutput == "" {
+		if base.TreeOutput != "" {
+			config.TreeOutput = base.TreeOutput
+		} else {
+			config.TreeOutput = config.TreeResource
+		}
 	}
 	if config.MaxStage <= 0 {
-		config.MaxStage = 1
+		config.MaxStage = base.MaxStage
+		if config.MaxStage <= 0 {
+			config.MaxStage = 1
+		}
 	}
 	if config.GrowthDuration <= 0 {
-		config.GrowthDuration = 1
+		config.GrowthDuration = base.GrowthDuration
+		if config.GrowthDuration <= 0 {
+			config.GrowthDuration = 1
+		}
 	}
 	if config.HarvestDuration <= 0 {
-		config.HarvestDuration = 1
+		config.HarvestDuration = base.HarvestDuration
+		if config.HarvestDuration <= 0 {
+			config.HarvestDuration = 1
+		}
 	}
 	if config.FieldCODID <= 0 {
 		if atlasID, ok := gs.AtlasBuildingIDForType(core.Field); ok {

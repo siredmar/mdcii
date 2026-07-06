@@ -125,11 +125,24 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 	if farm == nil {
 		return cfg
 	}
+	if woodcutter, err := catalog.GetBuilding(buildingRadiusCODIDs[core.Woodcutter]); err == nil && woodcutter != nil {
+		cfg.WoodcutterCODID = woodcutter.Id
+		if resource := originalRawMaterialName(woodcutter.HouseProduction.Rohstoff); resource != "" {
+			cfg.TreeResource = resource
+		}
+		if output := originalWareName(woodcutter.HouseProduction.Ware); output != "" {
+			cfg.TreeOutput = output
+		}
+	}
 	cfg.FarmCODID = farm.Id
 	cfg.FarmType = core.Farm
 	cfg.Resource = originalRawMaterialName(farm.HouseProduction.Rohstoff)
 	if cfg.Resource == "" {
 		cfg.Resource = originalWareName(farm.HouseProduction.Ware)
+	}
+	cfg.ResourceOutput = originalWareName(farm.HouseProduction.Ware)
+	if cfg.ResourceOutput == "" {
+		cfg.ResourceOutput = cfg.Resource
 	}
 	if farm.HouseProduction.Interval > 0 {
 		cfg.GrowthDuration = float64(farm.HouseProduction.Interval)
@@ -358,10 +371,10 @@ func importedVisualAnimates(codBuilding *buildingscod.Building) bool {
 }
 
 func originalCapacityProviderType(codBuilding *buildingscod.Building) (core.BuildingType, bool) {
-	switch codBuilding.BuildSample {
-	case buildingscod.BuildSampleWarehouse:
+	switch {
+	case codBuilding.Id == buildingRadiusCODIDs[core.Harbor] || codBuilding.Kind == buildingscod.KindHeadquarters:
 		return core.Harbor, true
-	case buildingscod.BuildSampleMarket:
+	case codBuilding.Id == buildingRadiusCODIDs[core.Marketplace]:
 		return core.Marketplace, true
 	default:
 		return core.House, false

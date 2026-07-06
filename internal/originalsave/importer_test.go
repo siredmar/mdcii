@@ -48,7 +48,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 			606:  {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			700:  {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			809:  {Id: 809, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+			809:  {Id: 809, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypMarket}},
 			501: {
 				Id: 501, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMill, Size: buildingscod.BuildingSize{W: 1, H: 1},
 				HouseProduction: buildingscod.HouseProductionType{

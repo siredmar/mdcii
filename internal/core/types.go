@@ -137,6 +137,21 @@ type BuildingDef struct {
 	Height     int
 	Production BuildingProduction
 	MaxCarts   int
+
+	CODID                  int
+	Kind                   string
+	BuildSample            string
+	ProductionKind         string
+	RawMaterial            string
+	Produces               string
+	ProduceAmount          float64
+	Inputs                 map[string]float64
+	Capacity               float64
+	Interval               float64
+	AnimationMode          int
+	AnimationSteps         int
+	AnimationFrameDuration float64
+	DepositResource        string
 }
 
 var BuildingDefs = map[BuildingType]BuildingDef{

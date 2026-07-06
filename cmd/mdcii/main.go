@@ -78,6 +78,7 @@ type Game struct {
 	buildingRenderIndex      map[tileKey][]buildingRenderEntry
 	buildingRenderIndexDirty bool
 	terrainChunks            map[int]map[tileKey]terrainChunk
+	buildMenuTypes           originalsave.BuildMenuTypes
 
 	// showIslandResources toggles the full island-resource overlay (all islands,
 	// all wares). Toggled with the R key.
@@ -193,14 +194,15 @@ func NewGame(opts GameOptions) *Game {
 	state.EnsureStartingShip()
 
 	g := &Game{
-		state:         state,
-		atlas:         atlas,
-		infoBar:       &ui.InfoBar{},
-		tooltip:       &ui.Tooltip{},
-		zoom:          1.0,
-		lastTime:      time.Now(),
-		minimapDirty:  true,
-		terrainChunks: make(map[int]map[tileKey]terrainChunk),
+		state:          state,
+		atlas:          atlas,
+		infoBar:        &ui.InfoBar{},
+		tooltip:        &ui.Tooltip{},
+		zoom:           1.0,
+		lastTime:       time.Now(),
+		minimapDirty:   true,
+		terrainChunks:  make(map[int]map[tileKey]terrainChunk),
+		buildMenuTypes: originalsave.BuildMenuTypesFromCatalog(catalog),
 		// Physical framebuffer defaults before the first LayoutF; scale 1 keeps the
 		// scale-1.0 path identical to the pre-DPI behavior.
 		screenW: defaultScreenW,
@@ -248,12 +250,12 @@ func (g *Game) buildPanel() {
 		btype core.BuildingType
 	}
 	defs := []btnDef{
-		{"Harbor", game.ModeBuild, core.Harbor},
-		{"Marketplace", game.ModeBuild, core.Marketplace},
-		{"House", game.ModeBuild, core.House},
-		{"Fisher Hut", game.ModeBuild, core.FisherHut},
-		{"Woodcutter", game.ModeBuild, core.Woodcutter},
-		{"Farm", game.ModeBuild, core.Farm},
+		{"Harbor", game.ModeBuild, g.buildMenuTypes.Harbor},
+		{"Marketplace", game.ModeBuild, g.buildMenuTypes.Marketplace},
+		{"House", game.ModeBuild, g.buildMenuTypes.House},
+		{"Fisher Hut", game.ModeBuild, g.buildMenuTypes.FisherHut},
+		{"Woodcutter", game.ModeBuild, g.buildMenuTypes.Woodcutter},
+		{"Farm", game.ModeBuild, g.buildMenuTypes.Farm},
 		{"Field", game.ModeBuild, core.Field},
 		{"Tree", game.ModeBuild, core.Tree},
 		{"Road", game.ModeRoad, core.Road},

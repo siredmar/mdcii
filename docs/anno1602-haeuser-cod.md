@@ -209,6 +209,8 @@ Current implementation state:
 
 - Every imported COD id is registered as its own `core.BuildingType` via `core.BuildingTypeForCODID(codID)`.
 - Imported savegame entities use their COD-derived `BuildingType` in `BuildingComp.Type`, rather than being collapsed to generic `core.House`/`core.Road`.
+- COD-derived `core.BuildingDef` entries carry the decoded gameplay metadata needed by runtime placement: `Kind`, `Prodtyp`, `Rohstoff`, `Ware`, production timing, storage capacity, animation timing, and inputs.
+- Runtime build-menu entries are selected from decoded catalog fields (`KindHeadquarters`, `ProdtypMarket`, `ProdtypResidence`, `ProdtypFishery`, `ProdtypPlantation`, `WareWood`), not by `BuildSample` and not by fixed COD-id lookup tables.
 - Field target matching uses producer `OriginalBuildingComp.RawMaterial` (COD `Rohstoff`) against field `FieldComp.Resource`, which is loaded from raw source tile `OriginalBuildingComp.Produces` (COD `Ware`).
 - Worker output uses producer `OriginalBuildingComp.Produces` (COD `Ware`), not the harvested field resource. Example: a tree field resource is `Tree`, the returned output is `Wood`.
 - New core farm/woodcutter placement receives its raw/output resource metadata from `FieldConfig`; when an original catalog is loaded, `FieldConfig` is populated from `HAEUSER.COD`.

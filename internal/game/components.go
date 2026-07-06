@@ -98,9 +98,13 @@ type ProducerComp struct {
 
 // OriginalBuildingComp keeps decoded haeuser.cod identity for imported buildings.
 type OriginalBuildingComp struct {
-	CODID       int
-	Kind        string
-	BuildSample string
+	CODID          int
+	Kind           string
+	BuildSample    string
+	ProductionKind string
+	Produces       string
+	RawMaterial    string
+	AnimationSteps int
 }
 
 // IslandResourceComp stores resources and shared capacity for one island.

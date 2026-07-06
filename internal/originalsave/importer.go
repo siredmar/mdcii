@@ -303,9 +303,13 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 				},
 				game.IslandComp{IslandID: islandID},
 				game.OriginalBuildingComp{
-					CODID:       codBuilding.Id,
-					Kind:        codBuilding.Kind.String(),
-					BuildSample: string(codBuilding.BuildSample),
+					CODID:          codBuilding.Id,
+					Kind:           codBuilding.Kind.String(),
+					BuildSample:    string(codBuilding.BuildSample),
+					ProductionKind: string(codBuilding.HouseProduction.Kind),
+					Produces:       originalWareName(codBuilding.HouseProduction.Ware),
+					RawMaterial:    originalRawMaterialName(codBuilding.HouseProduction.Rohstoff),
+					AnimationSteps: codBuilding.AnimationAmount,
 				},
 			}
 			if buildingResource != nil {

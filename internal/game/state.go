@@ -61,6 +61,8 @@ type GameState struct {
 	// service (road connectivity, not a Euclidean radius). Invalidated whenever
 	// the road network changes; rebuilt lazily.
 	hubReach map[ecs.EntityID]map[core.TileCoord]bool
+
+	fieldBackedTilesNormalized bool
 }
 
 type FieldConfig struct {

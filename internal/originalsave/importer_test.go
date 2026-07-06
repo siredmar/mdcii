@@ -834,3 +834,97 @@ func assertVisualHasAtlasFrames(t *testing.T, id ecs.EntityID, vis *game.Buildin
 		}
 	}
 }
+
+// growingCropCatalog builds a minimal catalog with a growing/ripe crop pair
+// (1301 -> ripe Grain 1302) and a growing/ripe tree pair (1303 -> ripe Tree
+// 1304). The two growing stages are byte-identical raw-growth Forrest records
+// carrying no crop identity, matching the layout in haeuser.cod.
+func growingCropCatalog() (cat *buildingscod.Buildings, grainGrowing, treeGrowing *buildingscod.Building) {
+	growing := func(id int) *buildingscod.Building {
+		return &buildingscod.Building{
+			Id:   id,
+			Kind: buildingscod.KindForrest,
+			HouseProduction: buildingscod.HouseProductionType{
+				Kind:     buildingscod.ProdtypRawGrowth,
+				Ware:     buildingscod.WareNoWare,
+				Rohstoff: buildingscod.RawMaterialNoWare,
+			},
+		}
+	}
+	grainGrowing = growing(1301)
+	grainRipe := &buildingscod.Building{
+		Id:   1302,
+		Kind: buildingscod.KindForrest,
+		HouseProduction: buildingscod.HouseProductionType{
+			Kind:     buildingscod.ProdtypRawMaterial,
+			Ware:     buildingscod.WareGrain,
+			Rohstoff: buildingscod.RawMaterialGrain,
+		},
+	}
+	treeGrowing = growing(1303)
+	treeRipe := &buildingscod.Building{
+		Id:   1304,
+		Kind: buildingscod.KindForrest,
+		HouseProduction: buildingscod.HouseProductionType{
+			Kind:     buildingscod.ProdtypRawMaterial,
+			Ware:     buildingscod.WareTree,
+			Rohstoff: buildingscod.RawMaterialTree,
+		},
+	}
+	cat = &buildingscod.Buildings{
+		Buildings: map[int]*buildingscod.Building{
+			grainGrowing.Id: grainGrowing,
+			grainRipe.Id:    grainRipe,
+			treeGrowing.Id:  treeGrowing,
+			treeRipe.Id:     treeRipe,
+		},
+	}
+	return cat, grainGrowing, treeGrowing
+}
+
+func TestResolveGrowingCropCODBuilding(t *testing.T) {
+	cat, grainGrowing, treeGrowing := growingCropCatalog()
+
+	ripe := resolveGrowingCropCODBuilding(cat, grainGrowing)
+	if ripe == nil {
+		t.Fatalf("growing crop %d resolver = nil, want ripe partner 1302", grainGrowing.Id)
+	}
+	if ripe.Id != 1302 {
+		t.Fatalf("growing crop resolver = %d, want 1302", ripe.Id)
+	}
+
+	if ripe := resolveGrowingCropCODBuilding(cat, treeGrowing); ripe != nil {
+		t.Fatalf("growing tree %d resolver = %d, want nil (wood stays forest)", treeGrowing.Id, ripe.Id)
+	}
+}
+
+// TestResolveGrowingCropStampsCropIdentity mirrors the spawn-loop override: the
+// growing crop tile adopts the ripe crop ware while the growing tree tile keeps
+// its empty crop identity.
+func TestResolveGrowingCropStampsCropIdentity(t *testing.T) {
+	cat, grainGrowing, treeGrowing := growingCropCatalog()
+
+	stamp := func(b *buildingscod.Building) (produces, rawMaterial string) {
+		produces = originalWareName(b.HouseProduction.Ware)
+		rawMaterial = originalRawMaterialName(b.HouseProduction.Rohstoff)
+		if ripe := resolveGrowingCropCODBuilding(cat, b); ripe != nil {
+			if r := originalRawMaterialName(ripe.HouseProduction.Rohstoff); r != "" {
+				rawMaterial = r
+			}
+			if w := originalWareName(ripe.HouseProduction.Ware); w != "" {
+				produces = w
+				if rawMaterial == "" {
+					rawMaterial = w
+				}
+			}
+		}
+		return produces, rawMaterial
+	}
+
+	if produces, rawMaterial := stamp(grainGrowing); produces != "Grain" || rawMaterial != "Grain" {
+		t.Fatalf("grain growing stamp = (%q,%q), want (Grain,Grain)", produces, rawMaterial)
+	}
+	if produces, rawMaterial := stamp(treeGrowing); produces != "" || rawMaterial != "" {
+		t.Fatalf("tree growing stamp = (%q,%q), want empty crop identity", produces, rawMaterial)
+	}
+}

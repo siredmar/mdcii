@@ -851,7 +851,9 @@ func TestOriginalForrestRawGrowthIsWoodNotFarmField(t *testing.T) {
 	forestID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 2821, Kind: "Forrest", BuildSample: "Standard", ProductionKind: "RawGrowth", Produces: "Stones"},
+		// Growing wood: its ripe partner (CODID+1) is Tree, so the importer
+		// stamps no crop identity and the tile carries an empty resource.
+		OriginalBuildingComp{CODID: 2821, Kind: "Forrest", BuildSample: "Standard", ProductionKind: "RawGrowth"},
 	)
 	gs.fieldBackedTilesNormalized = false
 	gs.InvalidateFieldTargets()

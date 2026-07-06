@@ -846,7 +846,11 @@ func (gs *GameState) isLegacyTreeEntity(id ecs.EntityID) bool {
 		switch strings.ToLower(orig.Kind) {
 		case "forrest", "forest", "wald":
 			resource := originalBuildingResource(orig)
-			return resource == "" || orig.ProductionKind == "RawGrowth"
+			if resource == "" {
+				return true
+			}
+			// A stamped crop resource (Grain, Cotton, …) is farmland, not wood.
+			return resource == gs.FieldConfig.TreeResource || resource == "Tree" || resource == "Wood"
 		}
 	}
 	return false

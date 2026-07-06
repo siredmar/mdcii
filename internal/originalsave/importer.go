@@ -404,6 +404,24 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			if production != nil && production.DepositResource != "" {
 				production.DepositRemaining = originalDepositStock(island, x, y, claimedDeposits)
 			}
+
+			// A growing raw-growth crop tile carries no crop identity of its
+			// own; its ripe partner at CODID+1 does. Adopt the ripe crop's
+			// ware/raw-material so the tile is typed as farmland, not wood,
+			// while keeping the growing building's graphic and animation.
+			produces := originalWareName(codBuilding.HouseProduction.Ware)
+			rawMaterial := originalRawMaterialName(codBuilding.HouseProduction.Rohstoff)
+			if ripe := resolveGrowingCropCODBuilding(buildingCatalog, codBuilding); ripe != nil {
+				if r := originalRawMaterialName(ripe.HouseProduction.Rohstoff); r != "" {
+					rawMaterial = r
+				}
+				if w := originalWareName(ripe.HouseProduction.Ware); w != "" {
+					produces = w // e.g. Grain / Cotton / TobaccoPlant
+					if rawMaterial == "" {
+						rawMaterial = w
+					}
+				}
+			}
 			buildingType := core.BuildingTypeForCODID(codBuilding.Id)
 			isRoad := codBuilding.Kind.IsRoad()
 			components := []any{
@@ -430,8 +448,8 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 					Kind:           codBuilding.Kind.String(),
 					BuildSample:    string(codBuilding.BuildSample),
 					ProductionKind: string(codBuilding.HouseProduction.Kind),
-					Produces:       originalWareName(codBuilding.HouseProduction.Ware),
-					RawMaterial:    originalRawMaterialName(codBuilding.HouseProduction.Rohstoff),
+					Produces:       produces,
+					RawMaterial:    rawMaterial,
 					AnimationSteps: codBuilding.AnimationAmount,
 				},
 			}
@@ -699,6 +717,32 @@ func abs(v int) int {
 		return -v
 	}
 	return v
+}
+
+// resolveGrowingCropCODBuilding returns the ripe-stage building whose crop this
+// growing raw-growth tile represents, or nil if it is wood/not a crop. Every
+// crop/tree in haeuser.cod exists as a consecutive (growing, ripe) id pair; the
+// growing stage carries no crop identity, so we look up the ripe partner at
+// CODID+1 to distinguish a crop (Grain, Cotton, …) from wood (Tree/Wood).
+func resolveGrowingCropCODBuilding(cat *buildingscod.Buildings, b *buildingscod.Building) *buildingscod.Building {
+	if b.Kind != buildingscod.KindForrest {
+		return nil
+	}
+	if b.HouseProduction.Kind != buildingscod.ProdtypRawGrowth {
+		return nil
+	}
+	ripe, err := cat.GetBuilding(b.Id + 1)
+	if err != nil {
+		return nil
+	}
+	if ripe.HouseProduction.Kind != buildingscod.ProdtypRawMaterial {
+		return nil
+	}
+	switch ripe.HouseProduction.Ware {
+	case buildingscod.WareTree, buildingscod.WareWood, buildingscod.WareNoWare, "":
+		return nil // wood or empty -> leave as forest
+	}
+	return ripe
 }
 
 func originalWareName(ware buildingscod.Ware) string {

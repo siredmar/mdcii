@@ -132,6 +132,58 @@ func TestReadyFieldDispatchesWorkerHarvestsAndResets(t *testing.T) {
 	}
 }
 
+// TestReadyFieldsAreHarvestedInRotationNotStarved verifies that when several
+// fields are ready at once the worker rotates through all of them (queue order)
+// instead of repeatedly harvesting whichever tile sorts first. Applies equally
+// to woodcutters/forest, which share this dispatch path.
+func TestReadyFieldsAreHarvestedInRotationNotStarved(t *testing.T) {
+	gs := NewGameState(testMap(16, 16, mapgen.TileGrass))
+	// Fast regrowth is what exposes starvation: a harvested tile ripens again
+	// before the worker can service the others. A naive "always take the first
+	// ready target" dispatcher keeps grabbing the same tile; the ready queue
+	// pushes the just-harvested tile to the back so the rest get their turn.
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 0.05, HarvestDuration: 0.25})
+	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
+	if farmID == 0 {
+		t.Fatal("farm not placed")
+	}
+	fieldCells := [][2]int{{8, 3}, {8, 4}, {8, 5}, {7, 6}}
+	fields := make([]ecs.EntityID, 0, len(fieldCells))
+	for _, c := range fieldCells {
+		id := gs.PlaceBuilding(core.Field, c[0], c[1])
+		if id == 0 {
+			t.Fatalf("field at %v not placed (out of farm range?)", c)
+		}
+		fields = append(fields, id)
+	}
+
+	// Grow every field to ready.
+	gs.UpdateFields(1)
+	for _, id := range fields {
+		f, _ := ecs.GetComponent[FieldComp](gs.World, id)
+		if f.State != FieldReady {
+			t.Fatalf("field %d state = %v, want ready before harvest", id, f.State)
+		}
+	}
+
+	// Run cycles and record every distinct field a worker locks onto. A fair
+	// dispatcher reaches all of them; a starving one keeps revisiting the first.
+	harvested := make(map[ecs.EntityID]int)
+	for i := 0; i < 6000 && len(harvested) < len(fields); i++ {
+		for _, wid := range gs.World.Query("game.FieldWorkerComp") {
+			w, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
+			if ok && w.FieldID != 0 {
+				harvested[w.FieldID]++
+			}
+		}
+		gs.UpdateFields(0.25)
+	}
+
+	if len(harvested) != len(fields) {
+		t.Fatalf("distinct fields harvested = %d, want all %d — some fields starved (counts %v)", len(harvested), len(fields), harvested)
+	}
+}
+
 func TestFarmProductionIsCreditedOnlyWhenWorkerReturns(t *testing.T) {
 	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
 	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 100, HarvestDuration: 0.25})

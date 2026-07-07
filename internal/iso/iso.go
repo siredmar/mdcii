@@ -28,6 +28,12 @@ func TileToScreen(tx, ty int, rotation int) (float64, float64) {
 // ScreenToTile converts screen pixel coordinates back to tile coordinates,
 // accounting for the current rotation.
 func ScreenToTile(sx, sy float64, rotation int) (int, int) {
+	// TileToScreen anchors a tile at the top apex of its diamond, so the drawn
+	// diamond body spans [apex.y, apex.y+tileH] with its center at apex.y+tileH/2.
+	// Shift the sample point up by half a tile before inverting so a screen
+	// point maps to the diamond that visually contains it, rather than the tile
+	// whose apex is nearest (which lands half a tile too low).
+	sy -= float64(tileH()) / 2
 	// Invert the isometric projection.
 	fx := sx/float64(tileW()) + sy/float64(tileH())
 	fy := sy/float64(tileH()) - sx/float64(tileW())

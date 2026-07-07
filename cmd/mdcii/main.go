@@ -1625,9 +1625,14 @@ func (g *Game) drawTargetableFieldHighlights(screen *ebiten.Image) {
 		if !ok || !g.debugFieldWithinSelectedProducer(pos.X, pos.Y) {
 			continue
 		}
+		// Ready-to-harvest tiles are green; still-growing tiles are yellow.
+		// Anything else (e.g. mid-harvest) stays red.
 		clr := color.RGBA{0xD8, 0x24, 0x18, 0x85}
-		if field.State == game.FieldReady && !field.Harvesting {
-			clr = color.RGBA{0xFF, 0xD0, 0x20, 0x95}
+		switch {
+		case field.State == game.FieldReady && !field.Harvesting:
+			clr = color.RGBA{0x28, 0xC8, 0x40, 0x95} // green
+		case field.State == game.FieldInitial || field.State == game.FieldGrowing:
+			clr = color.RGBA{0xFF, 0xD0, 0x20, 0x95} // yellow
 		}
 		g.drawTileDiamond(screen, pos.X, pos.Y, clr)
 	}
@@ -1675,6 +1680,26 @@ func (g *Game) drawDebugOverlay(screen *ebiten.Image) {
 	if g.debugSelectedTileActive {
 		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("selected tile: %d,%d", g.debugSelectedTileX, g.debugSelectedTileY), x+int(8*s), y)
 		y += int(14 * s)
+
+		if id, ok := g.state.GetBuildingAtTile(g.debugSelectedTileX, g.debugSelectedTileY); ok {
+			codID, hasCOD := -1, false
+			if bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id); ok {
+				if c, isCOD := core.CODIDForBuildingType(bc.Type); isCOD {
+					codID, hasCOD = c, true
+				}
+			}
+			if !hasCOD {
+				if orig, ok := ecs.GetComponent[game.OriginalBuildingComp](g.state.World, id); ok {
+					codID, hasCOD = orig.CODID, true
+				}
+			}
+			if hasCOD {
+				ebitenutil.DebugPrintAt(screen, fmt.Sprintf("COD-ID: %d", codID), x+int(8*s), y)
+			} else {
+				ebitenutil.DebugPrintAt(screen, "COD-ID: -", x+int(8*s), y)
+			}
+			y += int(14 * s)
+		}
 	}
 	if g.debugSelectedField != 0 {
 		for _, line := range g.debugFieldLines(g.debugSelectedField) {

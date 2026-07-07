@@ -460,8 +460,9 @@ func (gs *GameState) ensureImportedFieldBackedTiles() {
 				state = FieldReady
 			}
 			growthDuration := gs.importedFieldGrowthDuration(id)
+			farmID := gs.nearestFieldBackedProducerForResource(resource, pos.X, pos.Y)
 			gs.World.Set(id, FieldComp{
-				FarmID:          gs.nearestFieldBackedProducerForResource(resource, pos.X, pos.Y),
+				FarmID:          farmID,
 				Resource:        resource,
 				State:           state,
 				Stage:           stage,
@@ -470,6 +471,9 @@ func (gs *GameState) ensureImportedFieldBackedTiles() {
 				HarvestDuration: gs.FieldConfig.HarvestDuration,
 				SourceCODID:     orig.CODID,
 			})
+			if state == FieldReady {
+				gs.enqueueReadyField(farmID, id)
+			}
 			continue
 		}
 		if gs.isTreeEntity(id) {
@@ -706,10 +710,32 @@ func (gs *GameState) updateFieldGrowth(dt float64) {
 			field.Stage = field.MaxStage
 			field.State = FieldReady
 			field.GrowthElapsed = 0
+			gs.enqueueReadyField(field.FarmID, id)
 		}
 		gs.setFieldAnimationFrame(id, field.Stage)
 		ecs.SetComponent(gs.World, id, *field)
 	}
+}
+
+// enqueueReadyField appends a freshly-ready field/forest tile to its producer's
+// ready queue (if not already present). The worker dispatcher pops from the
+// front, so tiles are serviced in the order they ripen and every ready tile
+// gets a turn before any is revisited.
+func (gs *GameState) enqueueReadyField(producerID, fieldID ecs.EntityID) {
+	if producerID == 0 || fieldID == 0 {
+		return
+	}
+	queue, ok := ecs.GetComponent[ProducerReadyQueueComp](gs.World, producerID)
+	if !ok {
+		queue = &ProducerReadyQueueComp{}
+	}
+	for _, existing := range queue.FieldIDs {
+		if existing == fieldID {
+			return
+		}
+	}
+	queue.FieldIDs = append(queue.FieldIDs, fieldID)
+	ecs.SetComponent(gs.World, producerID, *queue)
 }
 
 func (gs *GameState) dispatchFieldWorkers() {
@@ -749,6 +775,30 @@ func (gs *GameState) dispatchFieldWorkers() {
 }
 
 func (gs *GameState) readyFieldForProducer(producerID ecs.EntityID) ecs.EntityID {
+	// Prefer the ready queue: it holds ripe tiles in the order they became
+	// ready, so the worker rotates fairly across all of them instead of always
+	// picking the lowest-sorted target. Pop stale/harvested entries as we go.
+	if queue, ok := ecs.GetComponent[ProducerReadyQueueComp](gs.World, producerID); ok && len(queue.FieldIDs) > 0 {
+		popped := 0
+		var chosen ecs.EntityID
+		for _, fieldID := range queue.FieldIDs {
+			popped++
+			field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+			if !ok || field.State != FieldReady || field.Harvesting || !gs.canProducerHarvestField(producerID, fieldID, field) {
+				continue // drop: no longer a valid ready target
+			}
+			chosen = fieldID
+			break
+		}
+		queue.FieldIDs = queue.FieldIDs[popped:]
+		ecs.SetComponent(gs.World, producerID, *queue)
+		if chosen != 0 {
+			return chosen
+		}
+	}
+
+	// Fallback scan for tiles that were ready before a queue existed (e.g. a
+	// loaded savegame, or trees attached ready without going through growth).
 	targets, ok := ecs.GetComponent[FieldTargetComp](gs.World, producerID)
 	if !ok {
 		return 0
@@ -836,6 +886,7 @@ func (gs *GameState) attachReadyTreeField(treeID, woodcutterID ecs.EntityID) {
 		GrowthDuration:  gs.FieldConfig.GrowthDuration,
 		HarvestDuration: gs.FieldConfig.HarvestDuration,
 	})
+	gs.enqueueReadyField(woodcutterID, treeID)
 }
 
 func (gs *GameState) isTreeEntity(id ecs.EntityID) bool {

@@ -88,6 +88,15 @@ type FieldTargetComp struct {
 	FieldIDs []ecs.EntityID
 }
 
+// ProducerReadyQueueComp is a per-producer FIFO of field/forest tiles that have
+// become ready to harvest. A tile is appended the moment it ripens and popped
+// when a worker is dispatched, so the worker rotates fairly through every ready
+// tile instead of repeatedly harvesting the few that happen to sort first in
+// FieldTargetComp. Applies equally to farms/farmland and woodcutters/forest.
+type ProducerReadyQueueComp struct {
+	FieldIDs []ecs.EntityID
+}
+
 // NonBlockingComp marks visual entities that should not reserve map tiles.
 type NonBlockingComp struct{}
 

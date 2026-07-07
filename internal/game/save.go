@@ -145,6 +145,7 @@ var componentRegistry = map[string]reflect.Type{
 	"game.FieldComp":              reflect.TypeOf(FieldComp{}),
 	"game.FieldWorkerComp":        reflect.TypeOf(FieldWorkerComp{}),
 	"game.FieldTargetComp":        reflect.TypeOf(FieldTargetComp{}),
+	"game.ProducerReadyQueueComp": reflect.TypeOf(ProducerReadyQueueComp{}),
 	"game.NonBlockingComp":        reflect.TypeOf(NonBlockingComp{}),
 	"game.BuildingAnimationComp":  reflect.TypeOf(BuildingAnimationComp{}),
 	"game.OriginalBuildingComp":   reflect.TypeOf(OriginalBuildingComp{}),

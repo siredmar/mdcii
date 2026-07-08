@@ -20,6 +20,8 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
 	"github.com/siredmar/mdcii-engine/internal/originalsave"
+	"github.com/siredmar/mdcii-engine/internal/render"
+	"github.com/siredmar/mdcii-engine/internal/render/ebitenbackend"
 	"github.com/siredmar/mdcii-engine/internal/renderplan"
 	"github.com/siredmar/mdcii-engine/internal/ui"
 	animations "github.com/siredmar/mdcii-engine/pkg/texture/animations"
@@ -40,8 +42,7 @@ const (
 	defaultScreenH = 720
 	mapSize        = 100
 
-	visualCatalog    = "assets/building-visuals.json"
-	terrainChunkSize = 16
+	visualCatalog = "assets/building-visuals.json"
 )
 
 type Game struct {
@@ -51,6 +52,12 @@ type Game struct {
 	infoBar *ui.InfoBar
 	tooltip *ui.Tooltip
 	panel   *ui.Panel
+
+	// Rendering seam: a backend-neutral scene builder feeds the active Renderer
+	// backend. Terrain is a backend-specific cached pass (see internal/render).
+	sceneBuilder *render.SceneBuilder
+	backend      *ebitenbackend.Backend
+	terrain      *ebitenbackend.TerrainRenderer
 
 	camX, camY float64
 	zoom       float64
@@ -74,11 +81,8 @@ type Game struct {
 	dragCamX   float64
 	dragCamY   float64
 
-	minimapDirty             bool
-	buildingRenderIndex      map[tileKey][]buildingRenderEntry
-	buildingRenderIndexDirty bool
-	terrainChunks            map[int]map[tileKey]terrainChunk
-	buildMenuTypes           originalsave.BuildMenuTypes
+	minimapDirty   bool
+	buildMenuTypes originalsave.BuildMenuTypes
 
 	// showIslandResources toggles the full island-resource overlay (all islands,
 	// all wares). Toggled with the R key.
@@ -111,28 +115,6 @@ type debugOverlayLayer int
 const (
 	debugLayerFarmsWoodworkers debugOverlayLayer = iota
 )
-
-type tileKey struct {
-	X int
-	Y int
-}
-
-type buildingRenderEntry struct {
-	id          ecs.EntityID
-	pos         game.PositionComp
-	building    game.BuildingComp
-	visual      game.BuildingVisualComp
-	hasVisual   bool
-	nonBlocking bool
-}
-
-type terrainChunk struct {
-	img          *ebiten.Image
-	minVX, maxVX int
-	minVY, maxVY int
-	minSX, minSY float64
-	maxSX, maxSY float64
-}
 
 type GameOptions struct {
 	OriginalGameDir        string
@@ -201,7 +183,6 @@ func NewGame(opts GameOptions) *Game {
 		zoom:           1.0,
 		lastTime:       time.Now(),
 		minimapDirty:   true,
-		terrainChunks:  make(map[int]map[tileKey]terrainChunk),
 		buildMenuTypes: originalsave.BuildMenuTypesFromCatalog(catalog),
 		// Physical framebuffer defaults before the first LayoutF; scale 1 keeps the
 		// scale-1.0 path identical to the pre-DPI behavior.
@@ -214,6 +195,13 @@ func NewGame(opts GameOptions) *Game {
 		lastUIScale: -1,
 	}
 	g.minimap = ui.NewMinimap(float64(g.screenW)-(160+10)*g.uiScale, 10*g.uiScale, 160*g.uiScale, 160*g.uiScale)
+
+	// Rendering seam: scene builder (backend-neutral) + ebiten backend + cached
+	// terrain pass. Swapping backend here (e.g. raylib) is the only change
+	// needed to render with a different graphics library.
+	g.sceneBuilder = render.NewSceneBuilder(state)
+	g.backend = ebitenbackend.New(atlas)
+	g.terrain = ebitenbackend.NewTerrainRenderer(state.Map, g.backend)
 	g.markBuildingRenderIndexDirty()
 
 	// Center camera on map center. The /renderScale() factor in the screen↔world
@@ -744,8 +732,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	screen.Fill(color.RGBA{0x11, 0x22, 0x33, 0xFF})
 
 	g.computeRadiusOverlay()
-	g.drawTerrain(screen)
-	g.drawActors(screen)
+	cam := g.camera()
+	g.terrain.Draw(screen, cam)
+	g.backend.SetTarget(screen)
+	g.backend.DrawScene(g.sceneBuilder.Build(cam, g))
 	g.drawBuildPreview(screen)
 	g.drawRadiusOverlay(screen)
 	g.drawDebugWorldOverlay(screen)
@@ -770,119 +760,43 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), g.screenW-int(80*g.uiScale), g.screenH-int(16*g.uiScale))
 }
 
-func (g *Game) drawTerrain(screen *ebiten.Image) {
-	rot := g.state.Rotation
-	m := g.state.Map
-	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
-	minVX, maxVX, minVY, maxVY := g.visibleViewTileRangeWithMargin(viewW, viewH, renderplan.TerrainCullMargin)
-
-	rs := g.renderScale()
-	cacheRot := (4 - rot) % 4
-	for chunkMinVY := (minVY / terrainChunkSize) * terrainChunkSize; chunkMinVY <= maxVY; chunkMinVY += terrainChunkSize {
-		for chunkMinVX := (minVX / terrainChunkSize) * terrainChunkSize; chunkMinVX <= maxVX; chunkMinVX += terrainChunkSize {
-			chunk := g.terrainChunk(cacheRot, chunkMinVX, chunkMinVY)
-			if chunk.img == nil {
-				continue
-			}
-			drawX := (chunk.minSX - g.camX) * rs
-			drawY := (chunk.minSY - g.camY) * rs
-			w := (chunk.maxSX - chunk.minSX) * rs
-			h := (chunk.maxSY - chunk.minSY) * rs
-			if drawX+w < 0 || drawY+h < 0 || drawX > float64(g.screenW) || drawY > float64(g.screenH) {
-				continue
-			}
-			op := &ebiten.DrawImageOptions{}
-			op.GeoM.Scale(rs, rs)
-			op.GeoM.Translate(drawX, drawY)
-			screen.DrawImage(chunk.img, op)
-		}
-	}
-}
-
 func (g *Game) invalidateTerrainChunks() {
-	g.terrainChunks = make(map[int]map[tileKey]terrainChunk)
-}
-
-func (g *Game) terrainChunk(rot, minVX, minVY int) terrainChunk {
-	if g.terrainChunks == nil {
-		g.terrainChunks = make(map[int]map[tileKey]terrainChunk)
-	}
-	if g.terrainChunks[rot] == nil {
-		g.terrainChunks[rot] = make(map[tileKey]terrainChunk)
-	}
-	key := tileKey{X: minVX, Y: minVY}
-	if chunk, ok := g.terrainChunks[rot][key]; ok {
-		return chunk
-	}
-	m := g.state.Map
-	viewW, viewH := rotatedMapSize(m.Width, m.Height, rot)
-	maxVX := min(viewW-1, minVX+terrainChunkSize-1)
-	maxVY := min(viewH-1, minVY+terrainChunkSize-1)
-	chunk := g.buildTerrainChunk(rot, minVX, maxVX, minVY, maxVY)
-	g.terrainChunks[rot][key] = chunk
-	return chunk
-}
-
-func (g *Game) buildTerrainChunk(rot, minVX, maxVX, minVY, maxVY int) terrainChunk {
-	minSX, minSY := math.Inf(1), math.Inf(1)
-	maxSX, maxSY := math.Inf(-1), math.Inf(-1)
-	for vy := minVY; vy <= maxVY; vy++ {
-		for vx := minVX; vx <= maxVX; vx++ {
-			sx, sy := iso.TileToScreen(vx, vy, 0)
-			minSX = math.Min(minSX, sx-float64(core.TileWidth)/2)
-			minSY = math.Min(minSY, sy)
-			maxSX = math.Max(maxSX, sx+float64(core.TileWidth)/2)
-			maxSY = math.Max(maxSY, sy+float64(core.TileHeight))
-		}
-	}
-
-	img := ebiten.NewImage(int(math.Ceil(maxSX-minSX)), int(math.Ceil(maxSY-minSY)))
-	for vy := minVY; vy <= maxVY; vy++ {
-		for vx := minVX; vx <= maxVX; vx++ {
-			mx, my := viewTileToMapTile(vx, vy, g.state.Map.Width, g.state.Map.Height, rot)
-			tile := g.state.Map.GetTile(mx, my)
-			tileImg := g.terrainTileImage(tile)
-			if tileImg == nil {
-				continue
-			}
-			sx, sy := iso.TileToScreen(vx, vy, 0)
-			op := &ebiten.DrawImageOptions{}
-			// Terrain diamonds are generated at the gfx native size (gfx.TileWidth
-			// x gfx.TileHeight); scale them to the active tileset's tile size so
-			// they tile seamlessly on the mgfx/sgfx grids too.
-			bw := tileImg.Bounds().Dx()
-			bh := tileImg.Bounds().Dy()
-			if bw > 0 && bh > 0 {
-				op.GeoM.Scale(float64(core.TileWidth)/float64(bw), float64(core.TileHeight)/float64(bh))
-			}
-			op.GeoM.Translate(-float64(core.TileWidth)/2, 0)
-			op.GeoM.Translate(sx-minSX, sy-minSY)
-			img.DrawImage(tileImg, op)
-		}
-	}
-
-	return terrainChunk{
-		img:   img,
-		minVX: minVX, maxVX: maxVX,
-		minVY: minVY, maxVY: maxVY,
-		minSX: minSX, minSY: minSY,
-		maxSX: maxSX, maxSY: maxSY,
+	if g.terrain != nil {
+		g.terrain.Invalidate()
 	}
 }
 
-func (g *Game) terrainTileImage(tile mapgen.TileType) *ebiten.Image {
-	switch tile {
-	case mapgen.TileWater:
-		return g.atlas.Tiles["water"]
-	case mapgen.TileGrass:
-		return g.atlas.Tiles["grass"]
-	case mapgen.TileSand:
-		return g.atlas.Tiles["sand"]
-	case mapgen.TileForest:
-		return g.atlas.Tiles["grass"]
-	default:
-		return nil
+// markBuildingRenderIndexDirty invalidates the scene builder's cached building
+// index (rebuilt on the next frame).
+func (g *Game) markBuildingRenderIndexDirty() {
+	if g.sceneBuilder != nil {
+		g.sceneBuilder.Invalidate()
 	}
+}
+
+// camera snapshots the current view state for the render backends.
+func (g *Game) camera() render.Camera {
+	return render.Camera{
+		X:          g.camX,
+		Y:          g.camY,
+		Zoom:       g.renderScale(),
+		Rotation:   g.state.Rotation,
+		TileWidth:  core.TileWidth,
+		TileHeight: core.TileHeight,
+		ScreenW:    g.screenW,
+		ScreenH:    g.screenH,
+	}
+}
+
+// BuildingShadowed implements render.Shadower: a building footprint center (map
+// tile coords) is dimmed when outside the active radius overlay.
+func (g *Game) BuildingShadowed(centerX, centerY float64) bool {
+	return !g.pointInRadius(centerX, centerY)
+}
+
+// WorldPointShadowed implements render.Shadower for world-space actor positions.
+func (g *Game) WorldPointShadowed(worldX, worldY float64) bool {
+	return g.worldPointOutsideRadius(worldX, worldY)
 }
 
 func rotatedMapSize(mapW, mapH, rotation int) (int, int) {
@@ -899,211 +813,12 @@ func viewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
 	return renderplan.ViewTileToMapTile(vx, vy, mapW, mapH, rotation)
 }
 
-type actorDraw struct {
-	depth float64
-	layer int
-	draw  func(*ebiten.Image)
-}
-
-func (g *Game) drawActors(screen *ebiten.Image) {
-	actors := make([]actorDraw, 0)
-	actors = append(actors, g.collectBuildingDraws()...)
-	actors = append(actors, g.collectShipDraws()...)
-	actors = append(actors, g.collectFieldWorkerDraws()...)
-	actors = append(actors, g.collectCartDraws()...)
-
-	sort.SliceStable(actors, func(i, j int) bool {
-		return renderplan.DrawBefore(actors[i].depth, actors[i].layer, actors[j].depth, actors[j].layer)
-	})
-
-	for _, actor := range actors {
-		actor.draw(screen)
-	}
-}
-
-func (g *Game) markBuildingRenderIndexDirty() {
-	g.buildingRenderIndexDirty = true
-}
-
-func (g *Game) ensureBuildingRenderIndex() {
-	if !g.buildingRenderIndexDirty && g.buildingRenderIndex != nil {
-		return
-	}
-	g.buildingRenderIndex = make(map[tileKey][]buildingRenderEntry)
-	ids := g.state.World.QueryUnsorted("game.PositionComp", "game.BuildingComp")
-	for _, id := range ids {
-		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
-		if !ok {
-			continue
-		}
-		bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id)
-		if !ok {
-			continue
-		}
-		x, y := buildingRenderAnchorTile(g.state.World, id, pos, bc)
-		key := tileKey{X: x, Y: y}
-		entry := buildingRenderEntry{
-			id:       id,
-			pos:      *pos,
-			building: *bc,
-		}
-		if vis, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, id); ok {
-			entry.visual = *vis
-			entry.hasVisual = true
-		}
-		if _, ok := ecs.GetComponent[game.NonBlockingComp](g.state.World, id); ok {
-			entry.nonBlocking = true
-		}
-		g.buildingRenderIndex[key] = append(g.buildingRenderIndex[key], entry)
-	}
-	g.buildingRenderIndexDirty = false
-}
-
-func buildingRenderAnchorTile(world *ecs.World, id ecs.EntityID, pos *game.PositionComp, bc *game.BuildingComp) (int, int) {
-	anchorTileX, anchorTileY := pos.X, pos.Y
-	if vis, ok := ecs.GetComponent[game.BuildingVisualComp](world, id); ok && bc.Type != core.Tree && !isRoadEntity(world, id, bc) {
-		offX, offY := 0, 0
-		if vis.HasAnchorOffset {
-			offX, offY = vis.AnchorOffsetX, vis.AnchorOffsetY
-		} else {
-			offX, offY = game.AtlasBuildingAnchorTileOffset(bc.Type, bc.Rotation)
-		}
-		anchorTileX += offX
-		anchorTileY += offY
-	}
-	return anchorTileX, anchorTileY
-}
-
 func isRoadEntity(world *ecs.World, id ecs.EntityID, bc *game.BuildingComp) bool {
 	if bc != nil && bc.Type == core.Road {
 		return true
 	}
 	_, ok := ecs.GetComponent[game.RoadComp](world, id)
 	return ok
-}
-
-func (g *Game) collectBuildingDraws() []actorDraw {
-	rot := g.state.Rotation
-	m := g.state.Map
-
-	g.ensureBuildingRenderIndex()
-	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
-	minVX, maxVX, minVY, maxVY := g.visibleViewTileRangeWithMargin(viewW, viewH, renderplan.SpriteCullMargin)
-	actors := make([]actorDraw, 0, 512)
-	for vy := minVY; vy <= maxVY; vy++ {
-		for vx := minVX; vx <= maxVX; vx++ {
-			mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
-			for _, entry := range g.buildingRenderIndex[tileKey{X: mx, Y: my}] {
-				if actor, ok := g.collectBuildingDraw(entry, rot, m, vx, vy); ok {
-					actors = append(actors, actor)
-				}
-			}
-		}
-	}
-	return actors
-}
-
-func (g *Game) collectBuildingDraw(entry buildingRenderEntry, rot int, m *mapgen.GameMap, vx, vy int) (actorDraw, bool) {
-	pos := &entry.pos
-	bc := &entry.building
-	rs := g.renderScale()
-	sx, sy := iso.TileToScreen(vx, vy, 0)
-	drawX := (sx - g.camX) * rs
-	drawY := (sy - g.camY) * rs
-	if entry.hasVisual {
-		drawY += float64(entry.visual.DrawOffsetY) * rs
-	}
-	if !g.anchorNearScreen(drawX, drawY) {
-		return actorDraw{}, false
-	}
-
-	var img *ebiten.Image
-	anchorX, anchorY := 0.0, 0.0
-	hasAtlasAnchor := false
-	hasTileAnchor := false
-	if atlasImg, x, y := g.atlasBuildingFrame(entry, bc, rot); atlasImg != nil {
-		img = atlasImg
-		anchorX = x
-		anchorY = y
-		hasAtlasAnchor = true
-	} else if bc.Type == core.Tree {
-		img = g.atlas.Tree[rot]
-	} else if isRoadEntity(g.state.World, entry.id, bc) {
-		img = g.atlas.Road["straight_h"]
-		hasTileAnchor = true
-	} else if imgs, ok := g.atlas.Buildings[bc.Type]; ok {
-		viewRot := (bc.Rotation - rot + 4) % 4
-		img = imgs[viewRot]
-	}
-
-	if img != nil {
-		if !hasAtlasAnchor && !hasTileAnchor && anchorX == 0 {
-			anchorX = float64(img.Bounds().Dx()) / 2
-		}
-		if !hasAtlasAnchor && !hasTileAnchor {
-			if bc.Type == core.Tree {
-				anchorY = g.atlas.TreeFootY
-			} else if !isRoadEntity(g.state.World, entry.id, bc) {
-				anchorY = g.atlas.FootprintY[bc.Type]
-			}
-		}
-		if !g.spriteIntersectsScreen(drawX, drawY, anchorX, anchorY, img.Bounds().Dx(), img.Bounds().Dy()) {
-			return actorDraw{}, false
-		}
-		img, anchorX, anchorY, drawX, drawY, rs := img, anchorX, anchorY, drawX, drawY, rs
-		shadowed := !g.pointInRadius(
-			float64(pos.X)+float64(bc.Width)/2-0.5,
-			float64(pos.Y)+float64(bc.Height)/2-0.5,
-		)
-		return actorDraw{
-			depth: g.buildingDepth(pos, bc),
-			layer: buildingRenderLayer(entry),
-			draw: func(screen *ebiten.Image) {
-				op := &ebiten.DrawImageOptions{}
-				op.GeoM.Translate(-(anchorX + float64(core.TileWidth)/2), -anchorY)
-				op.GeoM.Scale(rs, rs)
-				op.GeoM.Translate(drawX, drawY)
-				if shadowed {
-					op.ColorScale.Scale(radiusShadowScale, radiusShadowScale, radiusShadowScale, 1)
-				}
-				screen.DrawImage(img, op)
-			},
-		}, true
-	}
-	return actorDraw{}, false
-}
-
-func buildingRenderLayer(entry buildingRenderEntry) int {
-	if entry.nonBlocking {
-		return 0
-	}
-	return 1
-}
-
-func (g *Game) anchorNearScreen(drawX, drawY float64) bool {
-	return renderplan.AnchorNearScreen(drawX, drawY, g.renderScale(), g.screenW, g.screenH)
-}
-
-func (g *Game) spriteIntersectsScreen(drawX, drawY, anchorX, anchorY float64, imgW, imgH int) bool {
-	return renderplan.SpriteIntersectsScreen(drawX, drawY, anchorX, anchorY, imgW, imgH, g.renderScale(), g.screenW, g.screenH)
-}
-
-func (g *Game) buildingDepth(pos *game.PositionComp, bc *game.BuildingComp) float64 {
-	return game.BuildingDrawDepth(*pos, *bc, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
-}
-
-func (g *Game) atlasBuildingFrame(entry buildingRenderEntry, bc *game.BuildingComp, viewRotation int) (*ebiten.Image, float64, float64) {
-	if !entry.hasVisual || g.atlas.Animations == nil {
-		return nil, 0, 0
-	}
-	vis := entry.visual
-	// Always read the live frame: producers advance their frame either via the
-	// time-based updater (continuous) or per produced unit (on-produce), and in
-	// neither case is the cached render-index frame kept in sync.
-	if current, ok := ecs.GetComponent[game.BuildingVisualComp](g.state.World, entry.id); ok {
-		vis.AnimationFrame = current.AnimationFrame
-	}
-	return g.atlasBuildingImage(vis.AtlasID, bc.Rotation, viewRotation, vis.AnimationFrame)
 }
 
 func (g *Game) atlasBuildingImage(atlasID, buildingRotation, viewRotation, animationFrame int) (*ebiten.Image, float64, float64) {
@@ -1122,129 +837,6 @@ func (g *Game) atlasBuildingImage(atlasID, buildingRotation, viewRotation, anima
 	frame := animationFrame % len(anim.Frames)
 	meta := anim.FrameMeta[frame]
 	return anim.Frames[frame], float64(meta.PivotX), float64(meta.PivotY)
-}
-
-func (g *Game) collectShipDraws() []actorDraw {
-	rot := g.state.Rotation
-	ids := g.state.World.Query("game.ShipComp", "game.WorldPosComp")
-	actors := make([]actorDraw, 0, len(ids))
-	for _, id := range ids {
-		wp, ok := ecs.GetComponent[game.WorldPosComp](g.state.World, id)
-		if !ok {
-			continue
-		}
-
-		rs := g.renderScale()
-		drawX := (wp.X - g.camX) * rs
-		drawY := (wp.Y - g.camY) * rs
-
-		img := g.atlas.Ship[rot]
-		if img != nil {
-			iw, ih := img.Bounds().Dx(), img.Bounds().Dy()
-			img, drawX, drawY := img, drawX, drawY
-			selected := g.state.SelectedShip == id
-			shadowed := g.worldPointOutsideRadius(wp.X, wp.Y)
-			actors = append(actors, actorDraw{
-				depth: wp.Y,
-				layer: 2,
-				draw: func(screen *ebiten.Image) {
-					op := &ebiten.DrawImageOptions{}
-					op.GeoM.Translate(-float64(iw)/2, -float64(ih)/2)
-					op.GeoM.Scale(rs, rs)
-					op.GeoM.Translate(drawX, drawY)
-					if selected {
-						op.ColorScale.Scale(1.3, 1.3, 1.3, 1)
-					} else if shadowed {
-						op.ColorScale.Scale(radiusShadowScale, radiusShadowScale, radiusShadowScale, 1)
-					}
-					screen.DrawImage(img, op)
-				},
-			})
-		}
-	}
-	return actors
-}
-
-func (g *Game) collectCartDraws() []actorDraw {
-	ids := g.state.World.Query("game.CartComp", "game.WorldPosComp")
-	actors := make([]actorDraw, 0, len(ids))
-	for _, id := range ids {
-		cart, ok := ecs.GetComponent[game.CartComp](g.state.World, id)
-		if !ok || cart.State == game.CartIdle {
-			continue
-		}
-		wp, ok := ecs.GetComponent[game.WorldPosComp](g.state.World, id)
-		if !ok {
-			continue
-		}
-
-		rs := g.renderScale()
-		drawX := (wp.X - g.camX) * rs
-		drawY := (wp.Y - g.camY) * rs
-
-		// Hub carts render red; producer-owned input collectors render yellow.
-		cx, cy := drawX, drawY
-		radius := float32(4 * rs)
-		if radius < 3 {
-			radius = 3
-		}
-		clr := color.RGBA{0xE0, 0x20, 0x20, 0xFF}
-		if cart.Kind == game.CartProducerCollector {
-			clr = color.RGBA{0xF5, 0xD0, 0x20, 0xFF}
-		}
-		if g.worldPointOutsideRadius(wp.X, wp.Y) {
-			clr = color.RGBA{
-				R: uint8(float64(clr.R) * radiusShadowScale),
-				G: uint8(float64(clr.G) * radiusShadowScale),
-				B: uint8(float64(clr.B) * radiusShadowScale),
-				A: clr.A,
-			}
-		}
-		actors = append(actors, actorDraw{
-			depth: wp.Y,
-			layer: 2,
-			draw: func(screen *ebiten.Image) {
-				vector.DrawFilledCircle(screen, float32(cx), float32(cy), radius, clr, true)
-			},
-		})
-	}
-	return actors
-}
-
-func (g *Game) collectFieldWorkerDraws() []actorDraw {
-	ids := g.state.World.Query("game.FieldWorkerComp", "game.WorldPosComp")
-	actors := make([]actorDraw, 0, len(ids))
-	for _, id := range ids {
-		wp, ok := ecs.GetComponent[game.WorldPosComp](g.state.World, id)
-		if !ok {
-			continue
-		}
-		rs := g.renderScale()
-		drawX := (wp.X - g.camX) * rs
-		drawY := (wp.Y - g.camY) * rs
-		cx, cy := drawX, drawY
-		radius := float32(4 * rs)
-		if radius < 3 {
-			radius = 3
-		}
-		clr := color.RGBA{0x20, 0x80, 0xFF, 0xFF}
-		if g.worldPointOutsideRadius(wp.X, wp.Y) {
-			clr = color.RGBA{
-				R: uint8(float64(clr.R) * radiusShadowScale),
-				G: uint8(float64(clr.G) * radiusShadowScale),
-				B: uint8(float64(clr.B) * radiusShadowScale),
-				A: clr.A,
-			}
-		}
-		actors = append(actors, actorDraw{
-			depth: wp.Y,
-			layer: 2,
-			draw: func(screen *ebiten.Image) {
-				vector.DrawFilledCircle(screen, float32(cx), float32(cy), radius, clr, true)
-			},
-		})
-	}
-	return actors
 }
 
 func (g *Game) drawBuildPreview(screen *ebiten.Image) {

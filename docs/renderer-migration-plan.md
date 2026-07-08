@@ -1,7 +1,8 @@
 # Renderer Migration Plan — donburi first, then renderers
 
-Status: **Phase 1 implemented** (ebiten backend re-hosted behind the neutral
-scene seam; core unchanged, no donburi). Branch: `renderer-migration`.
+Status: **Phases 1 + 3 implemented** — ebiten backend re-hosted behind the
+neutral scene seam, and a raylib backend + entry point consuming the same
+`Scene`. Core unchanged, no donburi. Branch: `renderer-migration`.
 
 Implemented so far:
 - `internal/render` — backend-neutral `Scene`/`DrawItem`/`Camera`/`Renderer` +
@@ -12,10 +13,23 @@ Implemented so far:
 - `cmd/mdcii` now builds a `Scene` each frame and hands it to the backend; the
   old inline `drawTerrain`/`drawActors`/collect/index code (~430 lines) was
   removed. HUD/overlays remain ebiten-specific screen-space passes (Phase 4).
-- Verified: `go build ./...` + `-tags headless`, `go vet`, render/game/iso
-  tests green, and the app renders the real `game00.gam` savegame live.
+- `internal/render/raylibbackend` (`//go:build raylib`, cgo) — draws the same
+  `Scene` with raylib `DrawTexturePro`, resolving building sprites directly
+  from the raw `atlas.TextureAtlas` (packed sheets + per-frame src-rect +
+  pivot) with **no ebiten dependency**; terrain drawn as flat isometric
+  diamonds; markers/ships as circles. A `!raylib` stub keeps the package
+  buildable without the tag.
+- `cmd/mdcii-raylib` (`//go:build raylib`) — a raylib window/main-loop entry
+  that runs the identical core simulation tick and camera controls, then
+  `backend.DrawTerrain` + `backend.DrawScene`.
+- Verified: default `go build ./...` + `-tags headless`, `go vet` (both tags),
+  render/game/iso tests green; the ebiten app renders the real `game00.gam`
+  live; the raylib binary builds (cgo), opens a GL/X11 window, loads the
+  savegame, and uploads all 8 atlas sheets as GPU textures without crashing.
 
-Remaining: Phase 3 (raylib backend consuming the same `Scene`).
+Remaining (optional): Phase 4 — port HUD/debug overlays to a raylib
+`OverlayRenderer`; a genuine 3D backend (meshes) if ever desired. The seam is
+in place for both.
 
 This document analyzes two questions in the order the project asked for:
 

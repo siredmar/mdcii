@@ -1,0 +1,272 @@
+package render
+
+import (
+	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game"
+	"github.com/siredmar/mdcii-engine/internal/renderplan"
+)
+
+// Shadower answers the radius-overlay dimming queries the builder needs. The
+// host (which owns the radius overlay state) supplies it so this package stays
+// free of overlay bookkeeping.
+type Shadower interface {
+	// BuildingShadowed reports whether a building footprint center (in map-tile
+	// coordinates) is outside the active radius and should be dimmed.
+	BuildingShadowed(centerX, centerY float64) bool
+	// WorldPointShadowed reports whether a world-space pixel position is outside
+	// the active radius.
+	WorldPointShadowed(worldX, worldY float64) bool
+}
+
+// buildingEntry is the cached per-building render data (mirrors the former
+// cmd/mdcii buildingRenderEntry). It is rebuilt only when the world changes.
+type buildingEntry struct {
+	id          ecs.EntityID
+	pos         game.PositionComp
+	building    game.BuildingComp
+	visual      game.BuildingVisualComp
+	hasVisual   bool
+	nonBlocking bool
+}
+
+type tileKey struct{ X, Y int }
+
+// SceneBuilder adapts a GameState into a Scene each frame. It caches the
+// building render index (keyed by anchor tile) so actor collection avoids a
+// full ECS re-query every frame; call Invalidate when buildings change.
+type SceneBuilder struct {
+	state      *game.GameState
+	index      map[tileKey][]buildingEntry
+	indexDirty bool
+}
+
+// NewSceneBuilder returns a builder bound to a GameState.
+func NewSceneBuilder(state *game.GameState) *SceneBuilder {
+	return &SceneBuilder{state: state, indexDirty: true}
+}
+
+// Invalidate marks the cached building render index stale (call after
+// placing/deleting buildings, loading, or importing).
+func (b *SceneBuilder) Invalidate() { b.indexDirty = true }
+
+// Build produces the actor Scene for the given camera and shadow state.
+func (b *SceneBuilder) Build(cam Camera, shadow Shadower) *Scene {
+	scene := &Scene{Camera: cam}
+	scene.Items = append(scene.Items, b.buildings(cam, shadow)...)
+	scene.Items = append(scene.Items, b.ships(shadow)...)
+	scene.Items = append(scene.Items, b.fieldWorkers(shadow)...)
+	scene.Items = append(scene.Items, b.carts(shadow)...)
+	return scene
+}
+
+func (b *SceneBuilder) ensureIndex() {
+	if !b.indexDirty && b.index != nil {
+		return
+	}
+	b.index = make(map[tileKey][]buildingEntry)
+	world := b.state.World
+	for _, id := range world.QueryUnsorted("game.PositionComp", "game.BuildingComp") {
+		pos, ok := ecs.GetComponent[game.PositionComp](world, id)
+		if !ok {
+			continue
+		}
+		bc, ok := ecs.GetComponent[game.BuildingComp](world, id)
+		if !ok {
+			continue
+		}
+		x, y := b.anchorTile(id, pos, bc)
+		entry := buildingEntry{id: id, pos: *pos, building: *bc}
+		if vis, ok := ecs.GetComponent[game.BuildingVisualComp](world, id); ok {
+			entry.visual = *vis
+			entry.hasVisual = true
+		}
+		if _, ok := ecs.GetComponent[game.NonBlockingComp](world, id); ok {
+			entry.nonBlocking = true
+		}
+		key := tileKey{X: x, Y: y}
+		b.index[key] = append(b.index[key], entry)
+	}
+	b.indexDirty = false
+}
+
+func (b *SceneBuilder) anchorTile(id ecs.EntityID, pos *game.PositionComp, bc *game.BuildingComp) (int, int) {
+	ax, ay := pos.X, pos.Y
+	world := b.state.World
+	if vis, ok := ecs.GetComponent[game.BuildingVisualComp](world, id); ok && bc.Type != core.Tree && !b.isRoad(id, bc) {
+		offX, offY := 0, 0
+		if vis.HasAnchorOffset {
+			offX, offY = vis.AnchorOffsetX, vis.AnchorOffsetY
+		} else {
+			offX, offY = game.AtlasBuildingAnchorTileOffset(bc.Type, bc.Rotation)
+		}
+		ax += offX
+		ay += offY
+	}
+	return ax, ay
+}
+
+func (b *SceneBuilder) isRoad(id ecs.EntityID, bc *game.BuildingComp) bool {
+	if bc != nil && bc.Type == core.Road {
+		return true
+	}
+	_, ok := ecs.GetComponent[game.RoadComp](b.state.World, id)
+	return ok
+}
+
+func (b *SceneBuilder) buildings(cam Camera, shadow Shadower) []DrawItem {
+	b.ensureIndex()
+	m := b.state.Map
+	rot := cam.Rotation
+	viewW, viewH := renderplan.RotatedMapSize(m.Width, m.Height, (4-rot)%4)
+	minVX, maxVX, minVY, maxVY := renderplan.VisibleViewTileRangeWithMargin(
+		cam.X, cam.Y, cam.Zoom, viewW, viewH, cam.ScreenW, cam.ScreenH, renderplan.SpriteCullMargin)
+
+	items := make([]DrawItem, 0, 512)
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			mx, my := renderplan.ViewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
+			for _, entry := range b.index[tileKey{X: mx, Y: my}] {
+				items = append(items, b.buildingItem(entry, cam, shadow, vx, vy))
+			}
+		}
+	}
+	return items
+}
+
+func (b *SceneBuilder) buildingItem(entry buildingEntry, cam Camera, shadow Shadower, vx, vy int) DrawItem {
+	pos := entry.pos
+	bc := entry.building
+	layer := 1
+	if entry.nonBlocking {
+		layer = 0
+	}
+	shadowed := shadow.BuildingShadowed(
+		float64(pos.X)+float64(bc.Width)/2-0.5,
+		float64(pos.Y)+float64(bc.Height)/2-0.5,
+	)
+	// Read the live animation frame (producers advance it outside the index).
+	frame := entry.visual.AnimationFrame
+	if entry.hasVisual {
+		if cur, ok := ecs.GetComponent[game.BuildingVisualComp](b.state.World, entry.id); ok {
+			frame = cur.AnimationFrame
+		}
+	}
+	drawOffsetY := 0.0
+	if entry.hasVisual {
+		drawOffsetY = float64(entry.visual.DrawOffsetY)
+	}
+	return DrawItem{
+		Kind:         ItemBuilding,
+		Depth:        game.BuildingDrawDepth(pos, bc, b.state.Map.Width, b.state.Map.Height, cam.Rotation),
+		Layer:        layer,
+		TileVX:       vx,
+		TileVY:       vy,
+		DrawOffsetY:  drawOffsetY,
+		AtlasID:      entry.visual.AtlasID,
+		Frame:        frame,
+		HasVisual:    entry.hasVisual,
+		BuildingRot:  bc.Rotation,
+		ViewRotation: cam.Rotation,
+		BuildingType: int(bc.Type),
+		IsRoad:       b.isRoad(entry.id, &bc),
+		IsTree:       bc.Type == core.Tree,
+		Shadowed:     shadowed,
+	}
+}
+
+func (b *SceneBuilder) ships(shadow Shadower) []DrawItem {
+	world := b.state.World
+	ids := world.Query("game.ShipComp", "game.WorldPosComp")
+	items := make([]DrawItem, 0, len(ids))
+	for _, id := range ids {
+		wp, ok := ecs.GetComponent[game.WorldPosComp](world, id)
+		if !ok {
+			continue
+		}
+		items = append(items, DrawItem{
+			Kind:     ItemShip,
+			Depth:    wp.Y,
+			Layer:    2,
+			WorldX:   wp.X,
+			WorldY:   wp.Y,
+			Selected: b.state.SelectedShip == id,
+			Shadowed: shadow.WorldPointShadowed(wp.X, wp.Y),
+		})
+	}
+	return items
+}
+
+func (b *SceneBuilder) fieldWorkers(shadow Shadower) []DrawItem {
+	world := b.state.World
+	ids := world.Query("game.FieldWorkerComp", "game.WorldPosComp")
+	items := make([]DrawItem, 0, len(ids))
+	for _, id := range ids {
+		wp, ok := ecs.GetComponent[game.WorldPosComp](world, id)
+		if !ok {
+			continue
+		}
+		r, g, bl, a := uint8(0x20), uint8(0x80), uint8(0xFF), uint8(0xFF)
+		if shadow.WorldPointShadowed(wp.X, wp.Y) {
+			r, g, bl = dim(r), dim(g), dim(bl)
+		}
+		items = append(items, DrawItem{
+			Kind:      ItemMarker,
+			Depth:     wp.Y,
+			Layer:     2,
+			WorldX:    wp.X,
+			WorldY:    wp.Y,
+			MR:        r,
+			MG:        g,
+			MB:        bl,
+			MA:        a,
+			Radius:    4,
+			MinRadius: 3,
+		})
+	}
+	return items
+}
+
+func (b *SceneBuilder) carts(shadow Shadower) []DrawItem {
+	world := b.state.World
+	ids := world.Query("game.CartComp", "game.WorldPosComp")
+	items := make([]DrawItem, 0, len(ids))
+	for _, id := range ids {
+		cart, ok := ecs.GetComponent[game.CartComp](world, id)
+		if !ok || cart.State == game.CartIdle {
+			continue
+		}
+		wp, ok := ecs.GetComponent[game.WorldPosComp](world, id)
+		if !ok {
+			continue
+		}
+		// Hub carts render red; producer-owned input collectors render yellow.
+		r, g, bl, a := uint8(0xE0), uint8(0x20), uint8(0x20), uint8(0xFF)
+		if cart.Kind == game.CartProducerCollector {
+			r, g, bl = 0xF5, 0xD0, 0x20
+		}
+		if shadow.WorldPointShadowed(wp.X, wp.Y) {
+			r, g, bl = dim(r), dim(g), dim(bl)
+		}
+		items = append(items, DrawItem{
+			Kind:      ItemMarker,
+			Depth:     wp.Y,
+			Layer:     2,
+			WorldX:    wp.X,
+			WorldY:    wp.Y,
+			MR:        r,
+			MG:        g,
+			MB:        bl,
+			MA:        a,
+			Radius:    4,
+			MinRadius: 3,
+		})
+	}
+	return items
+}
+
+// RadiusShadowScale is the brightness multiplier applied to dimmed sprites and
+// markers outside the active influence-radius overlay.
+const RadiusShadowScale = 0.55
+
+func dim(c uint8) uint8 { return uint8(float64(c) * RadiusShadowScale) }

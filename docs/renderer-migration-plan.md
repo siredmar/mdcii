@@ -1,6 +1,21 @@
 # Renderer Migration Plan — donburi first, then renderers
 
-Status: **analysis + plan** (no code changes yet). Branch: `renderer-migration`.
+Status: **Phase 1 implemented** (ebiten backend re-hosted behind the neutral
+scene seam; core unchanged, no donburi). Branch: `renderer-migration`.
+
+Implemented so far:
+- `internal/render` — backend-neutral `Scene`/`DrawItem`/`Camera`/`Renderer` +
+  `SceneBuilder` that adapts this repo's `internal/ecs` world into a scene (no
+  ebiten import).
+- `internal/render/ebitenbackend` — the ebiten `Backend` (resolves items to
+  `*ebiten.Image` and draws them) plus a cached `TerrainRenderer` pass.
+- `cmd/mdcii` now builds a `Scene` each frame and hands it to the backend; the
+  old inline `drawTerrain`/`drawActors`/collect/index code (~430 lines) was
+  removed. HUD/overlays remain ebiten-specific screen-space passes (Phase 4).
+- Verified: `go build ./...` + `-tags headless`, `go vet`, render/game/iso
+  tests green, and the app renders the real `game00.gam` savegame live.
+
+Remaining: Phase 3 (raylib backend consuming the same `Scene`).
 
 This document analyzes two questions in the order the project asked for:
 

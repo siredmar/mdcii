@@ -1,0 +1,224 @@
+//go:build raylib
+
+// Package raylibbackend is the raylib implementation of render.Renderer. It is
+// ebiten-free: building sprites are resolved directly from the raw texture
+// atlas metadata (atlas.TextureAtlas.Images packed sheets + per-frame src-rect)
+// and drawn with rl.DrawTexturePro, mirroring the mdcii-engine raylib path but
+// driven by this repo's neutral render.Scene.
+package raylibbackend
+
+import (
+	"image/color"
+	"sort"
+
+	rl "github.com/gen2brain/raylib-go/raylib"
+
+	"github.com/siredmar/mdcii-engine/internal/iso"
+	"github.com/siredmar/mdcii-engine/internal/render"
+	"github.com/siredmar/mdcii-engine/internal/renderplan"
+	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
+	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
+)
+
+// Backend draws a render.Scene with raylib. Call SetTarget-equivalent framing
+// (rl.BeginDrawing/EndDrawing) is owned by the caller's loop; DrawScene only
+// issues draw calls for the world.
+type Backend struct {
+	atlas       *atlas.TextureAtlas
+	textures    []rl.Texture2D
+	uploaded    bool
+	tileTexture map[string]rl.Texture2D // terrain tile diamonds by name
+}
+
+// New returns a raylib backend bound to a raw texture atlas.
+func New(atlasObj *atlas.TextureAtlas) *Backend {
+	return &Backend{atlas: atlasObj, tileTexture: map[string]rl.Texture2D{}}
+}
+
+// EnsureTextures uploads the atlas sheets to the GPU once. Call after the
+// raylib window/GL context exists (i.e. inside the render loop, post InitWindow).
+func (b *Backend) EnsureTextures() {
+	if b.uploaded || b.atlas == nil {
+		return
+	}
+	b.textures = make([]rl.Texture2D, len(b.atlas.Images))
+	for i, sheet := range b.atlas.Images {
+		if sheet == nil {
+			continue
+		}
+		bnd := sheet.Bounds()
+		if bnd.Dx() <= 0 || bnd.Dy() <= 0 {
+			continue
+		}
+		pixels := make([]color.RGBA, bnd.Dx()*bnd.Dy())
+		idx := 0
+		for y := bnd.Min.Y; y < bnd.Max.Y; y++ {
+			for x := bnd.Min.X; x < bnd.Max.X; x++ {
+				r, g, bl, a := sheet.At(x, y).RGBA()
+				pixels[idx] = color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(bl >> 8), A: uint8(a >> 8)}
+				idx++
+			}
+		}
+		imgData := rl.GenImageColor(bnd.Dx(), bnd.Dy(), rl.Blank)
+		tex := rl.LoadTextureFromImage(imgData)
+		rl.UnloadImage(imgData)
+		if rl.IsTextureValid(tex) {
+			rl.UpdateTexture(tex, pixels)
+			rl.SetTextureFilter(tex, rl.FilterPoint)
+			rl.SetTextureWrap(tex, rl.WrapClamp)
+		}
+		b.textures[i] = tex
+	}
+	b.uploaded = true
+}
+
+// Unload releases GPU textures.
+func (b *Backend) Unload() {
+	for _, t := range b.textures {
+		if rl.IsTextureValid(t) {
+			rl.UnloadTexture(t)
+		}
+	}
+	b.textures = nil
+	b.uploaded = false
+}
+
+type resolved struct {
+	item  *render.DrawItem
+	sheet int
+	srcX  int
+	srcY  int
+	srcW  int
+	srcH  int
+	pivX  float64
+	pivY  float64
+}
+
+// DrawScene resolves and draws every item. rl.BeginDrawing/ClearBackground must
+// already be active (owned by the loop). Screen position math mirrors the
+// engine raylib path: relative to camera, scaled by zoom, centered.
+func (b *Backend) DrawScene(scene *render.Scene) {
+	b.EnsureTextures()
+	cam := scene.Camera
+
+	// Resolve building sprites; keep ships/markers as-is.
+	drawables := make([]resolved, 0, len(scene.Items))
+	for i := range scene.Items {
+		it := &scene.Items[i]
+		switch it.Kind {
+		case render.ItemBuilding:
+			if r, ok := b.resolveBuilding(it); ok {
+				drawables = append(drawables, r)
+			}
+		case render.ItemMarker, render.ItemShip:
+			drawables = append(drawables, resolved{item: it})
+		}
+	}
+	sort.SliceStable(drawables, func(i, j int) bool {
+		return renderplan.DrawBefore(
+			drawables[i].item.Depth, drawables[i].item.Layer,
+			drawables[j].item.Depth, drawables[j].item.Layer)
+	})
+
+	for i := range drawables {
+		d := &drawables[i]
+		switch d.item.Kind {
+		case render.ItemBuilding:
+			b.drawBuilding(d, cam)
+		case render.ItemMarker:
+			b.drawMarker(d.item, cam)
+		case render.ItemShip:
+			// Ships have no atlas sprite in this repo's raw atlas (the ebiten
+			// backend synthesizes them programmatically). Draw a marker so the
+			// ship is still visible in the raylib view.
+			b.drawShipMarker(d.item, cam)
+		}
+	}
+}
+
+// resolveBuilding looks up the atlas frame (sheet + src-rect + pivot) for an
+// ItemBuilding using the same key chain as the ebiten backend: AtlasID ->
+// atlas rotation -> frame. Returns false if the building has no atlas sprite
+// (e.g. programmatic-only buildings/trees/roads), which the raylib view skips.
+func (b *Backend) resolveBuilding(it *render.DrawItem) (resolved, bool) {
+	if !it.HasVisual || b.atlas == nil {
+		return resolved{}, false
+	}
+	set, ok := b.atlas.ImagesMeta[it.AtlasID]
+	if !ok || set == nil {
+		return resolved{}, false
+	}
+	atlasRot := rotation.IntToRotation((it.BuildingRot - it.ViewRotation + 4) % 4)
+	anim := set.Animations[atlasRot]
+	if anim == nil || len(anim.Images) == 0 {
+		return resolved{}, false
+	}
+	frame := it.Frame % len(anim.Images)
+	if frame < 0 {
+		frame = 0
+	}
+	m := anim.Images[frame].Metadata
+	if m.Width <= 0 || m.Height <= 0 {
+		return resolved{}, false
+	}
+	return resolved{
+		item:  it,
+		sheet: m.PNGIndex,
+		srcX:  m.X, srcY: m.Y, srcW: m.Width, srcH: m.Height,
+		pivX: float64(m.PivotX), pivY: float64(m.PivotY),
+	}, true
+}
+
+func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
+	if d.sheet < 0 || d.sheet >= len(b.textures) {
+		return
+	}
+	tex := b.textures[d.sheet]
+	if !rl.IsTextureValid(tex) {
+		return
+	}
+	zoom := cam.Zoom
+	// World-space origin of this tile's diamond apex.
+	sx, sy := iso.TileToScreen(d.item.TileVX, d.item.TileVY, 0)
+	// Anchor + half-tile shift matches the ebiten backend's GeoM translate.
+	worldX := sx - (d.pivX + float64(cam.TileWidth)/2)
+	worldY := sy - d.pivY + d.item.DrawOffsetY
+	screenX := float32((worldX-cam.X)*zoom + float64(cam.ScreenW)/2*(1-zoom))
+	screenY := float32((worldY-cam.Y)*zoom + float64(cam.ScreenH)/2*(1-zoom))
+
+	src := rl.NewRectangle(float32(d.srcX), float32(d.srcY), float32(d.srcW), float32(d.srcH))
+	dst := rl.NewRectangle(screenX, screenY, float32(float64(d.srcW)*zoom), float32(float64(d.srcH)*zoom))
+	tint := rl.White
+	if d.item.Shadowed {
+		scale := render.RadiusShadowScale
+		s := uint8(255.0 * scale)
+		tint = rl.NewColor(s, s, s, 255)
+	}
+	rl.DrawTexturePro(tex, src, dst, rl.Vector2Zero(), 0, tint)
+}
+
+func (b *Backend) drawMarker(it *render.DrawItem, cam render.Camera) {
+	zoom := cam.Zoom
+	screenX := float32((it.WorldX-cam.X)*zoom + float64(cam.ScreenW)/2*(1-zoom))
+	screenY := float32((it.WorldY-cam.Y)*zoom + float64(cam.ScreenH)/2*(1-zoom))
+	radius := float32(it.Radius * zoom)
+	if radius < float32(it.MinRadius) {
+		radius = float32(it.MinRadius)
+	}
+	rl.DrawCircle(int32(screenX), int32(screenY), radius, rl.NewColor(it.MR, it.MG, it.MB, it.MA))
+}
+
+func (b *Backend) drawShipMarker(it *render.DrawItem, cam render.Camera) {
+	zoom := cam.Zoom
+	screenX := float32((it.WorldX-cam.X)*zoom + float64(cam.ScreenW)/2*(1-zoom))
+	screenY := float32((it.WorldY-cam.Y)*zoom + float64(cam.ScreenH)/2*(1-zoom))
+	radius := float32(6 * zoom)
+	if radius < 4 {
+		radius = 4
+	}
+	clr := rl.NewColor(0xF0, 0xF0, 0xF0, 0xFF)
+	if it.Selected {
+		clr = rl.NewColor(0xFF, 0xFF, 0x60, 0xFF)
+	}
+	rl.DrawCircle(int32(screenX), int32(screenY), radius, clr)
+}

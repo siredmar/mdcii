@@ -47,7 +47,7 @@ type Game struct {
 	state   *game.GameState
 	atlas   *gfx.SpriteAtlas
 	minimap *ui.Minimap
-	infoBar *ui.InfoBar
+	infoBar string
 	tooltip *ui.Tooltip
 	panel   *ui.Panel
 
@@ -175,7 +175,6 @@ func NewGame(opts GameOptions) *Game {
 	g := &Game{
 		state:          state,
 		atlas:          atlas,
-		infoBar:        &ui.InfoBar{},
 		tooltip:        &ui.Tooltip{},
 		zoom:           1.0,
 		lastTime:       time.Now(),
@@ -714,7 +713,7 @@ func (g *Game) updateInfoBar() {
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
 	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 
-	g.infoBar.Text = fmt.Sprintf("Mode: %s | Pop: %d | Tile: %d,%d | Zoom: %.1f | View: %d | Build: %d", mode, pop, tx, ty, g.zoom, g.state.Rotation, g.state.BuildRotation)
+	g.infoBar = fmt.Sprintf("Mode: %s | Pop: %d | Tile: %d,%d | Zoom: %.1f | View: %d | Build: %d", mode, pop, tx, ty, g.zoom, g.state.Rotation, g.state.BuildRotation)
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
@@ -729,8 +728,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawRadiusOverlay(cam)
 	g.drawDebugWorldOverlay(cam)
 
-	// UI
-	g.infoBar.Draw(screen)
+	g.backend.DrawOverlay(g.infoBarOverlay(cam))
 	g.panel.Draw(screen)
 
 	g.backend.DrawOverlay(g.minimapOverlay(cam))
@@ -1606,6 +1604,22 @@ func (g *Game) minimapOverlay(cam render.Camera) *render.Overlay {
 		})
 	}
 	return o
+}
+
+func (g *Game) infoBarOverlay(cam render.Camera) *render.Overlay {
+	overlay := g.newScreenOverlay(cam)
+	overlay.Rects = append(overlay.Rects, render.ScreenRect{
+		X: 0, Y: 0,
+		W: float64(cam.ScreenW), H: 20,
+		R: 0x11, G: 0x11, B: 0x11, A: 0xDD,
+	})
+	overlay.Text = append(overlay.Text, render.ScreenText{
+		X: 4, Y: 2,
+		Text: g.infoBar,
+		Size: 10,
+		R:    0xFF, G: 0xFF, B: 0xFF, A: 0xFF,
+	})
+	return overlay
 }
 
 // Layout is required by ebiten.Game but is never called once LayoutF is

@@ -22,14 +22,31 @@ Implemented so far:
 - `cmd/mdcii-raylib` (`//go:build raylib`) — a raylib window/main-loop entry
   that runs the identical core simulation tick and camera controls, then
   `backend.DrawTerrain` + `backend.DrawScene`.
+- Partial Phase 4 groundwork: `internal/render.Overlay` now describes small
+  backend-neutral overlay primitives (tile diamonds, rects, text), and both the
+  ebiten and raylib backends can draw them. The ebiten debug-world field/selected
+  tile highlights, debug info panel, selected ship/building info panels, and
+  island resources panel now go through this path; the raylib entry point uses it
+  for a live status panel, click-selected tile highlight, and selected
+  ship/building info panels backed by `GameState.SelectedShip` /
+  `GameState.SelectedBuilding`, and now projects with the current resized window
+  dimensions instead of the startup size. Raylib also has a compact edit flow:
+  number-key building/road selection, Delete/Backspace delete mode, Q/E build
+  rotation, Escape cancel, left-click placement/removal, and footprint/target
+  validity preview through the same overlay tile diamonds. Valid atlas-backed
+  building placements also append a temporary `DrawItem` to the raylib `Scene`
+  so the same sprite resolver draws the actual building preview. Raylib also has
+  a lightweight minimap overlay drawn from map tiles with viewport/selection
+  markers, FPS text, plus a build/selection radius overlay using the same
+  footprint-edge distance rule as the ebiten path.
 - Verified: default `go build ./...` + `-tags headless`, `go vet` (both tags),
   render/game/iso tests green; the ebiten app renders the real `game00.gam`
   live; the raylib binary builds (cgo), opens a GL/X11 window, loads the
   savegame, and uploads all 8 atlas sheets as GPU textures without crashing.
 
-Remaining (optional): Phase 4 — port HUD/debug overlays to a raylib
-`OverlayRenderer`; a genuine 3D backend (meshes) if ever desired. The seam is
-in place for both.
+Remaining (optional): finish Phase 4 by moving more HUD/debug overlays through
+the neutral `Overlay` path; a genuine 3D backend (meshes) if ever desired. The
+seam is in place for both.
 
 This document analyzes two questions in the order the project asked for:
 

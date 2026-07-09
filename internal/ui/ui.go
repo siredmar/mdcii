@@ -1,13 +1,8 @@
 package ui
 
 import (
-	"fmt"
-	"image/color"
-
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 // Button is a simple clickable UI button.
@@ -44,53 +39,13 @@ func (p *Panel) Update() {
 	}
 }
 
-// Minimap draws a small overview of the world.
+// Minimap stores the screen-space bounds for the overview map.
 type Minimap struct {
 	X, Y, W, H float64
-	Image      *ebiten.Image
 }
 
 func NewMinimap(x, y, w, h float64) *Minimap {
 	return &Minimap{
 		X: x, Y: y, W: w, H: h,
-		Image: ebiten.NewImage(int(w), int(h)),
-	}
-}
-
-func (mm *Minimap) Draw(screen *ebiten.Image) {
-	vector.DrawFilledRect(screen, float32(mm.X)-1, float32(mm.Y)-1, float32(mm.W)+2, float32(mm.H)+2, color.RGBA{0x00, 0x00, 0x00, 0xFF}, false)
-	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(mm.X, mm.Y)
-	screen.DrawImage(mm.Image, op)
-}
-
-// Tooltip displays text at mouse position.
-type Tooltip struct {
-	Text    string
-	Visible bool
-}
-
-func (t *Tooltip) Draw(screen *ebiten.Image) {
-	if !t.Visible || t.Text == "" {
-		return
-	}
-	mx, my := ebiten.CursorPosition()
-	x, y := float32(mx+10), float32(my-15)
-	w := float32(len(t.Text)*7 + 8)
-	vector.DrawFilledRect(screen, x, y, w, 18, color.RGBA{0x00, 0x00, 0x00, 0xCC}, false)
-	ebitenutil.DebugPrintAt(screen, t.Text, int(x)+4, int(y)+2)
-}
-
-// DrawStorageInfo draws storage contents at the given screen position.
-func DrawStorageInfo(screen *ebiten.Image, x, y int, wares map[int]float64, wareNames map[int]string) {
-	line := 0
-	for wt, amount := range wares {
-		name := wareNames[wt]
-		if name == "" {
-			name = fmt.Sprintf("Ware %d", wt)
-		}
-		text := fmt.Sprintf("%s: %.0f", name, amount)
-		ebitenutil.DebugPrintAt(screen, text, x, y+line*14)
-		line++
 	}
 }

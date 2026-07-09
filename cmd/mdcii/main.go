@@ -48,7 +48,6 @@ type Game struct {
 	atlas   *gfx.SpriteAtlas
 	minimap *ui.Minimap
 	infoBar string
-	tooltip *ui.Tooltip
 	panel   *ui.Panel
 
 	// Rendering seam: a backend-neutral scene builder feeds the active Renderer
@@ -175,7 +174,6 @@ func NewGame(opts GameOptions) *Game {
 	g := &Game{
 		state:          state,
 		atlas:          atlas,
-		tooltip:        &ui.Tooltip{},
 		zoom:           1.0,
 		lastTime:       time.Now(),
 		buildMenuTypes: originalsave.BuildMenuTypesFromCatalog(catalog),

@@ -737,7 +737,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.backend.SetTarget(screen)
 	g.backend.DrawScene(g.sceneBuilder.Build(cam, g))
 	g.drawBuildPreview(screen, cam)
-	g.drawRadiusOverlay(screen)
+	g.drawRadiusOverlay(cam)
 	g.drawDebugWorldOverlay(cam)
 
 	// UI
@@ -1063,7 +1063,7 @@ const radiusShadowScale = 0.55
 // drawRadiusOverlay renders the coverage visualization using the context set by
 // computeRadiusOverlay: out-of-radius visible tiles are shadowed with a light
 // grey wash. Sprite shadowing is handled separately in the actor draws.
-func (g *Game) drawRadiusOverlay(screen *ebiten.Image) {
+func (g *Game) drawRadiusOverlay(cam render.Camera) {
 	if !g.radiusActive {
 		return
 	}
@@ -1071,37 +1071,21 @@ func (g *Game) drawRadiusOverlay(screen *ebiten.Image) {
 	m := g.state.Map
 	viewW, viewH := rotatedMapSize(m.Width, m.Height, (4-rot)%4)
 	minVX, maxVX, minVY, maxVY := g.visibleViewTileRangeWithMargin(viewW, viewH, renderplan.TerrainCullMargin)
-
-	inRadius := func(vx, vy int) bool {
-		mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
-		return g.pointInRadius(float64(mx), float64(my))
-	}
-
-	rs := g.renderScale()
-	hw := float64(core.TileWidth) / 2 * rs
-	hh := float64(core.TileHeight) / 2 * rs
-
-	var shadow vector.Path
+	overlay := g.newScreenOverlay(cam)
 
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
-			if inRadius(vx, vy) {
+			mx, my := viewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
+			if !m.InBounds(mx, my) || g.pointInRadius(float64(mx), float64(my)) {
 				continue
 			}
-			sx, sy := iso.TileToScreen(vx, vy, 0)
-			dX := (sx - g.camX) * rs
-			dY := (sy - g.camY) * rs
-			shadow.MoveTo(float32(dX), float32(dY))
-			shadow.LineTo(float32(dX+hw), float32(dY+hh))
-			shadow.LineTo(float32(dX), float32(dY+2*hh))
-			shadow.LineTo(float32(dX-hw), float32(dY+hh))
-			shadow.Close()
+			overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
+				TileX: mx, TileY: my,
+				R: 0x00, G: 0x00, B: 0x00, A: 0x40,
+			})
 		}
 	}
-
-	shadowOp := &vector.DrawPathOptions{}
-	shadowOp.ColorScale.ScaleWithColor(color.RGBA{0x00, 0x00, 0x00, 0x40})
-	vector.FillPath(screen, &shadow, nil, shadowOp)
+	g.backend.DrawOverlay(overlay)
 }
 
 func (g *Game) drawShipInfo(cam render.Camera) {

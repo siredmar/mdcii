@@ -41,6 +41,7 @@ const (
 
 	minimapSize   = 150.0
 	minimapMargin = 12.0
+	minimapLabelH = 18.0
 
 	islandResourcesX     = 20.0
 	islandResourcesY     = 86.0
@@ -137,7 +138,7 @@ func minimapBounds(cam render.Camera) screenBounds {
 		x: float64(cam.ScreenW) - minimapSize - minimapMargin - 4,
 		y: minimapMargin - 4,
 		w: minimapSize + 8,
-		h: minimapSize + 8,
+		h: minimapSize + 8 + minimapLabelH,
 	}
 }
 

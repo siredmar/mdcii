@@ -56,13 +56,6 @@ type app struct {
 	debugSelectedProd   ecs.EntityID
 }
 
-// noShadow disables radius dimming in the raylib view (the radius overlay is an
-// ebiten HUD feature not ported here).
-type noShadow struct{}
-
-func (noShadow) BuildingShadowed(x, y float64) bool   { return false }
-func (noShadow) WorldPointShadowed(x, y float64) bool { return false }
-
 func (a *app) camera() render.Camera {
 	screenW, screenH := currentScreenSize()
 	return render.Camera{
@@ -149,7 +142,7 @@ func main() {
 		rl.BeginDrawing()
 		rl.ClearBackground(rl.NewColor(0x11, 0x22, 0x33, 0xFF))
 		a.backend.DrawTerrain(a.state.Map, cam)
-		scene := a.builder.Build(cam, noShadow{})
+		scene := a.builder.Build(cam, a)
 		if item, ok := a.buildPreviewItem(cam); ok {
 			scene.Items = append(scene.Items, item)
 		}
@@ -621,6 +614,30 @@ func (a *app) buildingCoverageRadius(id ecs.EntityID, btype core.BuildingType) f
 		return float64(def.Production.Radius)
 	}
 	return 0
+}
+
+// BuildingShadowed implements render.Shadower for raylib scene generation.
+func (a *app) BuildingShadowed(centerX, centerY float64) bool {
+	minX, minY, maxX, maxY, r2, ok := a.radiusContext()
+	if !ok {
+		return false
+	}
+	return !pointInFootprintRadius(centerX, centerY, minX, minY, maxX, maxY, r2)
+}
+
+// WorldPointShadowed implements render.Shadower for moving actor positions.
+func (a *app) WorldPointShadowed(worldX, worldY float64) bool {
+	minX, minY, maxX, maxY, r2, ok := a.radiusContext()
+	if !ok {
+		return false
+	}
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	mx, my := viewTileToMapTile(vx, vy, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
+	return !pointInFootprintRadius(float64(mx), float64(my), minX, minY, maxX, maxY, r2)
+}
+
+func viewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
+	return renderplan.ViewTileToMapTile(vx, vy, mapW, mapH, rotation)
 }
 
 func pointInFootprintRadius(mx, my, minX, minY, maxX, maxY, r2 float64) bool {

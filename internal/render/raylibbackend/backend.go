@@ -107,7 +107,7 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 		it := &scene.Items[i]
 		switch it.Kind {
 		case render.ItemBuilding:
-			if r, ok := b.resolveBuilding(it); ok {
+			if r, ok := b.resolveBuilding(it, cam); ok {
 				drawables = append(drawables, r)
 			}
 		case render.ItemMarker, render.ItemShip:
@@ -140,9 +140,12 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 // ItemBuilding using the same key chain as the ebiten backend: AtlasID ->
 // atlas rotation -> frame. Non-atlas trees/roads fall back to simple raylib
 // primitives so the scene contract still renders programmatic items.
-func (b *Backend) resolveBuilding(it *render.DrawItem) (resolved, bool) {
+func (b *Backend) resolveBuilding(it *render.DrawItem, cam render.Camera) (resolved, bool) {
 	if !it.HasVisual || b.atlas == nil {
 		if it.IsRoad || it.IsTree {
+			if !fallbackBuildingIntersectsScreen(it, cam) {
+				return resolved{}, false
+			}
 			return resolved{item: it, fallback: true}, true
 		}
 		return resolved{}, false
@@ -164,12 +167,48 @@ func (b *Backend) resolveBuilding(it *render.DrawItem) (resolved, bool) {
 	if m.Width <= 0 || m.Height <= 0 {
 		return resolved{}, false
 	}
+	screenX, screenY := buildingScreenAnchor(it, float64(m.PivotX), float64(m.PivotY), cam)
+	if !screenRectIntersects(screenX, screenY, float64(m.Width)*cam.Zoom, float64(m.Height)*cam.Zoom, cam.ScreenW, cam.ScreenH) {
+		return resolved{}, false
+	}
 	return resolved{
 		item:  it,
 		sheet: m.PNGIndex,
 		srcX:  m.X, srcY: m.Y, srcW: m.Width, srcH: m.Height,
 		pivX: float64(m.PivotX), pivY: float64(m.PivotY),
 	}, true
+}
+
+func buildingScreenAnchor(it *render.DrawItem, pivX, pivY float64, cam render.Camera) (float64, float64) {
+	sx, sy := iso.TileToScreen(it.TileVX, it.TileVY, 0)
+	worldX := sx - (pivX + float64(cam.TileWidth)/2)
+	worldY := sy - pivY + it.DrawOffsetY
+	return raylibScreen(worldX, cam.X, cam.Zoom, cam.ScreenW), raylibScreen(worldY, cam.Y, cam.Zoom, cam.ScreenH)
+}
+
+func fallbackBuildingIntersectsScreen(it *render.DrawItem, cam render.Camera) bool {
+	sx, sy := iso.TileToScreen(it.TileVX, it.TileVY, 0)
+	screenX := raylibScreen(sx, cam.X, cam.Zoom, cam.ScreenW)
+	screenY := raylibScreen(sy, cam.Y, cam.Zoom, cam.ScreenH)
+	if it.IsRoad {
+		hw := float64(cam.TileWidth) / 2 * cam.Zoom
+		h := float64(cam.TileHeight) * cam.Zoom
+		return screenRectIntersects(screenX-hw, screenY, hw*2, h, cam.ScreenW, cam.ScreenH)
+	}
+	radius := 9.0 * cam.Zoom
+	if radius < 5 {
+		radius = 5
+	}
+	centerY := screenY + float64(cam.TileHeight)/2*cam.Zoom
+	return screenRectIntersects(screenX-radius, centerY-radius, radius*2, radius*2, cam.ScreenW, cam.ScreenH)
+}
+
+func raylibScreen(world, cam, zoom float64, screenSize int) float64 {
+	return (world-cam)*zoom + float64(screenSize)/2*(1-zoom)
+}
+
+func screenRectIntersects(x, y, w, h float64, screenW, screenH int) bool {
+	return x+w >= 0 && y+h >= 0 && x <= float64(screenW) && y <= float64(screenH)
 }
 
 func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
@@ -185,16 +224,10 @@ func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
 		return
 	}
 	zoom := cam.Zoom
-	// World-space origin of this tile's diamond apex.
-	sx, sy := iso.TileToScreen(d.item.TileVX, d.item.TileVY, 0)
-	// Anchor + half-tile shift matches the ebiten backend's GeoM translate.
-	worldX := sx - (d.pivX + float64(cam.TileWidth)/2)
-	worldY := sy - d.pivY + d.item.DrawOffsetY
-	screenX := float32((worldX-cam.X)*zoom + float64(cam.ScreenW)/2*(1-zoom))
-	screenY := float32((worldY-cam.Y)*zoom + float64(cam.ScreenH)/2*(1-zoom))
+	screenX, screenY := buildingScreenAnchor(d.item, d.pivX, d.pivY, cam)
 
 	src := rl.NewRectangle(float32(d.srcX), float32(d.srcY), float32(d.srcW), float32(d.srcH))
-	dst := rl.NewRectangle(screenX, screenY, float32(float64(d.srcW)*zoom), float32(float64(d.srcH)*zoom))
+	dst := rl.NewRectangle(float32(screenX), float32(screenY), float32(float64(d.srcW)*zoom), float32(float64(d.srcH)*zoom))
 	tint := rl.White
 	if d.item.Shadowed {
 		tint = shadowColor(tint)

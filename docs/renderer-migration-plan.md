@@ -46,7 +46,8 @@ Implemented so far:
   build/selection radius overlay using the same footprint-edge distance rule as
   the ebiten path.
 - Verified: default `go build ./...` + `-tags headless`, `go vet` (both tags),
-  render/game/iso tests green; the ebiten app renders the real `game00.gam`
+  render/game/iso tests green, including a deterministic golden `Scene`
+  snapshot for the backend-neutral scene contract; the ebiten app renders the real `game00.gam`
   live; the raylib binary builds (cgo), opens a GL/X11 window, loads the
   savegame, and uploads all 8 atlas sheets as GPU textures without crashing.
 
@@ -308,9 +309,9 @@ its backend).
 ## 3. Phased execution
 
 **Phase 0 — Baseline & guardrails**
-- Capture current render behavior: keep the existing headless validator; add a
-  golden scene test harness (serialize `Scene` for a fixed savegame) so the
-  refactor is verifiable without pixels.
+- Done: kept the existing headless validator and added a deterministic golden
+  scene test harness (`internal/render/testdata/golden_scene.json`) so the
+  backend-neutral scene contract is verifiable without pixels.
 - No behavior change.
 
 **Phase 1 — Extract the scene contract (no backend swap yet)**

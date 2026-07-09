@@ -736,7 +736,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.terrain.Draw(screen, cam)
 	g.backend.SetTarget(screen)
 	g.backend.DrawScene(g.sceneBuilder.Build(cam, g))
-	g.drawBuildPreview(screen)
+	g.drawBuildPreview(screen, cam)
 	g.drawRadiusOverlay(screen)
 	g.drawDebugWorldOverlay(cam)
 
@@ -839,7 +839,7 @@ func (g *Game) atlasBuildingImage(atlasID, buildingRotation, viewRotation, anima
 	return anim.Frames[frame], float64(meta.PivotX), float64(meta.PivotY)
 }
 
-func (g *Game) drawBuildPreview(screen *ebiten.Image) {
+func (g *Game) drawBuildPreview(screen *ebiten.Image, cam render.Camera) {
 	if g.state.Mode != game.ModeBuild && g.state.Mode != game.ModeRoad {
 		return
 	}
@@ -860,11 +860,11 @@ func (g *Game) drawBuildPreview(screen *ebiten.Image) {
 		canPlace = g.state.CanPlaceBuilding(g.state.SelectedBuildingType, tx, ty)
 	}
 
-	var clr color.RGBA
+	var r, gr, b uint8
 	if canPlace {
-		clr = color.RGBA{0x00, 0xFF, 0x00, 0x80}
+		r, gr, b = 0x00, 0xFF, 0x00
 	} else {
-		clr = color.RGBA{0xFF, 0x00, 0x00, 0x80}
+		r, gr, b = 0xFF, 0x00, 0x00
 	}
 
 	def := core.BuildingDef{Width: 1, Height: 1}
@@ -876,32 +876,17 @@ func (g *Game) drawBuildPreview(screen *ebiten.Image) {
 		previewW, previewH = game.RotatedFootprint(def.Width, def.Height, g.state.BuildRotation)
 	}
 
-	rot := g.state.Rotation
-	m := g.state.Map
+	overlay := g.newScreenOverlay(cam)
 	for dy := 0; dy < previewH; dy++ {
 		for dx := 0; dx < previewW; dx++ {
 			ptx, pty := tx+dx, ty+dy
-			pvx, pvy := iso.RotateTile(ptx, pty, m.Width, m.Height, (4-rot)%4)
-			sx, sy := iso.TileToScreen(pvx, pvy, 0)
-			drawX := float32((sx - g.camX) * g.renderScale())
-			drawY := float32((sy - g.camY) * g.renderScale())
-
-			scale := float32(g.renderScale())
-			hw := float32(core.TileWidth) / 2 * scale
-			hh := float32(core.TileHeight) / 2 * scale
-
-			var p vector.Path
-			p.MoveTo(drawX, drawY)
-			p.LineTo(drawX+hw, drawY+hh)
-			p.LineTo(drawX, drawY+2*hh)
-			p.LineTo(drawX-hw, drawY+hh)
-			p.Close()
-
-			op := &vector.DrawPathOptions{}
-			op.ColorScale.ScaleWithColor(clr)
-			vector.FillPath(screen, &p, nil, op)
+			overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
+				TileX: ptx, TileY: pty,
+				R: r, G: gr, B: b, A: 0x80,
+			})
 		}
 	}
+	g.backend.DrawOverlay(overlay)
 
 	if g.state.Mode == game.ModeBuild {
 		g.drawAtlasBuildPreview(screen, tx, ty, canPlace)

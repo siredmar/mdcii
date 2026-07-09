@@ -30,20 +30,7 @@ func (b *Button) Update() {
 	}
 }
 
-func (b *Button) Draw(screen *ebiten.Image) {
-	var bg color.RGBA
-	switch {
-	case b.Active:
-		bg = color.RGBA{0x33, 0x77, 0xBB, 0xDD}
-	case b.hovered:
-		bg = color.RGBA{0x55, 0x55, 0x55, 0xCC}
-	default:
-		bg = color.RGBA{0x33, 0x33, 0x33, 0xBB}
-	}
-	vector.DrawFilledRect(screen, float32(b.X), float32(b.Y), float32(b.W), float32(b.H), bg, false)
-	vector.StrokeRect(screen, float32(b.X), float32(b.Y), float32(b.W), float32(b.H), 1, color.RGBA{0xAA, 0xAA, 0xAA, 0xFF}, false)
-	ebitenutil.DebugPrintAt(screen, b.Label, int(b.X)+4, int(b.Y)+4)
-}
+func (b *Button) Hovered() bool { return b.hovered }
 
 // Panel is a container for buttons and text.
 type Panel struct {
@@ -54,13 +41,6 @@ type Panel struct {
 func (p *Panel) Update() {
 	for _, b := range p.Buttons {
 		b.Update()
-	}
-}
-
-func (p *Panel) Draw(screen *ebiten.Image) {
-	vector.DrawFilledRect(screen, float32(p.X), float32(p.Y), float32(p.W), float32(p.H), color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
-	for _, b := range p.Buttons {
-		b.Draw(screen)
 	}
 }
 

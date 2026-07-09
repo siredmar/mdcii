@@ -729,8 +729,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawDebugWorldOverlay(cam)
 
 	g.backend.DrawOverlay(g.infoBarOverlay(cam))
-	g.panel.Draw(screen)
-
+	g.backend.DrawOverlay(g.panelOverlay(cam))
 	g.backend.DrawOverlay(g.minimapOverlay(cam))
 
 	// Selected ship info
@@ -1619,6 +1618,46 @@ func (g *Game) infoBarOverlay(cam render.Camera) *render.Overlay {
 		Size: 10,
 		R:    0xFF, G: 0xFF, B: 0xFF, A: 0xFF,
 	})
+	return overlay
+}
+
+func (g *Game) panelOverlay(cam render.Camera) *render.Overlay {
+	overlay := g.newScreenOverlay(cam)
+	if g.panel == nil {
+		return overlay
+	}
+	overlay.Rects = append(overlay.Rects, render.ScreenRect{
+		X: g.panel.X, Y: g.panel.Y,
+		W: g.panel.W, H: g.panel.H,
+		R: 0x22, G: 0x22, B: 0x22, A: 0xCC,
+	})
+	for _, b := range g.panel.Buttons {
+		r, gr, bl, a := uint8(0x33), uint8(0x33), uint8(0x33), uint8(0xBB)
+		switch {
+		case b.Active:
+			r, gr, bl, a = 0x33, 0x77, 0xBB, 0xDD
+		case b.Hovered():
+			r, gr, bl, a = 0x55, 0x55, 0x55, 0xCC
+		}
+		overlay.Rects = append(overlay.Rects,
+			render.ScreenRect{
+				X: b.X, Y: b.Y,
+				W: b.W, H: b.H,
+				R: 0xAA, G: 0xAA, B: 0xAA, A: 0xFF,
+			},
+			render.ScreenRect{
+				X: b.X + 1, Y: b.Y + 1,
+				W: b.W - 2, H: b.H - 2,
+				R: r, G: gr, B: bl, A: a,
+			},
+		)
+		overlay.Text = append(overlay.Text, render.ScreenText{
+			X: b.X + 4, Y: b.Y + 4,
+			Text: b.Label,
+			Size: 10,
+			R:    0xFF, G: 0xFF, B: 0xFF, A: 0xFF,
+		})
+	}
 	return overlay
 }
 

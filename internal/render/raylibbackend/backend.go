@@ -218,6 +218,10 @@ func (b *Backend) drawShipMarker(it *render.DrawItem, cam render.Camera) {
 	clr := rl.NewColor(0xF0, 0xF0, 0xF0, 0xFF)
 	if it.Selected {
 		clr = rl.NewColor(0xFF, 0xFF, 0x60, 0xFF)
+	} else if it.Shadowed {
+		scale := render.RadiusShadowScale
+		dim := uint8(float64(0xF0) * scale)
+		clr = rl.NewColor(dim, dim, dim, 0xFF)
 	}
 	rl.DrawCircle(int32(screenX), int32(screenY), radius, clr)
 }

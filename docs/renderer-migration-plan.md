@@ -43,8 +43,8 @@ Implemented so far:
   a lightweight minimap overlay drawn from map tiles with viewport/selection
   markers, FPS text, an R-toggled island resources panel, an O-toggled
   farm/woodworker debug overlay with target-field highlights, plus a
-  build/selection radius overlay using the same footprint-edge distance rule as
-  the ebiten path.
+  build/selection radius overlay and scene dimming using the same
+  footprint-edge distance rule as the ebiten path.
 - Verified: default `go build ./...` + `-tags headless`, `go vet` (both tags),
   render/game/iso tests green, including a deterministic golden `Scene`
   snapshot for the backend-neutral scene contract; the ebiten app renders the real `game00.gam`

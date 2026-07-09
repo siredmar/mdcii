@@ -12,7 +12,8 @@ Implemented so far:
   `*ebiten.Image` and draws them) plus a cached `TerrainRenderer` pass.
 - `cmd/mdcii` now builds a `Scene` each frame and hands it to the backend; the
   old inline `drawTerrain`/`drawActors`/collect/index code (~430 lines) was
-  removed. HUD/overlays remain ebiten-specific screen-space passes (Phase 4).
+  removed. HUD/debug/helper overlays are described as backend-neutral
+  `render.Overlay` primitives and drawn by the active backend.
 - `internal/render/raylibbackend` (`//go:build raylib`, cgo) — draws the same
   `Scene` with raylib `DrawTexturePro`, resolving building sprites directly
   from the raw `atlas.TextureAtlas` (packed sheets + per-frame src-rect +
@@ -22,12 +23,13 @@ Implemented so far:
 - `cmd/mdcii-raylib` (`//go:build raylib`) — a raylib window/main-loop entry
   that runs the identical core simulation tick and camera controls, then
   `backend.DrawTerrain` + `backend.DrawScene`.
-- Partial Phase 4 groundwork: `internal/render.Overlay` now describes small
+- Phase 4 groundwork: `internal/render.Overlay` now describes small
   backend-neutral overlay primitives (tile diamonds, rects, text), and both the
-  ebiten and raylib backends can draw them. The ebiten debug-world field/selected
-  tile highlights, build/road footprint validity highlights, radius coverage
-  wash, FPS text, debug info panel, selected ship/building info panels, and island
-  resources panel now go through this path; the raylib entry point uses it
+  ebiten and raylib backends can draw them. The ebiten panel, infobar, minimap,
+  debug-world field/selected tile highlights, build/road footprint validity
+  highlights, radius coverage wash, FPS text, debug info panel, selected
+  ship/building info panels, and island resources panel now go through this path;
+  legacy Ebiten-only UI drawing helpers were removed. The raylib entry point uses it
   for a live status panel, click-selected tile highlight, and selected
   ship/building info panels backed by `GameState.SelectedShip` /
   `GameState.SelectedBuilding`, and now projects with the current resized window
@@ -48,9 +50,9 @@ Implemented so far:
   live; the raylib binary builds (cgo), opens a GL/X11 window, loads the
   savegame, and uploads all 8 atlas sheets as GPU textures without crashing.
 
-Remaining (optional): finish Phase 4 by moving more HUD/debug overlays through
-the neutral `Overlay` path; a genuine 3D backend (meshes) if ever desired. The
-seam is in place for both.
+Remaining (optional): broaden Phase 4 with richer raylib HUD parity if future
+UI surfaces need more primitives; a genuine 3D backend (meshes) if ever desired.
+The seam is in place for both.
 
 This document analyzes two questions in the order the project asked for:
 
@@ -289,11 +291,10 @@ for a known world).
 
 ### 2.5 HUD / overlays
 
-`ui.*` (panel, minimap, infobar, tooltip), the debug overlays, build preview,
-and radius overlay are screen-space and ebiten-specific. Keep them in the ebiten
-backend for phase 1. If the raylib backend needs them, define a small separate
-`OverlayRenderer` interface later (immediate-mode rects/text/lines in screen
-space) — they are **not** part of the world-render seam and shouldn't block it.
+HUD/debug/helper surfaces are screen-space and stay separate from the world
+`Scene`. They are represented by a small backend-neutral `render.Overlay` set
+(tile diamonds, rects, text) consumed by both ebiten and raylib backends. They
+are **not** part of the world-render seam and shouldn't block it.
 
 ### 2.6 Selecting a backend
 
@@ -339,7 +340,10 @@ its backend).
   the same `Scene`; ebiten remains default and unchanged.
 
 **Phase 4 — Overlays for raylib (optional)**
-- Only if needed: `OverlayRenderer` for HUD/debug in raylib.
+- Implemented baseline: `render.Overlay` for HUD/debug/helper rects, text, and
+  tile diamonds in both ebiten and raylib.
+- Optional follow-up: richer raylib HUD parity if future UI surfaces need more
+  primitives than the current immediate-mode overlay set.
 
 Each phase is independently shippable; the core `internal/game`/`internal/ecs`
 is not modified in any of them.

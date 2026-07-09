@@ -182,11 +182,10 @@ This repo is already well-positioned:
   `zoom` package `{64,32,16}`; this repo folds it via `core.SetTileset`
   (`TileWidth/Height`) + a continuous `zoom float64`. They reconcile directly.
 
-There is also a **dormant `internal/engine.Renderer` interface** — but it is
-dead code (nobody imports it) and at the wrong altitude (`DrawSprite`,
-`DrawRect`, `DrawText` primitives coupled to `*ebiten.Image`). It abstracts *how
-to draw a sprite*, not *what the world contains*. It should be replaced, not
-extended.
+The former dormant `internal/engine.Renderer` interface was deleted. It was
+dead code (nobody imported it) and lived at the wrong altitude (`DrawSprite`,
+`DrawRect`, `DrawText` primitives coupled to `*ebiten.Image`). The active
+abstraction is `internal/render.Renderer`, which consumes the world `Scene`.
 
 ### 2.2 The right abstraction: a neutral RenderList + a Renderer interface
 
@@ -325,8 +324,8 @@ its backend).
   existing tests green).
 
 **Phase 2 — Retire dead abstraction**
-- Delete or repurpose the dormant `internal/engine` package (its interface is
-  superseded by `internal/render.Renderer`).
+- Done: deleted the dormant `internal/engine` package. It was superseded by
+  `internal/render.Renderer`.
 
 **Phase 3 — Raylib backend**
 - Vendor raylib-go; add `internal/render/raylib` behind `//go:build raylib`.

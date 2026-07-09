@@ -767,6 +767,14 @@ func viewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
 	return renderplan.ViewTileToMapTile(vx, vy, mapW, mapH, rotation)
 }
 
+func isRoadEntity(world *ecs.World, id ecs.EntityID, bc *game.BuildingComp) bool {
+	if bc != nil && bc.Type == core.Road {
+		return true
+	}
+	_, ok := ecs.GetComponent[game.RoadComp](world, id)
+	return ok
+}
+
 func pointInFootprintRadius(mx, my, minX, minY, maxX, maxY, r2 float64) bool {
 	dx := 0.0
 	if mx < minX {
@@ -1059,6 +1067,11 @@ func (a *app) appendSelectedBuildingOverlay(o *render.Overlay, cam render.Camera
 			status = "road-connected"
 		}
 		a.appendOverlayText(o, status, x, y)
+		y += 14
+	}
+	if bc, ok := ecs.GetComponent[game.BuildingComp](a.state.World, a.state.SelectedBuilding); ok && !isRoadEntity(a.state.World, a.state.SelectedBuilding, bc) {
+		radius := a.buildingCoverageRadius(a.state.SelectedBuilding, bc.Type)
+		a.appendOverlayText(o, fmt.Sprintf("Coverage radius: %.0f", radius), x, y)
 		y += 14
 	}
 	if prod, ok := ecs.GetComponent[game.OriginalProductionComp](a.state.World, a.state.SelectedBuilding); ok {

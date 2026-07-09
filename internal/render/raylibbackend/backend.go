@@ -83,14 +83,15 @@ func (b *Backend) Unload() {
 }
 
 type resolved struct {
-	item  *render.DrawItem
-	sheet int
-	srcX  int
-	srcY  int
-	srcW  int
-	srcH  int
-	pivX  float64
-	pivY  float64
+	item     *render.DrawItem
+	fallback bool
+	sheet    int
+	srcX     int
+	srcY     int
+	srcW     int
+	srcH     int
+	pivX     float64
+	pivY     float64
 }
 
 // DrawScene resolves and draws every item. rl.BeginDrawing/ClearBackground must
@@ -137,10 +138,13 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 
 // resolveBuilding looks up the atlas frame (sheet + src-rect + pivot) for an
 // ItemBuilding using the same key chain as the ebiten backend: AtlasID ->
-// atlas rotation -> frame. Returns false if the building has no atlas sprite
-// (e.g. programmatic-only buildings/trees/roads), which the raylib view skips.
+// atlas rotation -> frame. Non-atlas trees/roads fall back to simple raylib
+// primitives so the scene contract still renders programmatic items.
 func (b *Backend) resolveBuilding(it *render.DrawItem) (resolved, bool) {
 	if !it.HasVisual || b.atlas == nil {
+		if it.IsRoad || it.IsTree {
+			return resolved{item: it, fallback: true}, true
+		}
 		return resolved{}, false
 	}
 	set, ok := b.atlas.ImagesMeta[it.AtlasID]
@@ -169,6 +173,10 @@ func (b *Backend) resolveBuilding(it *render.DrawItem) (resolved, bool) {
 }
 
 func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
+	if d.fallback {
+		b.drawFallbackBuilding(d.item, cam)
+		return
+	}
 	if d.sheet < 0 || d.sheet >= len(b.textures) {
 		return
 	}
@@ -189,11 +197,48 @@ func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
 	dst := rl.NewRectangle(screenX, screenY, float32(float64(d.srcW)*zoom), float32(float64(d.srcH)*zoom))
 	tint := rl.White
 	if d.item.Shadowed {
-		scale := render.RadiusShadowScale
-		s := uint8(255.0 * scale)
-		tint = rl.NewColor(s, s, s, 255)
+		tint = shadowColor(tint)
 	}
 	rl.DrawTexturePro(tex, src, dst, rl.Vector2Zero(), 0, tint)
+}
+
+func (b *Backend) drawFallbackBuilding(it *render.DrawItem, cam render.Camera) {
+	zoom := cam.Zoom
+	sx, sy := iso.TileToScreen(it.TileVX, it.TileVY, 0)
+	x := float32((sx-cam.X)*zoom + float64(cam.ScreenW)/2*(1-zoom))
+	y := float32((sy-cam.Y)*zoom + float64(cam.ScreenH)/2*(1-zoom))
+	hw := float32(float64(cam.TileWidth) / 2 * zoom)
+	hh := float32(float64(cam.TileHeight) / 2 * zoom)
+
+	clr := rl.NewColor(0x68, 0x68, 0x68, 0xFF)
+	if it.IsTree {
+		clr = rl.NewColor(0x2E, 0x72, 0x34, 0xFF)
+	}
+	if it.Shadowed {
+		clr = shadowColor(clr)
+	}
+
+	if it.IsRoad {
+		rl.DrawTriangle(
+			rl.NewVector2(x, y),
+			rl.NewVector2(x+hw, y+hh),
+			rl.NewVector2(x-hw, y+hh),
+			clr,
+		)
+		rl.DrawTriangle(
+			rl.NewVector2(x, y+2*hh),
+			rl.NewVector2(x-hw, y+hh),
+			rl.NewVector2(x+hw, y+hh),
+			clr,
+		)
+		return
+	}
+
+	radius := float32(9 * zoom)
+	if radius < 5 {
+		radius = 5
+	}
+	rl.DrawCircle(int32(x), int32(y+hh), radius, clr)
 }
 
 func (b *Backend) drawMarker(it *render.DrawItem, cam render.Camera) {
@@ -219,9 +264,17 @@ func (b *Backend) drawShipMarker(it *render.DrawItem, cam render.Camera) {
 	if it.Selected {
 		clr = rl.NewColor(0xFF, 0xFF, 0x60, 0xFF)
 	} else if it.Shadowed {
-		scale := render.RadiusShadowScale
-		dim := uint8(float64(0xF0) * scale)
-		clr = rl.NewColor(dim, dim, dim, 0xFF)
+		clr = shadowColor(clr)
 	}
 	rl.DrawCircle(int32(screenX), int32(screenY), radius, clr)
+}
+
+func shadowColor(c rl.Color) rl.Color {
+	scale := render.RadiusShadowScale
+	return rl.NewColor(
+		uint8(float64(c.R)*scale),
+		uint8(float64(c.G)*scale),
+		uint8(float64(c.B)*scale),
+		c.A,
+	)
 }

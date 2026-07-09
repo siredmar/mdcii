@@ -32,8 +32,9 @@ Implemented so far:
   ship/building info panels backed by `GameState.SelectedShip` /
   `GameState.SelectedBuilding`, and now projects with the current resized window
   dimensions instead of the startup size. Raylib also has a compact edit flow:
-  number-key building/road selection, Delete/Backspace delete mode, Q/E build
-  rotation, Escape cancel, left-click placement/removal, and footprint/target
+  number-key building/road selection including Harbor, Marketplace, Fisher Hut,
+  House, Woodcutter, Farm, Field, Tree, and Road, Delete/Backspace delete mode,
+  Q/E build rotation, Escape cancel, left-click placement/removal, and footprint/target
   validity preview through the same overlay tile diamonds. Valid atlas-backed
   building placements also append a temporary `DrawItem` to the raylib `Scene`
   so the same sprite resolver draws the actual building preview. Raylib also has

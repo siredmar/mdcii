@@ -33,6 +33,29 @@ const (
 	screenW = 1280
 	screenH = 720
 	mapSize = 100
+
+	statusPanelX = 8.0
+	statusPanelY = 8.0
+	statusPanelW = 250.0
+	statusPanelH = 66.0
+
+	minimapSize   = 150.0
+	minimapMargin = 12.0
+
+	islandResourcesX     = 20.0
+	islandResourcesY     = 86.0
+	islandResourcesW     = 320.0
+	islandResourceLineH  = 14.0
+	debugOverlayX        = 20.0
+	debugOverlayY        = 250.0
+	debugOverlayW        = 360.0
+	debugOverlayH        = 220.0
+	selectedShipW        = 165.0
+	selectedShipH        = 110.0
+	selectedBuildingW    = 255.0
+	selectedBuildingH    = 220.0
+	selectedOverlayY     = 190.0
+	selectedOverlayInset = 5.0
 )
 
 type app struct {
@@ -56,6 +79,14 @@ type app struct {
 	debugSelectedProd   ecs.EntityID
 }
 
+type screenBounds struct {
+	x, y, w, h float64
+}
+
+func (b screenBounds) contains(x, y float64) bool {
+	return x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.y+b.h
+}
+
 func (a *app) camera() render.Camera {
 	screenW, screenH := currentScreenSize()
 	return render.Camera{
@@ -64,6 +95,91 @@ func (a *app) camera() render.Camera {
 		TileWidth:  core.TileWidth,
 		TileHeight: core.TileHeight,
 		ScreenW:    screenW, ScreenH: screenH,
+	}
+}
+
+func (a *app) cursorOnUI(cam render.Camera) bool {
+	m := rl.GetMousePosition()
+	return a.pointOnUI(float64(m.X), float64(m.Y), cam)
+}
+
+func (a *app) pointOnUI(x, y float64, cam render.Camera) bool {
+	bounds := []screenBounds{
+		statusPanelBounds(),
+		minimapBounds(cam),
+	}
+	if a.showIslandResources {
+		bounds = append(bounds, a.islandResourcesBounds())
+	}
+	if a.debugOverlay {
+		bounds = append(bounds, debugOverlayBounds())
+	}
+	if a.state.SelectedShip != 0 {
+		bounds = append(bounds, selectedShipBounds(cam))
+	}
+	if a.state.SelectedBuilding != 0 {
+		bounds = append(bounds, selectedBuildingBounds(cam))
+	}
+	for _, b := range bounds {
+		if b.contains(x, y) {
+			return true
+		}
+	}
+	return false
+}
+
+func statusPanelBounds() screenBounds {
+	return screenBounds{x: statusPanelX, y: statusPanelY, w: statusPanelW, h: statusPanelH}
+}
+
+func minimapBounds(cam render.Camera) screenBounds {
+	return screenBounds{
+		x: float64(cam.ScreenW) - minimapSize - minimapMargin - 4,
+		y: minimapMargin - 4,
+		w: minimapSize + 8,
+		h: minimapSize + 8,
+	}
+}
+
+func (a *app) islandResourcesBounds() screenBounds {
+	lines := 3
+	if wares := a.state.AllWareNames(); len(wares) == 0 {
+		lines++
+	} else {
+		lines += len(wares)
+	}
+	return screenBounds{
+		x: islandResourcesX - 8,
+		y: islandResourcesY - 8,
+		w: islandResourcesW,
+		h: float64(lines)*islandResourceLineH + 16,
+	}
+}
+
+func debugOverlayBounds() screenBounds {
+	return screenBounds{
+		x: debugOverlayX - 8,
+		y: debugOverlayY - 8,
+		w: debugOverlayW,
+		h: debugOverlayH,
+	}
+}
+
+func selectedShipBounds(cam render.Camera) screenBounds {
+	return screenBounds{
+		x: float64(cam.ScreenW-170) - selectedOverlayInset,
+		y: selectedOverlayY - selectedOverlayInset,
+		w: selectedShipW,
+		h: selectedShipH,
+	}
+}
+
+func selectedBuildingBounds(cam render.Camera) screenBounds {
+	return screenBounds{
+		x: float64(cam.ScreenW-260) - selectedOverlayInset,
+		y: selectedOverlayY - selectedOverlayInset,
+		w: selectedBuildingW,
+		h: selectedBuildingH,
 	}
 }
 
@@ -188,7 +304,9 @@ func (a *app) handleInput(dt float64) {
 		a.camY -= float64(d.Y) / a.zoom
 	}
 	if rl.IsMouseButtonPressed(rl.MouseButtonLeft) {
-		if a.debugOverlay {
+		if a.cursorOnUI(a.camera()) {
+			return
+		} else if a.debugOverlay {
 			a.handleDebugOverlayWorldClick()
 		} else {
 			a.selectTileUnderCursor()
@@ -220,7 +338,7 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 		MapWidth:  a.state.Map.Width,
 		MapHeight: a.state.Map.Height,
 		Rects: []render.ScreenRect{{
-			X: 8, Y: 8, W: 250, H: 66,
+			X: statusPanelX, Y: statusPanelY, W: statusPanelW, H: statusPanelH,
 			R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
 		}},
 		Text: []render.ScreenText{
@@ -468,6 +586,9 @@ func (a *app) appendEditPreview(o *render.Overlay, cam render.Camera) {
 	if a.state.Mode != game.ModeBuild && a.state.Mode != game.ModeRoad && a.state.Mode != game.ModeDelete {
 		return
 	}
+	if a.cursorOnUI(cam) {
+		return
+	}
 	tx, ty, _, _ := a.cursorMapTile()
 	if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
 		return
@@ -506,6 +627,9 @@ func (a *app) appendEditPreview(o *render.Overlay, cam render.Camera) {
 
 func (a *app) buildPreviewItem(cam render.Camera) (render.DrawItem, bool) {
 	if a.state.Mode != game.ModeBuild {
+		return render.DrawItem{}, false
+	}
+	if a.cursorOnUI(cam) {
 		return render.DrawItem{}, false
 	}
 	tx, ty, _, _ := a.cursorMapTile()
@@ -572,6 +696,9 @@ func (a *app) radiusContext() (minX, minY, maxX, maxY, r2 float64, ok bool) {
 	var radius float64
 	switch {
 	case a.state.Mode == game.ModeBuild:
+		if a.cursorOnUI(a.camera()) {
+			return 0, 0, 0, 0, 0, false
+		}
 		tx, ty, _, _ := a.cursorMapTile()
 		if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
 			return 0, 0, 0, 0, 0, false
@@ -697,11 +824,11 @@ func (a *app) appendTargetableFieldHighlights(o *render.Overlay) {
 }
 
 func (a *app) appendMinimapOverlay(o *render.Overlay, cam render.Camera) {
-	const size = 150.0
-	x := float64(cam.ScreenW) - size - 12
-	y := 12.0
-	cellW := size / float64(a.state.Map.Width)
-	cellH := size / float64(a.state.Map.Height)
+	bounds := minimapBounds(cam)
+	x := bounds.x + 4
+	y := bounds.y + 4
+	cellW := minimapSize / float64(a.state.Map.Width)
+	cellH := minimapSize / float64(a.state.Map.Height)
 	if cellW < 1 {
 		cellW = 1
 	}
@@ -709,7 +836,7 @@ func (a *app) appendMinimapOverlay(o *render.Overlay, cam render.Camera) {
 		cellH = 1
 	}
 	o.Rects = append(o.Rects, render.ScreenRect{
-		X: x - 4, Y: y - 4, W: size + 8, H: size + 8,
+		X: bounds.x, Y: bounds.y, W: bounds.w, H: bounds.h,
 		R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
 	})
 	for ty := 0; ty < a.state.Map.Height; ty++ {
@@ -739,7 +866,7 @@ func (a *app) appendMinimapOverlay(o *render.Overlay, cam render.Camera) {
 			R: 0x40, G: 0xA0, B: 0xFF, A: 0xFF,
 		})
 	}
-	a.appendOverlayText(o, "map", x, y+size+8)
+	a.appendOverlayText(o, "map", x, y+minimapSize+8)
 }
 
 func (a *app) viewportCenterTile(cam render.Camera) (int, int) {
@@ -773,24 +900,18 @@ func (a *app) appendIslandResourcesOverlay(o *render.Overlay, cam render.Camera)
 		}
 	}
 
-	x, y := float64(20), float64(86)
-	const lineH = 14.0
-	lines := 3
-	if len(wares) == 0 {
-		lines++
-	} else {
-		lines += len(wares)
-	}
+	x, y := islandResourcesX, islandResourcesY
+	bounds := a.islandResourcesBounds()
 	o.Rects = append(o.Rects, render.ScreenRect{
-		X: x - 8, Y: y - 8,
-		W: 320, H: float64(lines)*lineH + 16,
+		X: bounds.x, Y: bounds.y,
+		W: bounds.w, H: bounds.h,
 		R: 0x11, G: 0x11, B: 0x11, A: 0xE0,
 	})
 
 	a.appendOverlayText(o, "Island Resources", x, y)
-	y += lineH
+	y += islandResourceLineH
 	a.appendOverlayText(o, "R hides", x, y)
-	y += lineH
+	y += islandResourceLineH
 
 	if currentID == 0 || res == nil {
 		a.appendOverlayText(o, "no island in view", x, y)
@@ -799,7 +920,7 @@ func (a *app) appendIslandResourcesOverlay(o *render.Overlay, cam render.Camera)
 
 	a.appendOverlayText(o, fmt.Sprintf("Island %d %s  cap %.0f  providers %d",
 		res.IslandID, a.state.IslandName(res.IslandID), res.Capacity, res.Providers), x, y)
-	y += lineH
+	y += islandResourceLineH
 
 	if len(wares) == 0 {
 		a.appendOverlayText(o, "  (no resources in game)", x, y)
@@ -807,7 +928,7 @@ func (a *app) appendIslandResourcesOverlay(o *render.Overlay, cam render.Camera)
 	}
 	for _, ware := range wares {
 		a.appendOverlayText(o, fmt.Sprintf("  %s: %.0f", ware, res.Wares[ware]), x, y)
-		y += lineH
+		y += islandResourceLineH
 	}
 }
 
@@ -815,9 +936,10 @@ func (a *app) appendDebugOverlay(o *render.Overlay) {
 	if !a.debugOverlay {
 		return
 	}
-	x, y := float64(20), float64(250)
+	x, y := debugOverlayX, debugOverlayY
+	bounds := debugOverlayBounds()
 	o.Rects = append(o.Rects, render.ScreenRect{
-		X: x - 8, Y: y - 8, W: 360, H: 220,
+		X: bounds.x, Y: bounds.y, W: bounds.w, H: bounds.h,
 		R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
 	})
 	a.appendOverlayText(o, "Debug Overlay (O)", x, y)
@@ -900,9 +1022,10 @@ func (a *app) appendSelectedShipOverlay(o *render.Overlay, cam render.Camera) {
 		return
 	}
 	x := float64(cam.ScreenW - 170)
-	y := float64(190)
+	y := selectedOverlayY
+	bounds := selectedShipBounds(cam)
 	o.Rects = append(o.Rects, render.ScreenRect{
-		X: x - 5, Y: y - 5, W: 165, H: 110,
+		X: bounds.x, Y: bounds.y, W: bounds.w, H: bounds.h,
 		R: 0x22, G: 0x22, B: 0x22, A: 0xCC,
 	})
 	a.appendOverlayText(o, "Ship Cargo:", x, y)
@@ -918,9 +1041,10 @@ func (a *app) appendSelectedBuildingOverlay(o *render.Overlay, cam render.Camera
 		return
 	}
 	x := float64(cam.ScreenW - 260)
-	y := float64(190)
+	y := selectedOverlayY
+	bounds := selectedBuildingBounds(cam)
 	o.Rects = append(o.Rects, render.ScreenRect{
-		X: x - 5, Y: y - 5, W: 255, H: 220,
+		X: bounds.x, Y: bounds.y, W: bounds.w, H: bounds.h,
 		R: 0x22, G: 0x22, B: 0x22, A: 0xCC,
 	})
 	a.appendOverlayText(o, "Building:", x, y)

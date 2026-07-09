@@ -46,6 +46,8 @@ type app struct {
 	selectedTileActive bool
 	selectedTileX      int
 	selectedTileY      int
+
+	showIslandResources bool
 }
 
 // noShadow disables radius dimming in the raylib view (the radius overlay is an
@@ -238,6 +240,7 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 	a.appendRadiusOverlay(o, cam)
 	a.appendEditPreview(o, cam)
 	a.appendMinimapOverlay(o, cam)
+	a.appendIslandResourcesOverlay(o, cam)
 	a.appendSelectedShipOverlay(o, cam)
 	a.appendSelectedBuildingOverlay(o, cam)
 	return o
@@ -318,6 +321,9 @@ func (a *app) handleBuildHotkeys() {
 		a.state.Mode = game.ModeDelete
 		a.state.SelectedBuilding = 0
 		a.state.SelectedShip = 0
+	}
+	if rl.IsKeyPressed(rl.KeyR) {
+		a.showIslandResources = !a.showIslandResources
 	}
 }
 
@@ -578,6 +584,68 @@ func (a *app) viewportCenterTile(cam render.Camera) (int, int) {
 	worldY := cam.Y + float64(cam.ScreenH)/2
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
 	return iso.RotateTile(vx, vy, a.state.Map.Width, a.state.Map.Height, a.state.Rotation)
+}
+
+func (a *app) currentIslandID(cam render.Camera) int {
+	if a.state.SelectedBuilding != 0 {
+		if island, ok := ecs.GetComponent[game.IslandComp](a.state.World, a.state.SelectedBuilding); ok && island.IslandID != 0 {
+			return island.IslandID
+		}
+	}
+	tx, ty := a.viewportCenterTile(cam)
+	return a.state.IslandIDAtTile(tx, ty)
+}
+
+func (a *app) appendIslandResourcesOverlay(o *render.Overlay, cam render.Camera) {
+	if !a.showIslandResources {
+		return
+	}
+	currentID := a.currentIslandID(cam)
+	wares := a.state.AllWareNames()
+
+	var res *game.IslandResourceComp
+	if currentID != 0 {
+		if r, _, ok := a.state.IslandResources(currentID); ok {
+			res = r
+		}
+	}
+
+	x, y := float64(20), float64(86)
+	const lineH = 14.0
+	lines := 3
+	if len(wares) == 0 {
+		lines++
+	} else {
+		lines += len(wares)
+	}
+	o.Rects = append(o.Rects, render.ScreenRect{
+		X: x - 8, Y: y - 8,
+		W: 320, H: float64(lines)*lineH + 16,
+		R: 0x11, G: 0x11, B: 0x11, A: 0xE0,
+	})
+
+	a.appendOverlayText(o, "Island Resources", x, y)
+	y += lineH
+	a.appendOverlayText(o, "R hides", x, y)
+	y += lineH
+
+	if currentID == 0 || res == nil {
+		a.appendOverlayText(o, "no island in view", x, y)
+		return
+	}
+
+	a.appendOverlayText(o, fmt.Sprintf("Island %d %s  cap %.0f  providers %d",
+		res.IslandID, a.state.IslandName(res.IslandID), res.Capacity, res.Providers), x, y)
+	y += lineH
+
+	if len(wares) == 0 {
+		a.appendOverlayText(o, "  (no resources in game)", x, y)
+		return
+	}
+	for _, ware := range wares {
+		a.appendOverlayText(o, fmt.Sprintf("  %s: %.0f", ware, res.Wares[ware]), x, y)
+		y += lineH
+	}
 }
 
 func minimapTileColor(t mapgen.TileType) (uint8, uint8, uint8) {

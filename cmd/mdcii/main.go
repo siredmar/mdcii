@@ -30,7 +30,6 @@ import (
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
-	"github.com/hajimehoshi/ebiten/v2/vector"
 )
 
 const (
@@ -80,7 +79,6 @@ type Game struct {
 	dragCamX   float64
 	dragCamY   float64
 
-	minimapDirty   bool
 	buildMenuTypes originalsave.BuildMenuTypes
 
 	// showIslandResources toggles the full island-resource overlay (all islands,
@@ -181,7 +179,6 @@ func NewGame(opts GameOptions) *Game {
 		tooltip:        &ui.Tooltip{},
 		zoom:           1.0,
 		lastTime:       time.Now(),
-		minimapDirty:   true,
 		buildMenuTypes: originalsave.BuildMenuTypesFromCatalog(catalog),
 		// Physical framebuffer defaults before the first LayoutF; scale 1 keeps the
 		// scale-1.0 path identical to the pre-DPI behavior.
@@ -296,7 +293,6 @@ func (g *Game) buildPanel() {
 				g.state.BuildRotation = (g.state.BuildRotation + 3) % 4
 			} else {
 				g.state.Rotation = (g.state.Rotation + 3) % 4
-				g.minimapDirty = true
 			}
 		},
 	}
@@ -309,7 +305,6 @@ func (g *Game) buildPanel() {
 				g.state.BuildRotation = (g.state.BuildRotation + 1) % 4
 			} else {
 				g.state.Rotation = (g.state.Rotation + 1) % 4
-				g.minimapDirty = true
 			}
 		},
 	}
@@ -338,7 +333,6 @@ func (g *Game) buildPanel() {
 			}
 			configureBuildingVisuals(gs, hasAnimationID(g.atlas.Animations))
 			g.state = gs
-			g.minimapDirty = true
 			g.invalidateTerrainChunks()
 			g.markBuildingRenderIndexDirty()
 		},
@@ -468,7 +462,6 @@ func (g *Game) Update() error {
 			g.state.BuildRotation = (g.state.BuildRotation + 3) % 4
 		} else {
 			g.state.Rotation = (g.state.Rotation + 3) % 4
-			g.minimapDirty = true
 		}
 	}
 	if inpututil.IsKeyJustPressed(ebiten.KeyE) {
@@ -476,7 +469,6 @@ func (g *Game) Update() error {
 			g.state.BuildRotation = (g.state.BuildRotation + 1) % 4
 		} else {
 			g.state.Rotation = (g.state.Rotation + 1) % 4
-			g.minimapDirty = true
 		}
 	}
 
@@ -566,7 +558,6 @@ func (g *Game) handleWorldClick() {
 		btype := g.state.SelectedBuildingType
 		if g.state.CanPlaceBuilding(btype, tx, ty) {
 			g.state.PlaceBuilding(btype, tx, ty)
-			g.minimapDirty = true
 			g.invalidateTerrainChunks()
 			g.markBuildingRenderIndexDirty()
 		}
@@ -595,7 +586,6 @@ func (g *Game) handleWorldClick() {
 				} else {
 					g.state.DeleteBuilding(id)
 				}
-				g.minimapDirty = true
 				g.invalidateTerrainChunks()
 				g.markBuildingRenderIndexDirty()
 				break
@@ -743,12 +733,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.infoBar.Draw(screen)
 	g.panel.Draw(screen)
 
-	// Minimap
-	if g.minimapDirty {
-		g.renderMinimap()
-		g.minimapDirty = false
-	}
-	g.minimap.Draw(screen)
+	g.backend.DrawOverlay(g.minimapOverlay(cam))
 
 	// Selected ship info
 	g.drawShipInfo(cam)
@@ -1556,35 +1541,48 @@ func productionProgressPercent(prod *game.OriginalProductionComp) float64 {
 	return progress
 }
 
-func (g *Game) renderMinimap() {
-	img := g.minimap.Image
-	img.Fill(color.RGBA{0x22, 0x66, 0xaa, 0xFF})
-
+func (g *Game) minimapOverlay(cam render.Camera) *render.Overlay {
+	o := &render.Overlay{Camera: cam, MapWidth: g.state.Map.Width, MapHeight: g.state.Map.Height}
 	m := g.state.Map
 	scaleX := g.minimap.W / float64(m.Width)
 	scaleY := g.minimap.H / float64(m.Height)
 
+	o.Rects = append(o.Rects,
+		render.ScreenRect{
+			X: g.minimap.X - 1, Y: g.minimap.Y - 1,
+			W: g.minimap.W + 2, H: g.minimap.H + 2,
+			R: 0x00, G: 0x00, B: 0x00, A: 0xFF,
+		},
+		render.ScreenRect{
+			X: g.minimap.X, Y: g.minimap.Y,
+			W: g.minimap.W, H: g.minimap.H,
+			R: 0x22, G: 0x66, B: 0xaa, A: 0xFF,
+		},
+	)
+
 	for y := 0; y < m.Height; y++ {
 		for x := 0; x < m.Width; x++ {
 			tile := m.GetTile(x, y)
-			var clr color.RGBA
+			var r, gr, b uint8
 			switch tile {
 			case mapgen.TileWater:
 				continue
 			case mapgen.TileGrass:
-				clr = color.RGBA{0x4a, 0x7c, 0x3f, 0xFF}
+				r, gr, b = 0x4a, 0x7c, 0x3f
 			case mapgen.TileSand:
-				clr = color.RGBA{0xc2, 0xa6, 0x4e, 0xFF}
+				r, gr, b = 0xc2, 0xa6, 0x4e
 			case mapgen.TileForest:
-				clr = color.RGBA{0x2D, 0x5A, 0x2D, 0xFF}
+				r, gr, b = 0x2D, 0x5A, 0x2D
 			}
-			px := float32(float64(x) * scaleX)
-			py := float32(float64(y) * scaleY)
-			vector.DrawFilledRect(img, px, py, float32(math.Ceil(scaleX)), float32(math.Ceil(scaleY)), clr, false)
+			o.Rects = append(o.Rects, render.ScreenRect{
+				X: g.minimap.X + float64(x)*scaleX,
+				Y: g.minimap.Y + float64(y)*scaleY,
+				W: math.Ceil(scaleX), H: math.Ceil(scaleY),
+				R: r, G: gr, B: b, A: 0xFF,
+			})
 		}
 	}
 
-	// Draw buildings on minimap
 	ids := g.state.World.Query("game.PositionComp", "game.BuildingComp")
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
@@ -1595,14 +1593,19 @@ func (g *Game) renderMinimap() {
 		if !ok || bc.Type == core.Tree {
 			continue
 		}
-		px := float32(float64(pos.X) * scaleX)
-		py := float32(float64(pos.Y) * scaleY)
-		clr := color.RGBA{0xFF, 0xFF, 0x00, 0xFF}
+		r, gr, b := uint8(0xFF), uint8(0xFF), uint8(0x00)
 		if bc.Type == core.Harbor {
-			clr = color.RGBA{0xFF, 0x00, 0x00, 0xFF}
+			r, gr, b = 0xFF, 0x00, 0x00
 		}
-		vector.DrawFilledRect(img, px, py, float32(math.Max(scaleX*float64(bc.Width), 2)), float32(math.Max(scaleY*float64(bc.Height), 2)), clr, false)
+		o.Rects = append(o.Rects, render.ScreenRect{
+			X: g.minimap.X + float64(pos.X)*scaleX,
+			Y: g.minimap.Y + float64(pos.Y)*scaleY,
+			W: math.Max(scaleX*float64(bc.Width), 2),
+			H: math.Max(scaleY*float64(bc.Height), 2),
+			R: r, G: gr, B: b, A: 0xFF,
+		})
 	}
+	return o
 }
 
 // Layout is required by ebiten.Game but is never called once LayoutF is
@@ -1633,7 +1636,6 @@ func (g *Game) LayoutF(outsideWidth, outsideHeight float64) (float64, float64) {
 	if s != g.lastUIScale {
 		g.lastUIScale = s
 		g.minimap = ui.NewMinimap(float64(g.screenW)-(160+10)*s, 10*s, 160*s, 160*s)
-		g.minimapDirty = true
 		g.buildPanel()
 		log.Printf("LayoutF: outside=%.0fx%.0f dip, deviceScale=%.3f, framebuffer=%dx%d px",
 			outsideWidth, outsideHeight, s, g.screenW, g.screenH)

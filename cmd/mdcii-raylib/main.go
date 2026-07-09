@@ -317,6 +317,15 @@ func (a *app) handleBuildHotkeys() {
 		a.state.SelectedBuilding = 0
 		a.state.SelectedShip = 0
 	}
+	if rl.IsKeyPressed(rl.KeySeven) {
+		a.enterBuildMode(core.Harbor)
+	}
+	if rl.IsKeyPressed(rl.KeyEight) {
+		a.enterBuildMode(core.Marketplace)
+	}
+	if rl.IsKeyPressed(rl.KeyNine) {
+		a.enterBuildMode(core.FisherHut)
+	}
 	if rl.IsKeyPressed(rl.KeyDelete) || rl.IsKeyPressed(rl.KeyBackspace) {
 		a.state.Mode = game.ModeDelete
 		a.state.SelectedBuilding = 0

@@ -738,7 +738,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.backend.DrawScene(g.sceneBuilder.Build(cam, g))
 	g.drawBuildPreview(screen)
 	g.drawRadiusOverlay(screen)
-	g.drawDebugWorldOverlay(screen)
+	g.drawDebugWorldOverlay(cam)
 
 	// UI
 	g.infoBar.Draw(screen)
@@ -752,10 +752,10 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.minimap.Draw(screen)
 
 	// Selected ship info
-	g.drawShipInfo(screen)
-	g.drawBuildingInfo(screen)
-	g.drawIslandResourcesOverlay(screen)
-	g.drawDebugOverlay(screen)
+	g.drawShipInfo(cam)
+	g.drawBuildingInfo(cam)
+	g.drawIslandResourcesOverlay(cam)
+	g.drawDebugOverlay(cam)
 
 	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), g.screenW-int(80*g.uiScale), g.screenH-int(16*g.uiScale))
 }
@@ -1119,7 +1119,7 @@ func (g *Game) drawRadiusOverlay(screen *ebiten.Image) {
 	vector.FillPath(screen, &shadow, nil, shadowOp)
 }
 
-func (g *Game) drawShipInfo(screen *ebiten.Image) {
+func (g *Game) drawShipInfo(cam render.Camera) {
 	if g.state.SelectedShip == 0 {
 		return
 	}
@@ -1131,19 +1131,25 @@ func (g *Game) drawShipInfo(screen *ebiten.Image) {
 	s := g.uiScale
 	x := g.screenW - int(170*s)
 	y := int(190 * s)
-	vector.DrawFilledRect(screen, float32(x-int(5*s)), float32(y-int(5*s)), float32(165*s), float32(110*s), color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
-	ebitenutil.DebugPrintAt(screen, "Ship Cargo:", x, y)
+	overlay := g.newScreenOverlay(cam)
+	overlay.Rects = append(overlay.Rects, render.ScreenRect{
+		X: float64(x - int(5*s)), Y: float64(y - int(5*s)),
+		W: 165 * s, H: 110 * s,
+		R: 0x22, G: 0x22, B: 0x22, A: 0xCC,
+	})
+	g.appendOverlayText(overlay, "Ship Cargo:", x, y)
 	// Line strides stay at the native debug-font height (sprites-only scope): the
 	// scaled box just gets generous margins on a HiDPI display.
 	y += 16
 	for wt := core.WareType(0); wt <= core.Cotton; wt++ {
 		amt := st.Wares[wt]
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s: %.0f/50", core.WareNames[wt], amt), x, y)
+		g.appendOverlayText(overlay, fmt.Sprintf("%s: %.0f/50", core.WareNames[wt], amt), x, y)
 		y += 14
 	}
+	g.backend.DrawOverlay(overlay)
 }
 
-func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
+func (g *Game) drawBuildingInfo(cam render.Camera) {
 	if g.state.SelectedBuilding == 0 {
 		return
 	}
@@ -1151,12 +1157,17 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 	s := g.uiScale
 	x := g.screenW - int(260*s)
 	y := int(190 * s)
-	vector.DrawFilledRect(screen, float32(x-int(5*s)), float32(y-int(5*s)), float32(255*s), float32(220*s), color.RGBA{0x22, 0x22, 0x22, 0xCC}, false)
-	ebitenutil.DebugPrintAt(screen, "Building:", x, y)
+	overlay := g.newScreenOverlay(cam)
+	overlay.Rects = append(overlay.Rects, render.ScreenRect{
+		X: float64(x - int(5*s)), Y: float64(y - int(5*s)),
+		W: 255 * s, H: 220 * s,
+		R: 0x22, G: 0x22, B: 0x22, A: 0xCC,
+	})
+	g.appendOverlayText(overlay, "Building:", x, y)
 	y += 16
 
 	if orig, ok := ecs.GetComponent[game.OriginalBuildingComp](g.state.World, g.state.SelectedBuilding); ok {
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("COD %d %s", orig.CODID, orig.BuildSample), x, y)
+		g.appendOverlayText(overlay, fmt.Sprintf("COD %d %s", orig.CODID, orig.BuildSample), x, y)
 		y += 14
 	}
 	if rc, ok := ecs.GetComponent[game.RoadConnectionComp](g.state.World, g.state.SelectedBuilding); ok {
@@ -1164,12 +1175,12 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 		if rc.Connected {
 			status = "road-connected"
 		}
-		ebitenutil.DebugPrintAt(screen, status, x, y)
+		g.appendOverlayText(overlay, status, x, y)
 		y += 14
 	}
 	if bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, g.state.SelectedBuilding); ok && !isRoadEntity(g.state.World, g.state.SelectedBuilding, bc) {
 		radius := g.buildingCoverageRadius(g.state.SelectedBuilding, bc.Type)
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Coverage radius: %.0f", radius), x, y)
+		g.appendOverlayText(overlay, fmt.Sprintf("Coverage radius: %.0f", radius), x, y)
 		y += 14
 	}
 	if prod, ok := ecs.GetComponent[game.OriginalProductionComp](g.state.World, g.state.SelectedBuilding); ok {
@@ -1181,30 +1192,40 @@ func (g *Game) drawBuildingInfo(screen *ebiten.Image) {
 		if prod.AnimationMode == game.AnimationOnProduce {
 			mode = "step"
 		}
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("%s %s %.0f%% [%s]", status, prod.Produces, productionProgressPercent(prod), mode), x, y)
+		g.appendOverlayText(overlay, fmt.Sprintf("%s %s %.0f%% [%s]", status, prod.Produces, productionProgressPercent(prod), mode), x, y)
 		y += 14
 	}
 	if res, ok := ecs.GetComponent[game.BuildingResourceComp](g.state.World, g.state.SelectedBuilding); ok {
-		y = drawBuildingWareSection(screen, "Inbox:", res.Inbox, res.Capacity, x, y)
-		y = drawBuildingWareSection(screen, "Outbox:", res.Outbox, res.Capacity, x, y)
-		y = drawBuildingWareSection(screen, "Stock:", res.Wares, res.Capacity, x, y)
+		y = g.appendBuildingWareSection(overlay, "Inbox:", res.Inbox, res.Capacity, x, y)
+		y = g.appendBuildingWareSection(overlay, "Outbox:", res.Outbox, res.Capacity, x, y)
+		y = g.appendBuildingWareSection(overlay, "Stock:", res.Wares, res.Capacity, x, y)
 	}
 	if island, ok := ecs.GetComponent[game.IslandComp](g.state.World, g.state.SelectedBuilding); ok {
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Island %d", island.IslandID), x, y)
+		g.appendOverlayText(overlay, fmt.Sprintf("Island %d", island.IslandID), x, y)
 	}
+	g.backend.DrawOverlay(overlay)
 }
 
-func (g *Game) drawDebugWorldOverlay(screen *ebiten.Image) {
+func (g *Game) drawDebugWorldOverlay(cam render.Camera) {
 	if !g.debugOverlay || g.debugLayer != debugLayerFarmsWoodworkers {
 		return
 	}
-	g.drawTargetableFieldHighlights(screen)
-	if g.debugSelectedTileActive {
-		g.drawTileDiamond(screen, g.debugSelectedTileX, g.debugSelectedTileY, color.RGBA{0x40, 0xA0, 0xFF, 0x70})
+	overlay := &render.Overlay{
+		Camera:    cam,
+		MapWidth:  g.state.Map.Width,
+		MapHeight: g.state.Map.Height,
 	}
+	g.appendTargetableFieldHighlights(overlay)
+	if g.debugSelectedTileActive {
+		overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
+			TileX: g.debugSelectedTileX, TileY: g.debugSelectedTileY,
+			R: 0x40, G: 0xA0, B: 0xFF, A: 0x70,
+		})
+	}
+	g.backend.DrawOverlay(overlay)
 }
 
-func (g *Game) drawTargetableFieldHighlights(screen *ebiten.Image) {
+func (g *Game) appendTargetableFieldHighlights(overlay *render.Overlay) {
 	if g.debugSelectedProducer == 0 {
 		return
 	}
@@ -1226,7 +1247,10 @@ func (g *Game) drawTargetableFieldHighlights(screen *ebiten.Image) {
 		case field.State == game.FieldInitial || field.State == game.FieldGrowing:
 			clr = color.RGBA{0xFF, 0xD0, 0x20, 0x95} // yellow
 		}
-		g.drawTileDiamond(screen, pos.X, pos.Y, clr)
+		overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
+			TileX: pos.X, TileY: pos.Y,
+			R: clr.R, G: clr.G, B: clr.B, A: clr.A,
+		})
 	}
 }
 
@@ -1234,43 +1258,28 @@ func (g *Game) debugFieldWithinSelectedProducer(x, y int) bool {
 	return g.state.ProducerTileInRange(g.debugSelectedProducer, x, y)
 }
 
-func (g *Game) drawTileDiamond(screen *ebiten.Image, tx, ty int, clr color.RGBA) {
-	rot := g.state.Rotation
-	vx, vy := iso.RotateTile(tx, ty, g.state.Map.Width, g.state.Map.Height, (4-rot)%4)
-	sx, sy := iso.TileToScreen(vx, vy, 0)
-	drawX := float32((sx - g.camX) * g.renderScale())
-	drawY := float32((sy - g.camY) * g.renderScale())
-	scale := float32(g.renderScale())
-	hw := float32(core.TileWidth) / 2 * scale
-	hh := float32(core.TileHeight) / 2 * scale
-
-	var p vector.Path
-	p.MoveTo(drawX, drawY)
-	p.LineTo(drawX+hw, drawY+hh)
-	p.LineTo(drawX, drawY+2*hh)
-	p.LineTo(drawX-hw, drawY+hh)
-	p.Close()
-	op := &vector.DrawPathOptions{}
-	op.ColorScale.ScaleWithColor(clr)
-	vector.FillPath(screen, &p, nil, op)
-}
-
-func (g *Game) drawDebugOverlay(screen *ebiten.Image) {
+func (g *Game) drawDebugOverlay(cam render.Camera) {
 	if !g.debugOverlay {
 		return
 	}
 	s := g.uiScale
 	x := int(12 * s)
 	y := int(82 * s)
-	w := float32(360 * s)
-	h := float32(230 * s)
-	vector.DrawFilledRect(screen, float32(x), float32(y), w, h, color.RGBA{0x08, 0x14, 0x18, 0xDD}, false)
-	ebitenutil.DebugPrintAt(screen, "Debug Overlay (O)", x+int(8*s), y+int(8*s))
-	ebitenutil.DebugPrintAt(screen, "[x] farms/woodworkers", x+int(8*s), y+int(26*s))
+	overlay := &render.Overlay{
+		Camera:    cam,
+		MapWidth:  g.state.Map.Width,
+		MapHeight: g.state.Map.Height,
+		Rects: []render.ScreenRect{{
+			X: float64(x), Y: float64(y), W: 360 * s, H: 230 * s,
+			R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
+		}},
+	}
+	g.appendOverlayText(overlay, "Debug Overlay (O)", x+int(8*s), y+int(8*s))
+	g.appendOverlayText(overlay, "[x] farms/woodworkers", x+int(8*s), y+int(26*s))
 	y += int(48 * s)
 
 	if g.debugSelectedTileActive {
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("selected tile: %d,%d", g.debugSelectedTileX, g.debugSelectedTileY), x+int(8*s), y)
+		g.appendOverlayText(overlay, fmt.Sprintf("selected tile: %d,%d", g.debugSelectedTileX, g.debugSelectedTileY), x+int(8*s), y)
 		y += int(14 * s)
 
 		if id, ok := g.state.GetBuildingAtTile(g.debugSelectedTileX, g.debugSelectedTileY); ok {
@@ -1286,32 +1295,51 @@ func (g *Game) drawDebugOverlay(screen *ebiten.Image) {
 				}
 			}
 			if hasCOD {
-				ebitenutil.DebugPrintAt(screen, fmt.Sprintf("COD-ID: %d", codID), x+int(8*s), y)
+				g.appendOverlayText(overlay, fmt.Sprintf("COD-ID: %d", codID), x+int(8*s), y)
 			} else {
-				ebitenutil.DebugPrintAt(screen, "COD-ID: -", x+int(8*s), y)
+				g.appendOverlayText(overlay, "COD-ID: -", x+int(8*s), y)
 			}
 			y += int(14 * s)
 		}
 	}
 	if g.debugSelectedField != 0 {
 		for _, line := range g.debugFieldLines(g.debugSelectedField) {
-			ebitenutil.DebugPrintAt(screen, line, x+int(8*s), y)
+			g.appendOverlayText(overlay, line, x+int(8*s), y)
 			y += int(14 * s)
 		}
 	}
 	if g.debugSelectedProducer == 0 {
 		if g.debugSelectedTileActive {
-			ebitenutil.DebugPrintAt(screen, "no farm/woodworker data at tile", x+int(8*s), y)
+			g.appendOverlayText(overlay, "no farm/woodworker data at tile", x+int(8*s), y)
 		} else {
-			ebitenutil.DebugPrintAt(screen, "click a farm, woodcutter, field, or tree", x+int(8*s), y)
+			g.appendOverlayText(overlay, "click a farm, woodcutter, field, or tree", x+int(8*s), y)
 		}
+		g.backend.DrawOverlay(overlay)
 		return
 	}
-	ebitenutil.DebugPrintAt(screen, g.debugProducerLine(g.debugSelectedProducer), x+int(8*s), y)
+	g.appendOverlayText(overlay, g.debugProducerLine(g.debugSelectedProducer), x+int(8*s), y)
 	y += int(16 * s)
 	for _, line := range g.debugWorkerLines(g.debugSelectedProducer) {
-		ebitenutil.DebugPrintAt(screen, line, x+int(8*s), y)
+		g.appendOverlayText(overlay, line, x+int(8*s), y)
 		y += int(14 * s)
+	}
+	g.backend.DrawOverlay(overlay)
+}
+
+func (g *Game) appendOverlayText(overlay *render.Overlay, text string, x, y int) {
+	overlay.Text = append(overlay.Text, render.ScreenText{
+		X: float64(x), Y: float64(y),
+		Text: text,
+		Size: int32(12 * g.uiScale),
+		R:    0xFF, G: 0xFF, B: 0xFF, A: 0xFF,
+	})
+}
+
+func (g *Game) newScreenOverlay(cam render.Camera) *render.Overlay {
+	return &render.Overlay{
+		Camera:    cam,
+		MapWidth:  g.state.Map.Width,
+		MapHeight: g.state.Map.Height,
 	}
 }
 
@@ -1436,7 +1464,7 @@ func debugWorkerStateName(state game.FieldWorkerState) string {
 // drawIslandResourcesOverlay renders a scroll-free listing of every stored
 // resource on the current island (the view center's island, or the selected
 // building's island). Toggled with the R key.
-func (g *Game) drawIslandResourcesOverlay(screen *ebiten.Image) {
+func (g *Game) drawIslandResourcesOverlay(cam render.Camera) {
 	if !g.showIslandResources {
 		return
 	}
@@ -1454,6 +1482,7 @@ func (g *Game) drawIslandResourcesOverlay(screen *ebiten.Image) {
 	x := 20
 	y := 20
 	const lineH = 14
+	overlay := g.newScreenOverlay(cam)
 
 	// Pre-measure: title + hint + island header + one line per ware.
 	lines := 3
@@ -1462,31 +1491,37 @@ func (g *Game) drawIslandResourcesOverlay(screen *ebiten.Image) {
 	} else {
 		lines += len(wares)
 	}
-	panelH := float32(lines*lineH + 16)
-	vector.DrawFilledRect(screen, float32(x-8), float32(y-8), 320, panelH, color.RGBA{0x11, 0x11, 0x11, 0xE0}, false)
+	overlay.Rects = append(overlay.Rects, render.ScreenRect{
+		X: float64(x - 8), Y: float64(y - 8),
+		W: 320, H: float64(lines*lineH + 16),
+		R: 0x11, G: 0x11, B: 0x11, A: 0xE0,
+	})
 
-	ebitenutil.DebugPrintAt(screen, "Island Resources", x, y)
+	g.appendOverlayText(overlay, "Island Resources", x, y)
 	y += lineH
-	ebitenutil.DebugPrintAt(screen, "press R to hide", x, y)
+	g.appendOverlayText(overlay, "press R to hide", x, y)
 	y += lineH
 
 	if currentID == 0 || res == nil {
-		ebitenutil.DebugPrintAt(screen, "no island in view", x, y)
+		g.appendOverlayText(overlay, "no island in view", x, y)
+		g.backend.DrawOverlay(overlay)
 		return
 	}
 
-	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("Island %d %s  cap %.0f  providers %d",
+	g.appendOverlayText(overlay, fmt.Sprintf("Island %d %s  cap %.0f  providers %d",
 		res.IslandID, g.state.IslandName(res.IslandID), res.Capacity, res.Providers), x, y)
 	y += lineH
 
 	if len(wares) == 0 {
-		ebitenutil.DebugPrintAt(screen, "  (no resources in game)", x, y)
+		g.appendOverlayText(overlay, "  (no resources in game)", x, y)
+		g.backend.DrawOverlay(overlay)
 		return
 	}
 	for _, ware := range wares {
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("  %s: %.0f", ware, res.Wares[ware]), x, y)
+		g.appendOverlayText(overlay, fmt.Sprintf("  %s: %.0f", ware, res.Wares[ware]), x, y)
 		y += lineH
 	}
+	g.backend.DrawOverlay(overlay)
 }
 
 // currentIslandID returns the island the player is currently focused on: the
@@ -1506,11 +1541,11 @@ func (g *Game) currentIslandID() int {
 	return g.state.IslandIDAtTile(tx, ty)
 }
 
-// drawBuildingWareSection renders a header followed by the sorted
+// appendBuildingWareSection appends a header followed by the sorted
 // "ware: amount/capacity" lines for one of a building's ware maps
 // (Inbox/Outbox/legacy Stock), returning the next y offset. Empty maps render
 // nothing so the panel stays compact.
-func drawBuildingWareSection(screen *ebiten.Image, header string, wares map[string]float64, capacity float64, x, y int) int {
+func (g *Game) appendBuildingWareSection(overlay *render.Overlay, header string, wares map[string]float64, capacity float64, x, y int) int {
 	if len(wares) == 0 {
 		return y
 	}
@@ -1519,10 +1554,10 @@ func drawBuildingWareSection(screen *ebiten.Image, header string, wares map[stri
 		keys = append(keys, ware)
 	}
 	sort.Strings(keys)
-	ebitenutil.DebugPrintAt(screen, header, x, y)
+	g.appendOverlayText(overlay, header, x, y)
 	y += 14
 	for _, ware := range keys {
-		ebitenutil.DebugPrintAt(screen, fmt.Sprintf("  %s: %.0f/%.0f", ware, wares[ware], capacity), x, y)
+		g.appendOverlayText(overlay, fmt.Sprintf("  %s: %.0f/%.0f", ware, wares[ware], capacity), x, y)
 		y += 14
 		if y > 380 {
 			break

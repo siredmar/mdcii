@@ -16,7 +16,7 @@ func TestDebugOverlayFindsImportedFarmAndFieldByFootprint(t *testing.T) {
 		game.PositionComp{X: 4, Y: 4},
 		game.BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		game.BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		game.OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation"},
+		game.OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
 		game.BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(

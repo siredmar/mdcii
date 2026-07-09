@@ -5,7 +5,10 @@
 // -tags=raylib for the real backend.
 package raylibbackend
 
-import "github.com/siredmar/mdcii-engine/pkg/texture/atlas"
+import (
+	"github.com/siredmar/mdcii-engine/internal/render"
+	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
+)
 
 // Backend is a no-op placeholder outside the raylib build.
 type Backend struct{}
@@ -18,3 +21,6 @@ func (b *Backend) EnsureTextures() {}
 
 // Unload is a no-op in the stub build.
 func (b *Backend) Unload() {}
+
+// DrawOverlay is a no-op in the stub build.
+func (b *Backend) DrawOverlay(_ *render.Overlay) {}

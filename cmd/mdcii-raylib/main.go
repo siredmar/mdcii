@@ -9,19 +9,23 @@ package main
 
 import (
 	"flag"
+	"fmt"
 	"log"
+	"sort"
 	"time"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	"github.com/siredmar/mdcii-engine/internal/atlascache"
 	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
 	"github.com/siredmar/mdcii-engine/internal/originalsave"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	"github.com/siredmar/mdcii-engine/internal/render/raylibbackend"
+	"github.com/siredmar/mdcii-engine/internal/renderplan"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
 )
 
@@ -38,6 +42,10 @@ type app struct {
 
 	camX, camY float64
 	zoom       float64
+
+	selectedTileActive bool
+	selectedTileX      int
+	selectedTileY      int
 }
 
 // noShadow disables radius dimming in the raylib view (the radius overlay is an
@@ -48,6 +56,7 @@ func (noShadow) BuildingShadowed(x, y float64) bool   { return false }
 func (noShadow) WorldPointShadowed(x, y float64) bool { return false }
 
 func (a *app) camera() render.Camera {
+	screenW, screenH := currentScreenSize()
 	return render.Camera{
 		X: a.camX, Y: a.camY, Zoom: a.zoom,
 		Rotation:   a.state.Rotation,
@@ -132,8 +141,12 @@ func main() {
 		rl.BeginDrawing()
 		rl.ClearBackground(rl.NewColor(0x11, 0x22, 0x33, 0xFF))
 		a.backend.DrawTerrain(a.state.Map, cam)
-		a.backend.DrawScene(a.builder.Build(cam, noShadow{}))
-		rl.DrawFPS(screenW-90, screenH-24)
+		scene := a.builder.Build(cam, noShadow{})
+		if item, ok := a.buildPreviewItem(cam); ok {
+			scene.Items = append(scene.Items, item)
+		}
+		a.backend.DrawScene(scene)
+		a.backend.DrawOverlay(a.overlay(cam))
 		rl.EndDrawing()
 	}
 }
@@ -173,15 +186,555 @@ func (a *app) handleInput(dt float64) {
 		a.camX -= float64(d.X) / a.zoom
 		a.camY -= float64(d.Y) / a.zoom
 	}
+	if rl.IsMouseButtonPressed(rl.MouseButtonLeft) {
+		a.selectTileUnderCursor()
+	}
 	// World rotation with Q/E.
 	if rl.IsKeyPressed(rl.KeyE) {
-		a.state.Rotation = (a.state.Rotation + 1) % 4
-		a.builder.Invalidate()
+		if a.state.Mode == game.ModeBuild {
+			a.state.BuildRotation = (a.state.BuildRotation + 1) % 4
+		} else {
+			a.state.Rotation = (a.state.Rotation + 1) % 4
+			a.builder.Invalidate()
+		}
 	}
 	if rl.IsKeyPressed(rl.KeyQ) {
-		a.state.Rotation = (a.state.Rotation + 3) % 4
-		a.builder.Invalidate()
+		if a.state.Mode == game.ModeBuild {
+			a.state.BuildRotation = (a.state.BuildRotation + 3) % 4
+		} else {
+			a.state.Rotation = (a.state.Rotation + 3) % 4
+			a.builder.Invalidate()
+		}
 	}
+	a.handleBuildHotkeys()
+}
+
+func (a *app) overlay(cam render.Camera) *render.Overlay {
+	o := &render.Overlay{
+		Camera:    cam,
+		MapWidth:  a.state.Map.Width,
+		MapHeight: a.state.Map.Height,
+		Rects: []render.ScreenRect{{
+			X: 8, Y: 8, W: 250, H: 66,
+			R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
+		}},
+		Text: []render.ScreenText{
+			{X: 16, Y: 16, Text: "Raylib renderer", Size: 14, R: 0xF0, G: 0xF0, B: 0xF0, A: 0xFF},
+			{X: 16, Y: 36, Text: fmt.Sprintf("%s  view %d  build %d  zoom %.2fx", a.modeLabel(), a.state.Rotation, a.state.BuildRotation, a.zoom), Size: 12, R: 0xD0, G: 0xD0, B: 0xD0, A: 0xFF},
+			{X: float64(cam.ScreenW - 72), Y: float64(cam.ScreenH - 22), Text: fmt.Sprintf("FPS %d", rl.GetFPS()), Size: 12, R: 0x00, G: 0xE0, B: 0x00, A: 0xFF},
+		},
+	}
+	if a.selectedTileActive {
+		o.TileDiamonds = append(o.TileDiamonds, render.TileDiamond{
+			TileX: a.selectedTileX, TileY: a.selectedTileY,
+			R: 0x40, G: 0xA0, B: 0xFF, A: 0x70,
+		})
+		o.Text = append(o.Text, render.ScreenText{
+			X: 16, Y: 54,
+			Text: fmt.Sprintf("selected tile %d,%d", a.selectedTileX, a.selectedTileY),
+			Size: 12, R: 0xD0, G: 0xD0, B: 0xD0, A: 0xFF,
+		})
+	}
+	a.appendRadiusOverlay(o, cam)
+	a.appendEditPreview(o, cam)
+	a.appendMinimapOverlay(o, cam)
+	a.appendSelectedShipOverlay(o, cam)
+	a.appendSelectedBuildingOverlay(o, cam)
+	return o
+}
+
+func (a *app) selectTileUnderCursor() {
+	tx, ty, worldX, worldY := a.cursorMapTile()
+	if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
+		a.selectedTileActive = false
+		a.state.SelectedBuilding = 0
+		a.state.SelectedShip = 0
+		return
+	}
+	a.selectedTileActive = true
+	a.selectedTileX = tx
+	a.selectedTileY = ty
+	if a.state.Mode == game.ModeBuild {
+		if a.state.CanPlaceBuilding(a.state.SelectedBuildingType, tx, ty) {
+			a.state.PlaceBuilding(a.state.SelectedBuildingType, tx, ty)
+			a.builder.Invalidate()
+		}
+		return
+	}
+	if a.state.Mode == game.ModeRoad {
+		if a.state.PlaceRoad(tx, ty) != 0 {
+			a.builder.Invalidate()
+		}
+		return
+	}
+	if a.state.Mode == game.ModeDelete {
+		a.deleteAtTile(tx, ty)
+		return
+	}
+	if shipID, found := a.state.GetShipAtTile(tx, ty); found {
+		a.state.SelectedShip = shipID
+		a.state.SelectedBuilding = 0
+		return
+	}
+	if buildingID, found := a.state.GetBuildingAtTile(tx, ty); found {
+		a.state.SelectedBuilding = buildingID
+		a.state.SelectedShip = 0
+		return
+	}
+	if a.state.SelectedShip != 0 {
+		a.state.MoveShip(a.state.SelectedShip, worldX, worldY)
+		return
+	}
+	a.state.SelectedBuilding = 0
+	a.state.SelectedShip = 0
+}
+
+func (a *app) handleBuildHotkeys() {
+	if rl.IsKeyPressed(rl.KeyEscape) {
+		a.state.Mode = game.ModeNormal
+		return
+	}
+	if rl.IsKeyPressed(rl.KeyOne) {
+		a.enterBuildMode(core.House)
+	}
+	if rl.IsKeyPressed(rl.KeyTwo) {
+		a.enterBuildMode(core.Woodcutter)
+	}
+	if rl.IsKeyPressed(rl.KeyThree) {
+		a.enterBuildMode(core.Farm)
+	}
+	if rl.IsKeyPressed(rl.KeyFour) {
+		a.enterBuildMode(core.Field)
+	}
+	if rl.IsKeyPressed(rl.KeyFive) {
+		a.enterBuildMode(core.Tree)
+	}
+	if rl.IsKeyPressed(rl.KeySix) {
+		a.state.Mode = game.ModeRoad
+		a.state.SelectedBuilding = 0
+		a.state.SelectedShip = 0
+	}
+	if rl.IsKeyPressed(rl.KeyDelete) || rl.IsKeyPressed(rl.KeyBackspace) {
+		a.state.Mode = game.ModeDelete
+		a.state.SelectedBuilding = 0
+		a.state.SelectedShip = 0
+	}
+}
+
+func (a *app) enterBuildMode(btype core.BuildingType) {
+	a.state.Mode = game.ModeBuild
+	a.state.SelectedBuildingType = btype
+	a.state.SelectedBuilding = 0
+	a.state.SelectedShip = 0
+}
+
+func (a *app) cursorMapTile() (tx, ty int, worldX, worldY float64) {
+	cam := a.camera()
+	m := rl.GetMousePosition()
+	worldX = (float64(m.X)-float64(cam.ScreenW)/2*(1-cam.Zoom))/cam.Zoom + cam.X
+	worldY = (float64(m.Y)-float64(cam.ScreenH)/2*(1-cam.Zoom))/cam.Zoom + cam.Y
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	tx, ty = iso.RotateTile(vx, vy, a.state.Map.Width, a.state.Map.Height, a.state.Rotation)
+	return tx, ty, worldX, worldY
+}
+
+func (a *app) deleteAtTile(tx, ty int) {
+	id, found := a.state.GetBuildingAtTile(tx, ty)
+	if !found {
+		return
+	}
+	bc, ok := ecs.GetComponent[game.BuildingComp](a.state.World, id)
+	if !ok {
+		return
+	}
+	if bc.Type == core.Road {
+		if pos, ok := ecs.GetComponent[game.PositionComp](a.state.World, id); ok {
+			a.state.DeleteRoad(pos.X, pos.Y)
+		}
+	} else {
+		a.state.DeleteBuilding(id)
+	}
+	a.state.SelectedBuilding = 0
+	a.state.SelectedShip = 0
+	a.builder.Invalidate()
+}
+
+func (a *app) appendEditPreview(o *render.Overlay, cam render.Camera) {
+	if a.state.Mode != game.ModeBuild && a.state.Mode != game.ModeRoad && a.state.Mode != game.ModeDelete {
+		return
+	}
+	tx, ty, _, _ := a.cursorMapTile()
+	if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
+		return
+	}
+	if a.state.Mode == game.ModeRoad {
+		canPlace := a.state.Map.InBounds(tx, ty) && a.state.Map.IsLand(tx, ty) && !a.state.HasRoad(tx, ty)
+		r, g, b := previewColor(canPlace)
+		o.TileDiamonds = append(o.TileDiamonds, render.TileDiamond{TileX: tx, TileY: ty, R: r, G: g, B: b, A: 0x80})
+		a.appendOverlayText(o, "road: left-click place  Esc cancel", 16, 54)
+		return
+	}
+	if a.state.Mode == game.ModeDelete {
+		_, canDelete := a.state.GetBuildingAtTile(tx, ty)
+		r, g, b := previewColor(canDelete)
+		o.TileDiamonds = append(o.TileDiamonds, render.TileDiamond{TileX: tx, TileY: ty, R: r, G: g, B: b, A: 0x80})
+		a.appendOverlayText(o, "delete: left-click remove  Esc cancel", 16, 54)
+		return
+	}
+	canPlace := a.state.CanPlaceBuilding(a.state.SelectedBuildingType, tx, ty)
+	r, g, b, alpha := uint8(0xFF), uint8(0x20), uint8(0x20), uint8(0x80)
+	if canPlace {
+		r, g, b = 0x20, 0xD8, 0x40
+	}
+	def := core.BuildingDefs[a.state.SelectedBuildingType]
+	w, h := game.RotatedFootprint(def.Width, def.Height, a.state.BuildRotation)
+	for dy := 0; dy < h; dy++ {
+		for dx := 0; dx < w; dx++ {
+			o.TileDiamonds = append(o.TileDiamonds, render.TileDiamond{
+				TileX: tx + dx, TileY: ty + dy,
+				R: r, G: g, B: b, A: alpha,
+			})
+		}
+	}
+	a.appendOverlayText(o, fmt.Sprintf("build: %s  Q/E rotate  Esc cancel", def.Name), 16, 54)
+}
+
+func (a *app) buildPreviewItem(cam render.Camera) (render.DrawItem, bool) {
+	if a.state.Mode != game.ModeBuild {
+		return render.DrawItem{}, false
+	}
+	tx, ty, _, _ := a.cursorMapTile()
+	if !a.state.CanPlaceBuilding(a.state.SelectedBuildingType, tx, ty) {
+		return render.DrawItem{}, false
+	}
+	atlasID, ok := a.state.AtlasBuildingIDForType(a.state.SelectedBuildingType)
+	if !ok {
+		return render.DrawItem{}, false
+	}
+	def := core.BuildingDefs[a.state.SelectedBuildingType]
+	width, height := game.RotatedFootprint(def.Width, def.Height, a.state.BuildRotation)
+	pos := game.PositionComp{X: tx, Y: ty}
+	bc := game.BuildingComp{
+		Type:     a.state.SelectedBuildingType,
+		Width:    width,
+		Height:   height,
+		Rotation: a.state.BuildRotation,
+		Built:    true,
+	}
+	offX, offY := game.AtlasBuildingAnchorTileOffset(a.state.SelectedBuildingType, a.state.BuildRotation)
+	vx, vy := iso.RotateTile(tx+offX, ty+offY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
+	return render.DrawItem{
+		Kind:         render.ItemBuilding,
+		Depth:        game.BuildingDrawDepth(pos, bc, a.state.Map.Width, a.state.Map.Height, cam.Rotation) + 0.01,
+		Layer:        2,
+		TileVX:       vx,
+		TileVY:       vy,
+		AtlasID:      atlasID,
+		Frame:        int(time.Now().UnixMilli() / 120),
+		HasVisual:    true,
+		BuildingRot:  a.state.BuildRotation,
+		ViewRotation: cam.Rotation,
+		BuildingType: int(a.state.SelectedBuildingType),
+		IsTree:       a.state.SelectedBuildingType == core.Tree,
+	}, true
+}
+
+func (a *app) appendRadiusOverlay(o *render.Overlay, cam render.Camera) {
+	minX, minY, maxX, maxY, r2, ok := a.radiusContext()
+	if !ok {
+		return
+	}
+	rot := a.state.Rotation
+	mapW, mapH := a.state.Map.Width, a.state.Map.Height
+	viewW, viewH := renderplan.RotatedMapSize(mapW, mapH, (4-rot)%4)
+	minVX, maxVX, minVY, maxVY := renderplan.VisibleViewTileRangeWithMargin(
+		cam.X, cam.Y, cam.Zoom, viewW, viewH, cam.ScreenW, cam.ScreenH, renderplan.TerrainCullMargin)
+	for vy := minVY; vy <= maxVY; vy++ {
+		for vx := minVX; vx <= maxVX; vx++ {
+			mx, my := renderplan.ViewTileToMapTile(vx, vy, mapW, mapH, (4-rot)%4)
+			if pointInFootprintRadius(float64(mx), float64(my), minX, minY, maxX, maxY, r2) {
+				continue
+			}
+			o.TileDiamonds = append(o.TileDiamonds, render.TileDiamond{
+				TileX: mx, TileY: my,
+				R: 0x00, G: 0x00, B: 0x00, A: 0x35,
+			})
+		}
+	}
+}
+
+func (a *app) radiusContext() (minX, minY, maxX, maxY, r2 float64, ok bool) {
+	var radius float64
+	switch {
+	case a.state.Mode == game.ModeBuild:
+		tx, ty, _, _ := a.cursorMapTile()
+		if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
+			return 0, 0, 0, 0, 0, false
+		}
+		def, exists := core.BuildingDefs[a.state.SelectedBuildingType]
+		if !exists || def.Production.Radius <= 0 {
+			return 0, 0, 0, 0, 0, false
+		}
+		w, h := game.RotatedFootprint(def.Width, def.Height, a.state.BuildRotation)
+		minX, minY = float64(tx), float64(ty)
+		maxX, maxY = float64(tx+w-1), float64(ty+h-1)
+		radius = float64(def.Production.Radius)
+	case a.state.SelectedBuilding != 0:
+		pos, posOK := ecs.GetComponent[game.PositionComp](a.state.World, a.state.SelectedBuilding)
+		bc, bcOK := ecs.GetComponent[game.BuildingComp](a.state.World, a.state.SelectedBuilding)
+		if !posOK || !bcOK || bc.Type == core.Road {
+			return 0, 0, 0, 0, 0, false
+		}
+		radius = a.buildingCoverageRadius(a.state.SelectedBuilding, bc.Type)
+		if radius <= 0 {
+			return 0, 0, 0, 0, 0, false
+		}
+		minX, minY = float64(pos.X), float64(pos.Y)
+		maxX, maxY = float64(pos.X+bc.Width-1), float64(pos.Y+bc.Height-1)
+	default:
+		return 0, 0, 0, 0, 0, false
+	}
+	effective := radius + 0.5
+	return minX, minY, maxX, maxY, effective * effective, true
+}
+
+func (a *app) buildingCoverageRadius(id ecs.EntityID, btype core.BuildingType) float64 {
+	if br, ok := ecs.GetComponent[game.BuildRangeComp](a.state.World, id); ok && br.Range > 0 {
+		return float64(br.Range)
+	}
+	if _, ok := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, id); ok {
+		return 0
+	}
+	if def, ok := core.BuildingDefs[btype]; ok && def.Production.Radius > 0 {
+		return float64(def.Production.Radius)
+	}
+	return 0
+}
+
+func pointInFootprintRadius(mx, my, minX, minY, maxX, maxY, r2 float64) bool {
+	dx := 0.0
+	if mx < minX {
+		dx = minX - mx
+	} else if mx > maxX {
+		dx = mx - maxX
+	}
+	dy := 0.0
+	if my < minY {
+		dy = minY - my
+	} else if my > maxY {
+		dy = my - maxY
+	}
+	return dx*dx+dy*dy <= r2
+}
+
+func (a *app) appendMinimapOverlay(o *render.Overlay, cam render.Camera) {
+	const size = 150.0
+	x := float64(cam.ScreenW) - size - 12
+	y := 12.0
+	cellW := size / float64(a.state.Map.Width)
+	cellH := size / float64(a.state.Map.Height)
+	if cellW < 1 {
+		cellW = 1
+	}
+	if cellH < 1 {
+		cellH = 1
+	}
+	o.Rects = append(o.Rects, render.ScreenRect{
+		X: x - 4, Y: y - 4, W: size + 8, H: size + 8,
+		R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
+	})
+	for ty := 0; ty < a.state.Map.Height; ty++ {
+		for tx := 0; tx < a.state.Map.Width; tx++ {
+			r, g, b := minimapTileColor(a.state.Map.GetTile(tx, ty))
+			o.Rects = append(o.Rects, render.ScreenRect{
+				X: x + float64(tx)*cellW,
+				Y: y + float64(ty)*cellH,
+				W: cellW + 0.25, H: cellH + 0.25,
+				R: r, G: g, B: b, A: 0xFF,
+			})
+		}
+	}
+	cx, cy := a.viewportCenterTile(cam)
+	if cx >= 0 && cy >= 0 && cx < a.state.Map.Width && cy < a.state.Map.Height {
+		o.Rects = append(o.Rects, render.ScreenRect{
+			X: x + float64(cx)*cellW - 2, Y: y + float64(cy)*cellH - 2,
+			W: 5, H: 5,
+			R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF,
+		})
+	}
+	if a.selectedTileActive {
+		o.Rects = append(o.Rects, render.ScreenRect{
+			X: x + float64(a.selectedTileX)*cellW - 1,
+			Y: y + float64(a.selectedTileY)*cellH - 1,
+			W: 4, H: 4,
+			R: 0x40, G: 0xA0, B: 0xFF, A: 0xFF,
+		})
+	}
+	a.appendOverlayText(o, "map", x, y+size+8)
+}
+
+func (a *app) viewportCenterTile(cam render.Camera) (int, int) {
+	worldX := cam.X + float64(cam.ScreenW)/2
+	worldY := cam.Y + float64(cam.ScreenH)/2
+	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
+	return iso.RotateTile(vx, vy, a.state.Map.Width, a.state.Map.Height, a.state.Rotation)
+}
+
+func minimapTileColor(t mapgen.TileType) (uint8, uint8, uint8) {
+	switch t {
+	case mapgen.TileWater:
+		return 0x1A, 0x55, 0x8A
+	case mapgen.TileSand:
+		return 0xC8, 0xB8, 0x6A
+	case mapgen.TileForest:
+		return 0x24, 0x66, 0x36
+	default:
+		return 0x58, 0x9B, 0x4A
+	}
+}
+
+func (a *app) modeLabel() string {
+	switch a.state.Mode {
+	case game.ModeBuild:
+		if def, ok := core.BuildingDefs[a.state.SelectedBuildingType]; ok {
+			return "build " + def.Name
+		}
+		return "build"
+	case game.ModeRoad:
+		return "road"
+	case game.ModeDelete:
+		return "delete"
+	default:
+		return "select"
+	}
+}
+
+func previewColor(ok bool) (uint8, uint8, uint8) {
+	if ok {
+		return 0x20, 0xD8, 0x40
+	}
+	return 0xFF, 0x20, 0x20
+}
+
+func (a *app) appendSelectedShipOverlay(o *render.Overlay, cam render.Camera) {
+	if a.state.SelectedShip == 0 {
+		return
+	}
+	st, ok := ecs.GetComponent[game.StorageComp](a.state.World, a.state.SelectedShip)
+	if !ok {
+		return
+	}
+	x := float64(cam.ScreenW - 170)
+	y := float64(190)
+	o.Rects = append(o.Rects, render.ScreenRect{
+		X: x - 5, Y: y - 5, W: 165, H: 110,
+		R: 0x22, G: 0x22, B: 0x22, A: 0xCC,
+	})
+	a.appendOverlayText(o, "Ship Cargo:", x, y)
+	y += 16
+	for wt := core.WareType(0); wt <= core.Cotton; wt++ {
+		a.appendOverlayText(o, fmt.Sprintf("%s: %.0f/50", core.WareNames[wt], st.Wares[wt]), x, y)
+		y += 14
+	}
+}
+
+func (a *app) appendSelectedBuildingOverlay(o *render.Overlay, cam render.Camera) {
+	if a.state.SelectedBuilding == 0 {
+		return
+	}
+	x := float64(cam.ScreenW - 260)
+	y := float64(190)
+	o.Rects = append(o.Rects, render.ScreenRect{
+		X: x - 5, Y: y - 5, W: 255, H: 220,
+		R: 0x22, G: 0x22, B: 0x22, A: 0xCC,
+	})
+	a.appendOverlayText(o, "Building:", x, y)
+	y += 16
+	if orig, ok := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, a.state.SelectedBuilding); ok {
+		a.appendOverlayText(o, fmt.Sprintf("COD %d %s", orig.CODID, orig.BuildSample), x, y)
+		y += 14
+	}
+	if rc, ok := ecs.GetComponent[game.RoadConnectionComp](a.state.World, a.state.SelectedBuilding); ok {
+		status := "NOT road-connected"
+		if rc.Connected {
+			status = "road-connected"
+		}
+		a.appendOverlayText(o, status, x, y)
+		y += 14
+	}
+	if prod, ok := ecs.GetComponent[game.OriginalProductionComp](a.state.World, a.state.SelectedBuilding); ok {
+		status := "idle"
+		if prod.Active {
+			status = "producing"
+		}
+		mode := "cont"
+		if prod.AnimationMode == game.AnimationOnProduce {
+			mode = "step"
+		}
+		a.appendOverlayText(o, fmt.Sprintf("%s %s %.0f%% [%s]", status, prod.Produces, productionProgressPercent(prod), mode), x, y)
+		y += 14
+	}
+	if res, ok := ecs.GetComponent[game.BuildingResourceComp](a.state.World, a.state.SelectedBuilding); ok {
+		y = a.appendBuildingWareSection(o, "Inbox:", res.Inbox, res.Capacity, x, y)
+		y = a.appendBuildingWareSection(o, "Outbox:", res.Outbox, res.Capacity, x, y)
+		y = a.appendBuildingWareSection(o, "Stock:", res.Wares, res.Capacity, x, y)
+	}
+	if island, ok := ecs.GetComponent[game.IslandComp](a.state.World, a.state.SelectedBuilding); ok {
+		a.appendOverlayText(o, fmt.Sprintf("Island %d", island.IslandID), x, y)
+	}
+}
+
+func (a *app) appendBuildingWareSection(o *render.Overlay, header string, wares map[string]float64, capacity float64, x, y float64) float64 {
+	if len(wares) == 0 {
+		return y
+	}
+	keys := make([]string, 0, len(wares))
+	for ware := range wares {
+		keys = append(keys, ware)
+	}
+	sort.Strings(keys)
+	a.appendOverlayText(o, header, x, y)
+	y += 14
+	for _, ware := range keys {
+		a.appendOverlayText(o, fmt.Sprintf("  %s: %.0f/%.0f", ware, wares[ware], capacity), x, y)
+		y += 14
+		if y > 380 {
+			break
+		}
+	}
+	return y
+}
+
+func (a *app) appendOverlayText(o *render.Overlay, text string, x, y float64) {
+	o.Text = append(o.Text, render.ScreenText{
+		X: x, Y: y, Text: text,
+		Size: 12, R: 0xF0, G: 0xF0, B: 0xF0, A: 0xFF,
+	})
+}
+
+func productionProgressPercent(prod *game.OriginalProductionComp) float64 {
+	if prod.Interval <= 0 {
+		return 0
+	}
+	progress := prod.Elapsed / prod.Interval * 100
+	if progress > 100 {
+		return 100
+	}
+	if progress < 0 {
+		return 0
+	}
+	return progress
+}
+
+func currentScreenSize() (int, int) {
+	w, h := int(rl.GetScreenWidth()), int(rl.GetScreenHeight())
+	if w <= 0 {
+		w = screenW
+	}
+	if h <= 0 {
+		h = screenH
+	}
+	return w, h
 }
 
 // hasAtlasID builds an atlas-id predicate from the raw texture atlas metadata,

@@ -32,8 +32,11 @@ Implemented so far:
   legacy Ebiten-only UI drawing helpers were removed. The raylib entry point uses it
   for a live status panel, click-selected tile highlight, and selected
   ship/building info panels backed by `GameState.SelectedShip` /
-  `GameState.SelectedBuilding`, and now projects with the current resized window
-  dimensions instead of the startup size. Raylib also has a compact edit flow:
+  `GameState.SelectedBuilding` (including non-road building coverage radius),
+  and now projects with the current resized window dimensions instead of the
+  startup size. Raylib HUD bounds are also used for input hit-testing so panel,
+  minimap, debug, and selected-info clicks do not leak through to world
+  selection/placement. Raylib also has a compact edit flow:
   number-key building/road selection including Harbor, Marketplace, Fisher Hut,
   House, Woodcutter, Farm, Field, Tree, and Road, Delete/Backspace delete mode,
   Q/E build rotation, Escape cancel, left-click placement/removal, and footprint/target

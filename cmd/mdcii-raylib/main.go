@@ -638,7 +638,8 @@ func (a *app) buildPreviewItem(cam render.Camera) (render.DrawItem, bool) {
 		return render.DrawItem{}, false
 	}
 	atlasID, ok := a.state.AtlasBuildingIDForType(a.state.SelectedBuildingType)
-	if !ok {
+	hasVisual := ok
+	if !hasVisual && a.state.SelectedBuildingType != core.Tree {
 		return render.DrawItem{}, false
 	}
 	def := core.BuildingDefs[a.state.SelectedBuildingType]
@@ -651,7 +652,10 @@ func (a *app) buildPreviewItem(cam render.Camera) (render.DrawItem, bool) {
 		Rotation: a.state.BuildRotation,
 		Built:    true,
 	}
-	offX, offY := game.AtlasBuildingAnchorTileOffset(a.state.SelectedBuildingType, a.state.BuildRotation)
+	offX, offY := 0, 0
+	if hasVisual {
+		offX, offY = game.AtlasBuildingAnchorTileOffset(a.state.SelectedBuildingType, a.state.BuildRotation)
+	}
 	vx, vy := iso.RotateTile(tx+offX, ty+offY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
 	return render.DrawItem{
 		Kind:         render.ItemBuilding,
@@ -661,7 +665,7 @@ func (a *app) buildPreviewItem(cam render.Camera) (render.DrawItem, bool) {
 		TileVY:       vy,
 		AtlasID:      atlasID,
 		Frame:        int(time.Now().UnixMilli() / 120),
-		HasVisual:    true,
+		HasVisual:    hasVisual,
 		BuildingRot:  a.state.BuildRotation,
 		ViewRotation: cam.Rotation,
 		BuildingType: int(a.state.SelectedBuildingType),

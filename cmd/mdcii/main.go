@@ -29,7 +29,6 @@ import (
 	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 )
@@ -756,8 +755,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawBuildingInfo(cam)
 	g.drawIslandResourcesOverlay(cam)
 	g.drawDebugOverlay(cam)
-
-	ebitenutil.DebugPrintAt(screen, fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()), g.screenW-int(80*g.uiScale), g.screenH-int(16*g.uiScale))
+	g.drawFPSOverlay(cam)
 }
 
 func (g *Game) invalidateTerrainChunks() {
@@ -1310,6 +1308,18 @@ func (g *Game) newScreenOverlay(cam render.Camera) *render.Overlay {
 		MapWidth:  g.state.Map.Width,
 		MapHeight: g.state.Map.Height,
 	}
+}
+
+func (g *Game) drawFPSOverlay(cam render.Camera) {
+	overlay := g.newScreenOverlay(cam)
+	overlay.Text = append(overlay.Text, render.ScreenText{
+		X:    float64(g.screenW - int(80*g.uiScale)),
+		Y:    float64(g.screenH - int(16*g.uiScale)),
+		Text: fmt.Sprintf("FPS: %.0f", ebiten.ActualFPS()),
+		Size: int32(12 * g.uiScale),
+		R:    0xFF, G: 0xFF, B: 0xFF, A: 0xFF,
+	})
+	g.backend.DrawOverlay(overlay)
 }
 
 func (g *Game) debugProducerLine(id ecs.EntityID) string {

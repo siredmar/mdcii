@@ -39,8 +39,10 @@ Implemented so far:
   building placements also append a temporary `DrawItem` to the raylib `Scene`
   so the same sprite resolver draws the actual building preview. Raylib also has
   a lightweight minimap overlay drawn from map tiles with viewport/selection
-  markers, FPS text, an R-toggled island resources panel, plus a build/selection
-  radius overlay using the same footprint-edge distance rule as the ebiten path.
+  markers, FPS text, an R-toggled island resources panel, an O-toggled
+  farm/woodworker debug overlay with target-field highlights, plus a
+  build/selection radius overlay using the same footprint-edge distance rule as
+  the ebiten path.
 - Verified: default `go build ./...` + `-tags headless`, `go vet` (both tags),
   render/game/iso tests green; the ebiten app renders the real `game00.gam`
   live; the raylib binary builds (cgo), opens a GL/X11 window, loads the

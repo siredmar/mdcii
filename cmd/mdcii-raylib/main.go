@@ -48,6 +48,12 @@ type app struct {
 	selectedTileY      int
 
 	showIslandResources bool
+	debugOverlay        bool
+	debugSelectedTileX  int
+	debugSelectedTileY  int
+	debugSelectedTile   bool
+	debugSelectedField  ecs.EntityID
+	debugSelectedProd   ecs.EntityID
 }
 
 // noShadow disables radius dimming in the raylib view (the radius overlay is an
@@ -189,7 +195,11 @@ func (a *app) handleInput(dt float64) {
 		a.camY -= float64(d.Y) / a.zoom
 	}
 	if rl.IsMouseButtonPressed(rl.MouseButtonLeft) {
-		a.selectTileUnderCursor()
+		if a.debugOverlay {
+			a.handleDebugOverlayWorldClick()
+		} else {
+			a.selectTileUnderCursor()
+		}
 	}
 	// World rotation with Q/E.
 	if rl.IsKeyPressed(rl.KeyE) {
@@ -239,8 +249,10 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 	}
 	a.appendRadiusOverlay(o, cam)
 	a.appendEditPreview(o, cam)
+	a.appendDebugWorldOverlay(o)
 	a.appendMinimapOverlay(o, cam)
 	a.appendIslandResourcesOverlay(o, cam)
+	a.appendDebugOverlay(o)
 	a.appendSelectedShipOverlay(o, cam)
 	a.appendSelectedBuildingOverlay(o, cam)
 	return o
@@ -334,6 +346,9 @@ func (a *app) handleBuildHotkeys() {
 	if rl.IsKeyPressed(rl.KeyR) {
 		a.showIslandResources = !a.showIslandResources
 	}
+	if rl.IsKeyPressed(rl.KeyO) {
+		a.debugOverlay = !a.debugOverlay
+	}
 }
 
 func (a *app) enterBuildMode(btype core.BuildingType) {
@@ -372,6 +387,88 @@ func (a *app) deleteAtTile(tx, ty int) {
 	a.state.SelectedBuilding = 0
 	a.state.SelectedShip = 0
 	a.builder.Invalidate()
+}
+
+func (a *app) handleDebugOverlayWorldClick() {
+	a.state.EnsureFieldBackedTiles()
+	tx, ty, _, _ := a.cursorMapTile()
+	a.debugSelectedTileX = tx
+	a.debugSelectedTileY = ty
+	a.debugSelectedTile = true
+	a.debugSelectedField = 0
+
+	if fieldID, ok := a.debugFieldAtTile(tx, ty); ok {
+		field, _ := ecs.GetComponent[game.FieldComp](a.state.World, fieldID)
+		a.debugSelectedField = fieldID
+		a.debugSelectedProd = field.FarmID
+		if a.debugSelectedProd == 0 {
+			if producerID, ok := a.debugProducerForField(fieldID); ok {
+				a.debugSelectedProd = producerID
+			}
+		}
+		return
+	}
+	if growthID, ok := a.debugGrowthAtTile(tx, ty); ok {
+		a.debugSelectedField = growthID
+		a.debugSelectedProd = 0
+		return
+	}
+	if id, ok := a.debugProducerAtTile(tx, ty); ok {
+		a.debugSelectedProd = id
+		return
+	}
+	a.debugSelectedProd = 0
+}
+
+func (a *app) debugFieldAtTile(tx, ty int) (ecs.EntityID, bool) {
+	for _, id := range a.state.World.Query("game.FieldComp", "game.PositionComp") {
+		if a.debugEntityCoversTile(id, tx, ty) {
+			return id, true
+		}
+	}
+	return 0, false
+}
+
+func (a *app) debugGrowthAtTile(tx, ty int) (ecs.EntityID, bool) {
+	for _, id := range a.state.World.Query("game.PositionComp", "game.BuildingComp") {
+		if a.state.IsGrowthTile(id) && a.debugEntityCoversTile(id, tx, ty) {
+			return id, true
+		}
+	}
+	return 0, false
+}
+
+func (a *app) debugProducerForField(fieldID ecs.EntityID) (ecs.EntityID, bool) {
+	for _, id := range a.state.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+		for _, targetID := range a.state.FieldTargetsForProducer(id) {
+			if targetID == fieldID {
+				return id, true
+			}
+		}
+	}
+	return 0, false
+}
+
+func (a *app) debugProducerAtTile(tx, ty int) (ecs.EntityID, bool) {
+	for _, id := range a.state.World.Query("game.PositionComp", "game.BuildingComp") {
+		if a.state.IsFieldBackedProducer(id) && a.debugEntityCoversTile(id, tx, ty) {
+			return id, true
+		}
+	}
+	return 0, false
+}
+
+func (a *app) debugEntityCoversTile(id ecs.EntityID, tx, ty int) bool {
+	pos, ok := ecs.GetComponent[game.PositionComp](a.state.World, id)
+	if !ok {
+		return false
+	}
+	width, height := 1, 1
+	if bc, ok := ecs.GetComponent[game.BuildingComp](a.state.World, id); ok {
+		width = bc.Width
+		height = bc.Height
+	}
+	return tx >= pos.X && tx < pos.X+width && ty >= pos.Y && ty < pos.Y+height
 }
 
 func (a *app) appendEditPreview(o *render.Overlay, cam render.Camera) {
@@ -542,6 +639,46 @@ func pointInFootprintRadius(mx, my, minX, minY, maxX, maxY, r2 float64) bool {
 	return dx*dx+dy*dy <= r2
 }
 
+func (a *app) appendDebugWorldOverlay(o *render.Overlay) {
+	if !a.debugOverlay {
+		return
+	}
+	a.appendTargetableFieldHighlights(o)
+	if a.debugSelectedTile {
+		o.TileDiamonds = append(o.TileDiamonds, render.TileDiamond{
+			TileX: a.debugSelectedTileX, TileY: a.debugSelectedTileY,
+			R: 0x40, G: 0xA0, B: 0xFF, A: 0x70,
+		})
+	}
+}
+
+func (a *app) appendTargetableFieldHighlights(o *render.Overlay) {
+	if a.debugSelectedProd == 0 {
+		return
+	}
+	for _, id := range a.state.FieldTargetsForProducer(a.debugSelectedProd) {
+		field, ok := ecs.GetComponent[game.FieldComp](a.state.World, id)
+		if !ok {
+			continue
+		}
+		pos, ok := ecs.GetComponent[game.PositionComp](a.state.World, id)
+		if !ok || !a.state.ProducerTileInRange(a.debugSelectedProd, pos.X, pos.Y) {
+			continue
+		}
+		r, g, b, alpha := uint8(0xD8), uint8(0x24), uint8(0x18), uint8(0x85)
+		switch {
+		case field.State == game.FieldReady && !field.Harvesting:
+			r, g, b, alpha = 0x28, 0xC8, 0x40, 0x95
+		case field.State == game.FieldInitial || field.State == game.FieldGrowing:
+			r, g, b, alpha = 0xFF, 0xD0, 0x20, 0x95
+		}
+		o.TileDiamonds = append(o.TileDiamonds, render.TileDiamond{
+			TileX: pos.X, TileY: pos.Y,
+			R: r, G: g, B: b, A: alpha,
+		})
+	}
+}
+
 func (a *app) appendMinimapOverlay(o *render.Overlay, cam render.Camera) {
 	const size = 150.0
 	x := float64(cam.ScreenW) - size - 12
@@ -654,6 +791,50 @@ func (a *app) appendIslandResourcesOverlay(o *render.Overlay, cam render.Camera)
 	for _, ware := range wares {
 		a.appendOverlayText(o, fmt.Sprintf("  %s: %.0f", ware, res.Wares[ware]), x, y)
 		y += lineH
+	}
+}
+
+func (a *app) appendDebugOverlay(o *render.Overlay) {
+	if !a.debugOverlay {
+		return
+	}
+	x, y := float64(20), float64(250)
+	o.Rects = append(o.Rects, render.ScreenRect{
+		X: x - 8, Y: y - 8, W: 360, H: 220,
+		R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
+	})
+	a.appendOverlayText(o, "Debug Overlay (O)", x, y)
+	y += 18
+	a.appendOverlayText(o, "[x] farms/woodworkers", x, y)
+	y += 22
+
+	if a.debugSelectedTile {
+		a.appendOverlayText(o, fmt.Sprintf("selected tile: %d,%d", a.debugSelectedTileX, a.debugSelectedTileY), x, y)
+		y += 14
+		if id, ok := a.state.GetBuildingAtTile(a.debugSelectedTileX, a.debugSelectedTileY); ok {
+			a.appendOverlayText(o, a.debugCODLine(id), x, y)
+			y += 14
+		}
+	}
+	if a.debugSelectedField != 0 {
+		for _, line := range a.debugFieldLines(a.debugSelectedField) {
+			a.appendOverlayText(o, line, x, y)
+			y += 14
+		}
+	}
+	if a.debugSelectedProd == 0 {
+		if a.debugSelectedTile {
+			a.appendOverlayText(o, "no farm/woodworker data at tile", x, y)
+		} else {
+			a.appendOverlayText(o, "click a farm, woodcutter, field, or tree", x, y)
+		}
+		return
+	}
+	a.appendOverlayText(o, a.debugProducerLine(a.debugSelectedProd), x, y)
+	y += 16
+	for _, line := range a.debugWorkerLines(a.debugSelectedProd) {
+		a.appendOverlayText(o, line, x, y)
+		y += 14
 	}
 }
 
@@ -780,6 +961,133 @@ func (a *app) appendBuildingWareSection(o *render.Overlay, header string, wares 
 		}
 	}
 	return y
+}
+
+func (a *app) debugCODLine(id ecs.EntityID) string {
+	codID, ok := -1, false
+	if bc, hasBuilding := ecs.GetComponent[game.BuildingComp](a.state.World, id); hasBuilding {
+		if c, hasCOD := core.CODIDForBuildingType(bc.Type); hasCOD {
+			codID, ok = c, true
+		}
+	}
+	if !ok {
+		if orig, hasOriginal := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, id); hasOriginal {
+			codID, ok = orig.CODID, true
+		}
+	}
+	if ok {
+		return fmt.Sprintf("COD-ID: %d", codID)
+	}
+	return "COD-ID: -"
+}
+
+func (a *app) debugProducerLine(id ecs.EntityID) string {
+	name := a.state.FieldBackedProducerName(id)
+	ready, total := 0, 0
+	for _, fid := range a.state.FieldTargetsForProducer(id) {
+		field, ok := ecs.GetComponent[game.FieldComp](a.state.World, fid)
+		if !ok {
+			continue
+		}
+		pos, ok := ecs.GetComponent[game.PositionComp](a.state.World, fid)
+		if !ok || !a.state.ProducerTileInRange(id, pos.X, pos.Y) {
+			continue
+		}
+		total++
+		if field.State == game.FieldReady && !field.Harvesting {
+			ready++
+		}
+	}
+	return fmt.Sprintf("%s #%d ready %d/%d", name, id, ready, total)
+}
+
+func (a *app) debugFieldLines(id ecs.EntityID) []string {
+	field, ok := ecs.GetComponent[game.FieldComp](a.state.World, id)
+	if !ok {
+		return a.debugRawGrowthLines(id)
+	}
+	pos, _ := ecs.GetComponent[game.PositionComp](a.state.World, id)
+	vis, _ := ecs.GetComponent[game.BuildingVisualComp](a.state.World, id)
+	return []string{
+		fmt.Sprintf("tile: %d,%d resource=%s", pos.X, pos.Y, field.Resource),
+		fmt.Sprintf("state=%s stage=%d/%d frame=%d", debugFieldStateName(field.State), field.Stage, field.MaxStage, vis.AnimationFrame),
+		fmt.Sprintf("growth %.1f/%.1fs harvest %.1f/%.1fs", field.GrowthElapsed, field.GrowthDuration, field.HarvestElapsed, field.HarvestDuration),
+	}
+}
+
+func (a *app) debugRawGrowthLines(id ecs.EntityID) []string {
+	pos, _ := ecs.GetComponent[game.PositionComp](a.state.World, id)
+	vis, _ := ecs.GetComponent[game.BuildingVisualComp](a.state.World, id)
+	kind := "growth"
+	resource := "unknown"
+	if orig, ok := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, id); ok {
+		if orig.Kind != "" {
+			kind = orig.Kind
+		}
+		if orig.RawMaterial != "" {
+			resource = orig.RawMaterial
+		} else if orig.Produces != "" {
+			resource = orig.Produces
+		}
+	} else if bc, ok := ecs.GetComponent[game.BuildingComp](a.state.World, id); ok && bc.Type == core.Tree {
+		kind = "Forrest"
+		resource = "Wood"
+	}
+	return []string{
+		fmt.Sprintf("tile: %d,%d resource=%s", pos.X, pos.Y, resource),
+		fmt.Sprintf("kind=%s visual-only frame=%d", kind, vis.AnimationFrame),
+		"worker: no farm/woodcutter in range",
+	}
+}
+
+func (a *app) debugWorkerLines(producer ecs.EntityID) []string {
+	for _, id := range a.state.World.Query("game.FieldWorkerComp") {
+		worker, ok := ecs.GetComponent[game.FieldWorkerComp](a.state.World, id)
+		if !ok || worker.FarmID != producer {
+			continue
+		}
+		target := "none"
+		if pos, ok := ecs.GetComponent[game.PositionComp](a.state.World, worker.FieldID); ok {
+			target = fmt.Sprintf("%d,%d", pos.X, pos.Y)
+		}
+		carry := "empty"
+		if worker.CarryingResource != "" {
+			carry = fmt.Sprintf("%.0f %s", worker.Amount, worker.CarryingResource)
+		}
+		return []string{
+			fmt.Sprintf("worker: %s -> %s", debugWorkerStateName(worker.State), target),
+			fmt.Sprintf("carrying: %s", carry),
+		}
+	}
+	return []string{"worker: idle"}
+}
+
+func debugFieldStateName(state game.FieldState) string {
+	switch state {
+	case game.FieldInitial:
+		return "initial"
+	case game.FieldGrowing:
+		return "growing"
+	case game.FieldReady:
+		return "ready"
+	case game.FieldHarvesting:
+		return "harvesting"
+	default:
+		return fmt.Sprintf("state(%d)", state)
+	}
+}
+
+func debugWorkerStateName(state game.FieldWorkerState) string {
+	switch state {
+	case game.FieldWorkerGoingToField:
+		return "going"
+	case game.FieldWorkerHarvesting:
+		return "harvesting"
+	case game.FieldWorkerReturning:
+		return "returning"
+	default:
+		return fmt.Sprintf("state(%d)", state)
+	}
 }
 
 func (a *app) appendOverlayText(o *render.Overlay, text string, x, y float64) {

@@ -24,15 +24,14 @@ import (
 // (rl.BeginDrawing/EndDrawing) is owned by the caller's loop; DrawScene only
 // issues draw calls for the world.
 type Backend struct {
-	atlas       *atlas.TextureAtlas
-	textures    []rl.Texture2D
-	uploaded    bool
-	tileTexture map[string]rl.Texture2D // terrain tile diamonds by name
+	atlas    *atlas.TextureAtlas
+	textures []rl.Texture2D
+	uploaded bool
 }
 
 // New returns a raylib backend bound to a raw texture atlas.
 func New(atlasObj *atlas.TextureAtlas) *Backend {
-	return &Backend{atlas: atlasObj, tileTexture: map[string]rl.Texture2D{}}
+	return &Backend{atlas: atlasObj}
 }
 
 // EnsureTextures uploads the atlas sheets to the GPU once. Call after the

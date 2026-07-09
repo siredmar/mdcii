@@ -18,7 +18,8 @@ Implemented so far:
   `Scene` with raylib `DrawTexturePro`, resolving building sprites directly
   from the raw `atlas.TextureAtlas` (packed sheets + per-frame src-rect +
   pivot) with **no ebiten dependency**; terrain drawn as tile-type-colored flat
-  isometric diamonds; markers/ships as circles. A `!raylib` stub keeps the package
+  isometric diamonds; non-atlas roads/trees drawn with simple fallback
+  primitives; markers/ships as circles. A `!raylib` stub keeps the package
   buildable without the tag.
 - `cmd/mdcii-raylib` (`//go:build raylib`) — a raylib window/main-loop entry
   that runs the identical core simulation tick and camera controls, then

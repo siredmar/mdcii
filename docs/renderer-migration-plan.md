@@ -26,7 +26,7 @@ Implemented so far:
   backend-neutral overlay primitives (tile diamonds, rects, text), and both the
   ebiten and raylib backends can draw them. The ebiten debug-world field/selected
   tile highlights, build/road footprint validity highlights, radius coverage
-  wash, debug info panel, selected ship/building info panels, and island
+  wash, FPS text, debug info panel, selected ship/building info panels, and island
   resources panel now go through this path; the raylib entry point uses it
   for a live status panel, click-selected tile highlight, and selected
   ship/building info panels backed by `GameState.SelectedShip` /

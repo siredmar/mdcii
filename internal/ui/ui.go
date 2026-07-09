@@ -13,10 +13,10 @@ import (
 // Button is a simple clickable UI button.
 type Button struct {
 	X, Y, W, H float64
-	Label       string
-	Active      bool
-	OnClick     func()
-	hovered     bool
+	Label      string
+	Active     bool
+	OnClick    func()
+	hovered    bool
 }
 
 func (b *Button) Update() {
@@ -48,7 +48,7 @@ func (b *Button) Draw(screen *ebiten.Image) {
 // Panel is a container for buttons and text.
 type Panel struct {
 	X, Y, W, H float64
-	Buttons     []*Button
+	Buttons    []*Button
 }
 
 func (p *Panel) Update() {
@@ -64,20 +64,10 @@ func (p *Panel) Draw(screen *ebiten.Image) {
 	}
 }
 
-// InfoBar draws status information at the top of the screen.
-type InfoBar struct {
-	Text string
-}
-
-func (ib *InfoBar) Draw(screen *ebiten.Image) {
-	vector.DrawFilledRect(screen, 0, 0, float32(screen.Bounds().Dx()), 20, color.RGBA{0x11, 0x11, 0x11, 0xDD}, false)
-	ebitenutil.DebugPrintAt(screen, ib.Text, 4, 2)
-}
-
 // Minimap draws a small overview of the world.
 type Minimap struct {
 	X, Y, W, H float64
-	Image       *ebiten.Image
+	Image      *ebiten.Image
 }
 
 func NewMinimap(x, y, w, h float64) *Minimap {

@@ -42,8 +42,9 @@ Implemented so far:
   House, Woodcutter, Farm, Field, Tree, and Road, Delete/Backspace delete mode,
   Q/E build rotation, Escape cancel, left-click placement/removal, and footprint/target
   validity preview through the same overlay tile diamonds. Valid atlas-backed
-  building placements also append a temporary `DrawItem` to the raylib `Scene`
-  so the same sprite resolver draws the actual building preview. Raylib also has
+  building placements and fallback tree placements also append a temporary
+  `DrawItem` to the raylib `Scene` so the same sprite/fallback resolver draws
+  the actual building preview. Raylib also has
   a lightweight minimap overlay drawn from map tiles with viewport/selection
   markers, FPS text, an R-toggled island resources panel, an O-toggled
   farm/woodworker debug overlay with target-field highlights, plus a

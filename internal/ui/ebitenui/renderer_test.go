@@ -35,3 +35,13 @@ func TestEbitenColor(t *testing.T) {
 		t.Fatalf("color = %#v", got)
 	}
 }
+
+func TestInputFrameCarriesFrameMetadata(t *testing.T) {
+	frame := InputFrame(320, 200, 1.0/60.0)
+	if frame.ScreenW != 320 || frame.ScreenH != 200 {
+		t.Fatalf("screen size = %dx%d", frame.ScreenW, frame.ScreenH)
+	}
+	if frame.DeltaSeconds != 1.0/60.0 {
+		t.Fatalf("delta = %v", frame.DeltaSeconds)
+	}
+}

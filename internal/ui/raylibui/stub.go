@@ -11,3 +11,11 @@ func New() *Renderer {
 }
 
 func (r *Renderer) Draw(_ immediate.DrawData) {}
+
+func InputFrame(screenW, screenH int, deltaSeconds float64) immediate.InputFrame {
+	return immediate.InputFrame{
+		DeltaSeconds: deltaSeconds,
+		ScreenW:      screenW,
+		ScreenH:      screenH,
+	}
+}

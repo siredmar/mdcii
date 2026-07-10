@@ -17,3 +17,13 @@ func TestStubDrawAcceptsImmediateDrawData(t *testing.T) {
 		Text: []immediate.TextRun{{X: 5, Y: 6, Text: "status"}},
 	})
 }
+
+func TestStubInputFrameCarriesFrameMetadata(t *testing.T) {
+	frame := InputFrame(320, 200, 1.0/60.0)
+	if frame.ScreenW != 320 || frame.ScreenH != 200 {
+		t.Fatalf("screen size = %dx%d", frame.ScreenW, frame.ScreenH)
+	}
+	if frame.DeltaSeconds != 1.0/60.0 {
+		t.Fatalf("delta = %v", frame.DeltaSeconds)
+	}
+}

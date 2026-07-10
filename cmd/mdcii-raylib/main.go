@@ -26,6 +26,9 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/render"
 	"github.com/siredmar/mdcii-engine/internal/render/raylibbackend"
 	"github.com/siredmar/mdcii-engine/internal/renderplan"
+	"github.com/siredmar/mdcii-engine/internal/ui/gameui"
+	"github.com/siredmar/mdcii-engine/internal/ui/immediate"
+	"github.com/siredmar/mdcii-engine/internal/ui/raylibui"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
 )
 
@@ -36,8 +39,8 @@ const (
 
 	statusPanelX = 8.0
 	statusPanelY = 8.0
-	statusPanelW = 250.0
-	statusPanelH = 66.0
+	statusPanelW = 310.0
+	statusPanelH = 92.0
 
 	minimapSize   = 150.0
 	minimapMargin = 12.0
@@ -264,6 +267,7 @@ func main() {
 			scene.Items = append(scene.Items, item)
 		}
 		a.backend.DrawScene(scene)
+		a.drawStatusPanel(cam)
 		a.backend.DrawOverlay(a.overlay(cam))
 		rl.EndDrawing()
 	}
@@ -338,13 +342,7 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 		Camera:    cam,
 		MapWidth:  a.state.Map.Width,
 		MapHeight: a.state.Map.Height,
-		Rects: []render.ScreenRect{{
-			X: statusPanelX, Y: statusPanelY, W: statusPanelW, H: statusPanelH,
-			R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
-		}},
 		Text: []render.ScreenText{
-			{X: 16, Y: 16, Text: "Raylib renderer", Size: 14, R: 0xF0, G: 0xF0, B: 0xF0, A: 0xFF},
-			{X: 16, Y: 36, Text: fmt.Sprintf("%s  view %d  build %d  zoom %.2fx", a.modeLabel(), a.state.Rotation, a.state.BuildRotation, a.zoom), Size: 12, R: 0xD0, G: 0xD0, B: 0xD0, A: 0xFF},
 			{X: float64(cam.ScreenW - 72), Y: float64(cam.ScreenH - 22), Text: fmt.Sprintf("FPS %d", rl.GetFPS()), Size: 12, R: 0x00, G: 0xE0, B: 0x00, A: 0xFF},
 		},
 	}
@@ -354,7 +352,7 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 			R: 0x40, G: 0xA0, B: 0xFF, A: 0x70,
 		})
 		o.Text = append(o.Text, render.ScreenText{
-			X: 16, Y: 54,
+			X: 16, Y: statusPanelY + statusPanelH + 4,
 			Text: fmt.Sprintf("selected tile %d,%d", a.selectedTileX, a.selectedTileY),
 			Size: 12, R: 0xD0, G: 0xD0, B: 0xD0, A: 0xFF,
 		})
@@ -368,6 +366,30 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 	a.appendSelectedShipOverlay(o, cam)
 	a.appendSelectedBuildingOverlay(o, cam)
 	return o
+}
+
+func (a *app) drawStatusPanel(cam render.Camera) {
+	var ctx immediate.Context
+	tx, ty, _, _ := a.cursorMapTile()
+	pop := 0
+	for _, id := range a.state.World.Query("game.SettlementComp") {
+		if sc, ok := ecs.GetComponent[game.SettlementComp](a.state.World, id); ok {
+			pop += sc.Population
+		}
+	}
+	ctx.BeginFrame(raylibui.InputFrame(cam.ScreenW, cam.ScreenH, 0))
+	gameui.BuildStatusPanel(&ctx, gameui.StatusPanel{
+		Rect:          immediate.Rect{X: statusPanelX, Y: statusPanelY, W: statusPanelW, H: statusPanelH},
+		Title:         "Raylib renderer",
+		Mode:          a.modeLabel(),
+		Population:    pop,
+		TileX:         tx,
+		TileY:         ty,
+		Zoom:          a.zoom,
+		ViewRotation:  a.state.Rotation,
+		BuildRotation: a.state.BuildRotation,
+	})
+	raylibui.New().Draw(ctx.EndFrame())
 }
 
 func (a *app) selectTileUnderCursor() {

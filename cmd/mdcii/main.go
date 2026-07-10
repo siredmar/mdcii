@@ -24,6 +24,9 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/render/ebitenbackend"
 	"github.com/siredmar/mdcii-engine/internal/renderplan"
 	"github.com/siredmar/mdcii-engine/internal/ui"
+	"github.com/siredmar/mdcii-engine/internal/ui/ebitenui"
+	"github.com/siredmar/mdcii-engine/internal/ui/gameui"
+	"github.com/siredmar/mdcii-engine/internal/ui/immediate"
 	animations "github.com/siredmar/mdcii-engine/pkg/texture/animations"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
 	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
@@ -47,8 +50,8 @@ type Game struct {
 	state   *game.GameState
 	atlas   *gfx.SpriteAtlas
 	minimap *ui.Minimap
-	infoBar string
 	panel   *ui.Panel
+	status  gameui.StatusPanel
 
 	// Rendering seam: a backend-neutral scene builder feeds the active Renderer
 	// backend. Terrain is a backend-specific cached pass (see internal/render).
@@ -513,6 +516,9 @@ func (g *Game) isMouseOnUI() bool {
 	mx, my := ebiten.CursorPosition()
 	fx, fy := float64(mx), float64(my)
 
+	if ebitenStatusPanelRect().Contains(fx, fy) {
+		return true
+	}
 	// Panel
 	if fx >= g.panel.X && fx <= g.panel.X+g.panel.W && fy >= g.panel.Y && fy <= g.panel.Y+g.panel.H {
 		return true
@@ -711,7 +717,17 @@ func (g *Game) updateInfoBar() {
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
 	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 
-	g.infoBar = fmt.Sprintf("Mode: %s | Pop: %d | Tile: %d,%d | Zoom: %.1f | View: %d | Build: %d", mode, pop, tx, ty, g.zoom, g.state.Rotation, g.state.BuildRotation)
+	g.status = gameui.StatusPanel{
+		Rect:          ebitenStatusPanelRect(),
+		Title:         "mdcii",
+		Mode:          mode,
+		Population:    pop,
+		TileX:         tx,
+		TileY:         ty,
+		Zoom:          g.zoom,
+		ViewRotation:  g.state.Rotation,
+		BuildRotation: g.state.BuildRotation,
+	}
 }
 
 func (g *Game) Draw(screen *ebiten.Image) {
@@ -726,7 +742,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	g.drawRadiusOverlay(cam)
 	g.drawDebugWorldOverlay(cam)
 
-	g.backend.DrawOverlay(g.infoBarOverlay(cam))
+	g.drawStatusPanel(screen, cam)
 	g.backend.DrawOverlay(g.panelOverlay(cam))
 	g.backend.DrawOverlay(g.minimapOverlay(cam))
 
@@ -1603,20 +1619,15 @@ func (g *Game) minimapOverlay(cam render.Camera) *render.Overlay {
 	return o
 }
 
-func (g *Game) infoBarOverlay(cam render.Camera) *render.Overlay {
-	overlay := g.newScreenOverlay(cam)
-	overlay.Rects = append(overlay.Rects, render.ScreenRect{
-		X: 0, Y: 0,
-		W: float64(cam.ScreenW), H: 20,
-		R: 0x11, G: 0x11, B: 0x11, A: 0xDD,
-	})
-	overlay.Text = append(overlay.Text, render.ScreenText{
-		X: 4, Y: 2,
-		Text: g.infoBar,
-		Size: 10,
-		R:    0xFF, G: 0xFF, B: 0xFF, A: 0xFF,
-	})
-	return overlay
+func ebitenStatusPanelRect() immediate.Rect {
+	return immediate.Rect{X: 8, Y: 8, W: 310, H: 92}
+}
+
+func (g *Game) drawStatusPanel(screen *ebiten.Image, cam render.Camera) {
+	var ctx immediate.Context
+	ctx.BeginFrame(ebitenui.InputFrame(cam.ScreenW, cam.ScreenH, 0))
+	gameui.BuildStatusPanel(&ctx, g.status)
+	ebitenui.New().Draw(screen, ctx.EndFrame())
 }
 
 func (g *Game) panelOverlay(cam render.Camera) *render.Overlay {

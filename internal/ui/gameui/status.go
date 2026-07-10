@@ -17,10 +17,17 @@ type StatusPanel struct {
 	BuildRotation int
 }
 
+func StatusPanelRect() immediate.Rect {
+	return immediate.Rect{X: 8, Y: 8, W: 310, H: 92}
+}
+
 func BuildStatusPanel(ctx *immediate.Context, panel StatusPanel) {
 	title := panel.Title
 	if title == "" {
 		title = "mdcii"
+	}
+	if panel.Rect == (immediate.Rect{}) {
+		panel.Rect = StatusPanelRect()
 	}
 	ctx.Panel("status", panel.Rect)
 	ctx.Text(title)

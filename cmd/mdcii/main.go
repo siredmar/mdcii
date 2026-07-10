@@ -52,6 +52,7 @@ type Game struct {
 	minimap *ui.Minimap
 	panel   *ui.Panel
 	status  gameui.StatusPanel
+	uiMouse bool
 
 	// Rendering seam: a backend-neutral scene builder feeds the active Renderer
 	// backend. Terrain is a backend-specific cached pass (see internal/render).
@@ -487,8 +488,11 @@ func (g *Game) Update() error {
 		g.updateButtonStates()
 	}
 
+	g.updateStatusPanel()
+
 	// UI updates
 	g.panel.Update()
+	g.updateUICapture()
 
 	// Mouse click on world
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft) && !g.isMouseOnUI() {
@@ -506,9 +510,6 @@ func (g *Game) Update() error {
 	g.state.UpdateCarts(dt)
 	g.state.UpdateShips(dt)
 
-	// Update info bar
-	g.updateInfoBar()
-
 	return nil
 }
 
@@ -516,7 +517,7 @@ func (g *Game) isMouseOnUI() bool {
 	mx, my := ebiten.CursorPosition()
 	fx, fy := float64(mx), float64(my)
 
-	if ebitenStatusPanelRect().Contains(fx, fy) {
+	if g.uiMouse {
 		return true
 	}
 	// Panel
@@ -690,7 +691,7 @@ func (g *Game) cursorMapTile() (int, int) {
 	return iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 }
 
-func (g *Game) updateInfoBar() {
+func (g *Game) updateStatusPanel() {
 	mode := "Select"
 	switch g.state.Mode {
 	case game.ModeBuild:
@@ -718,7 +719,6 @@ func (g *Game) updateInfoBar() {
 	tx, ty := iso.RotateTile(vx, vy, g.state.Map.Width, g.state.Map.Height, g.state.Rotation)
 
 	g.status = gameui.StatusPanel{
-		Rect:          ebitenStatusPanelRect(),
 		Title:         "mdcii",
 		Mode:          mode,
 		Population:    pop,
@@ -1619,15 +1619,17 @@ func (g *Game) minimapOverlay(cam render.Camera) *render.Overlay {
 	return o
 }
 
-func ebitenStatusPanelRect() immediate.Rect {
-	return immediate.Rect{X: 8, Y: 8, W: 310, H: 92}
+func (g *Game) updateUICapture() {
+	_, g.uiMouse = g.buildUIFrame(ebitenui.InputFrame(g.screenW, g.screenH, 0))
+}
+
+func (g *Game) buildUIFrame(input immediate.InputFrame) (immediate.DrawData, bool) {
+	return gameui.BuildFrame(input, gameui.Frame{Status: g.status})
 }
 
 func (g *Game) drawStatusPanel(screen *ebiten.Image, cam render.Camera) {
-	var ctx immediate.Context
-	ctx.BeginFrame(ebitenui.InputFrame(cam.ScreenW, cam.ScreenH, 0))
-	gameui.BuildStatusPanel(&ctx, g.status)
-	ebitenui.New().Draw(screen, ctx.EndFrame())
+	draw, _ := g.buildUIFrame(ebitenui.InputFrame(cam.ScreenW, cam.ScreenH, 0))
+	ebitenui.New().Draw(screen, draw)
 }
 
 func (g *Game) panelOverlay(cam render.Camera) *render.Overlay {

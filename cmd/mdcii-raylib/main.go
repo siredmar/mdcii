@@ -37,11 +37,6 @@ const (
 	screenH = 720
 	mapSize = 100
 
-	statusPanelX = 8.0
-	statusPanelY = 8.0
-	statusPanelW = 310.0
-	statusPanelH = 92.0
-
 	minimapSize   = 150.0
 	minimapMargin = 12.0
 	minimapLabelH = 18.0
@@ -81,6 +76,7 @@ type app struct {
 	debugSelectedTile   bool
 	debugSelectedField  ecs.EntityID
 	debugSelectedProd   ecs.EntityID
+	uiMouse             bool
 }
 
 type screenBounds struct {
@@ -104,12 +100,12 @@ func (a *app) camera() render.Camera {
 
 func (a *app) cursorOnUI(cam render.Camera) bool {
 	m := rl.GetMousePosition()
-	return a.pointOnUI(float64(m.X), float64(m.Y), cam)
+	a.updateUICapture(cam)
+	return a.uiMouse || a.pointOnUI(float64(m.X), float64(m.Y), cam)
 }
 
 func (a *app) pointOnUI(x, y float64, cam render.Camera) bool {
 	bounds := []screenBounds{
-		statusPanelBounds(),
 		minimapBounds(cam),
 	}
 	if a.showIslandResources {
@@ -133,7 +129,8 @@ func (a *app) pointOnUI(x, y float64, cam render.Camera) bool {
 }
 
 func statusPanelBounds() screenBounds {
-	return screenBounds{x: statusPanelX, y: statusPanelY, w: statusPanelW, h: statusPanelH}
+	r := gameui.StatusPanelRect()
+	return screenBounds{x: r.X, y: r.Y, w: r.W, h: r.H}
 }
 
 func minimapBounds(cam render.Camera) screenBounds {
@@ -352,7 +349,7 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 			R: 0x40, G: 0xA0, B: 0xFF, A: 0x70,
 		})
 		o.Text = append(o.Text, render.ScreenText{
-			X: 16, Y: statusPanelY + statusPanelH + 4,
+			X: 16, Y: statusPanelBounds().y + statusPanelBounds().h + 4,
 			Text: fmt.Sprintf("selected tile %d,%d", a.selectedTileX, a.selectedTileY),
 			Size: 12, R: 0xD0, G: 0xD0, B: 0xD0, A: 0xFF,
 		})
@@ -369,7 +366,21 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 }
 
 func (a *app) drawStatusPanel(cam render.Camera) {
-	var ctx immediate.Context
+	draw, _ := a.buildUIFrame(cam)
+	raylibui.New().Draw(draw)
+}
+
+func (a *app) updateUICapture(cam render.Camera) {
+	_, a.uiMouse = a.buildUIFrame(cam)
+}
+
+func (a *app) buildUIFrame(cam render.Camera) (immediate.DrawData, bool) {
+	return gameui.BuildFrame(raylibui.InputFrame(cam.ScreenW, cam.ScreenH, 0), gameui.Frame{
+		Status: a.statusPanel(),
+	})
+}
+
+func (a *app) statusPanel() gameui.StatusPanel {
 	tx, ty, _, _ := a.cursorMapTile()
 	pop := 0
 	for _, id := range a.state.World.Query("game.SettlementComp") {
@@ -377,9 +388,8 @@ func (a *app) drawStatusPanel(cam render.Camera) {
 			pop += sc.Population
 		}
 	}
-	ctx.BeginFrame(raylibui.InputFrame(cam.ScreenW, cam.ScreenH, 0))
-	gameui.BuildStatusPanel(&ctx, gameui.StatusPanel{
-		Rect:          immediate.Rect{X: statusPanelX, Y: statusPanelY, W: statusPanelW, H: statusPanelH},
+	return gameui.StatusPanel{
+		Rect:          gameui.StatusPanelRect(),
 		Title:         "Raylib renderer",
 		Mode:          a.modeLabel(),
 		Population:    pop,
@@ -388,8 +398,7 @@ func (a *app) drawStatusPanel(cam render.Camera) {
 		Zoom:          a.zoom,
 		ViewRotation:  a.state.Rotation,
 		BuildRotation: a.state.BuildRotation,
-	})
-	raylibui.New().Draw(ctx.EndFrame())
+	}
 }
 
 func (a *app) selectTileUnderCursor() {

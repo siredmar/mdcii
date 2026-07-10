@@ -54,3 +54,30 @@ func TestBuildStatusPanelCapturesMouse(t *testing.T) {
 		t.Fatalf("status panel did not capture mouse")
 	}
 }
+
+func TestBuildStatusPanelUsesDefaultRect(t *testing.T) {
+	var ctx immediate.Context
+	ctx.BeginFrame(immediate.InputFrame{})
+	BuildStatusPanel(&ctx, StatusPanel{Mode: "Normal"})
+	draw := ctx.EndFrame()
+
+	if len(draw.Rects) != 1 {
+		t.Fatalf("rect count = %d, want 1", len(draw.Rects))
+	}
+	if draw.Rects[0].Rect != StatusPanelRect() {
+		t.Fatalf("rect = %#v, want %#v", draw.Rects[0].Rect, StatusPanelRect())
+	}
+}
+
+func TestBuildFrameReturnsDrawDataAndCapture(t *testing.T) {
+	draw, capture := BuildFrame(immediate.InputFrame{MouseX: 10, MouseY: 10}, Frame{
+		Status: StatusPanel{Mode: "Normal"},
+	})
+
+	if len(draw.Rects) != 1 {
+		t.Fatalf("rect count = %d, want 1", len(draw.Rects))
+	}
+	if !capture {
+		t.Fatalf("frame did not capture mouse")
+	}
+}

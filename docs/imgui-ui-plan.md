@@ -174,6 +174,30 @@ There are two viable paths:
 Recommendation: start with path 1 and keep the API close enough to ImGui that
 path 2 remains possible.
 
+### Current Go Binding Survey
+
+Checked 2026-07-10:
+
+- `github.com/inkyblackness/imgui-go` should not be a new dependency. The
+  repository is archived and its README says it is no longer maintained as of
+  2022-12-31.
+- `github.com/AllenDang/cimgui-go` is the serious Dear ImGui candidate. Its
+  README describes it as an auto-generated Go wrapper for Dear ImGui and lists
+  default backends for Ebitengine and RayLib.
+- `github.com/ebitenui/ebitenui` is useful prior art for Ebitengine UI, but it
+  is not a shared Ebiten/raylib path.
+
+This makes the decision sharper:
+
+1. For a real Dear ImGui integration spike, test `cimgui-go` first because it
+   already claims both required backend families.
+2. Keep it behind build tags until it proves acceptable. It brings C/C++ and
+   precompiled-library concerns, so default `go test ./...` should not become
+   dependent on Dear ImGui or raylib.
+3. Still keep a project-owned UI seam (`InputFrame`, `DrawData`, action wiring)
+   around it. If `cimgui-go` is too heavy or conflicts with either backend, the
+   game UI code should survive by targeting the native Go immediate layer.
+
 ## Migration Phases
 
 1. Extract input capture
@@ -217,7 +241,7 @@ path 2 remains possible.
 
 ## First Spike
 
-Build the smallest vertical slice:
+Build the smallest native vertical slice first:
 
 - `internal/ui/immediate`: `InputFrame`, `Context`, `BeginFrame`, `EndFrame`,
   `Text`, `Button`, `Panel`, `WantCaptureMouse`.
@@ -231,3 +255,15 @@ Success criteria:
 - clicking UI blocks world selection in both backends;
 - existing world `render.Scene` and world `render.Overlay` remain unchanged;
 - default `go test ./...` still avoids raylib cgo requirements.
+
+Then run a separate Dear ImGui spike:
+
+- create `cmd/ui-imgui-spike` or a temporary branch;
+- import only `cimgui-go` plus one backend at a time;
+- prove Ebitengine and RayLib examples build on this machine;
+- inspect whether both backends can coexist in one module without linker or
+  build-tag pain;
+- compare the draw/input lifecycle against the native seam above.
+
+Adopt `cimgui-go` only if the spike proves it can render in both backends
+without taking over the game loop or breaking default non-raylib tests.

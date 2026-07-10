@@ -267,3 +267,73 @@ Then run a separate Dear ImGui spike:
 
 Adopt `cimgui-go` only if the spike proves it can render in both backends
 without taking over the game loop or breaking default non-raylib tests.
+
+## First Implementation PR
+
+The first real PR should not start with cimgui-go. It should create the project
+seam that either a native immediate layer or Dear ImGui can occupy later.
+
+Package layout:
+
+```text
+internal/ui/immediate/
+  input.go      # backend-neutral InputFrame and key/mouse enums
+  context.go    # BeginFrame/EndFrame, capture state, ID stack
+  widgets.go    # Text, Button, Panel for the first slice
+  draw.go       # DrawData, Rect, TextRun, command structs
+```
+
+Do not use `internal/ui/ui.go` as the base. It currently imports Ebiten and is
+therefore the wrong dependency direction for shared UI.
+
+First API:
+
+```go
+type Context struct { /* private hot/active/capture state */ }
+
+func (c *Context) BeginFrame(input InputFrame)
+func (c *Context) EndFrame() DrawData
+func (c *Context) WantCaptureMouse() bool
+
+func (c *Context) Panel(id string, r Rect)
+func (c *Context) EndPanel()
+func (c *Context) Text(text string)
+func (c *Context) Button(id, label string) bool
+```
+
+First renderer adapters:
+
+```text
+internal/ui/ebitenui/
+  renderer.go   # Draw(*ebiten.Image, immediate.DrawData)
+
+internal/ui/raylibui/
+  renderer.go   # //go:build raylib; Draw(immediate.DrawData)
+  stub.go       # //go:build !raylib; compile-only no-op
+```
+
+First app integration:
+
+1. Add `InputFrame` builders in `cmd/mdcii` and `cmd/mdcii-raylib`.
+2. Render one shared UI panel through both adapters.
+3. Use `WantCaptureMouse` to suppress world left-click handling.
+4. Leave existing `render.Overlay` world highlights in place.
+5. Do not migrate minimap, radius overlay, or debug tile highlights in this PR.
+
+Best first panel: status panel only. It is always visible, low risk, and has
+simple text/rect rendering. Build menu buttons are tempting, but they change
+gameplay input and should come after capture and drawing are proven.
+
+Acceptance checks:
+
+- `go test ./...` passes without raylib or cimgui build tags.
+- `go test -tags raylib ./cmd/mdcii-raylib` passes.
+- `go build -tags raylib ./cmd/mdcii-raylib` passes.
+- Ebiten status panel and raylib status panel are produced from the same shared
+  UI function.
+- Clicking the shared panel does not select/move/place/delete in the world in
+  either backend.
+
+Do not add image widgets, scrolling, text input, font atlases, or cimgui-go in
+this PR. Those are second-slice concerns once the backend-neutral lifecycle is
+proven.

@@ -218,7 +218,7 @@ func main() {
 		state = game.NewGameState(mapgen.GenerateMap(mapSize, mapSize, time.Now().UnixNano()))
 	}
 	originalsave.ApplyFieldConfig(state, catalog)
-	configureBuildingVisuals(state, hasAtlasID(atlasObj))
+	configureBuildingVisuals(state, hasDrawableAtlasID(atlasObj))
 	state.EnsureStartingShip()
 
 	a := &app{
@@ -1281,15 +1281,29 @@ func currentScreenSize() (int, int) {
 	return w, h
 }
 
-// hasAtlasID builds an atlas-id predicate from the raw texture atlas metadata,
-// without pulling in the ebiten animations package.
-func hasAtlasID(atlasObj *atlas.TextureAtlas) func(int) bool {
+// hasDrawableAtlasID builds an atlas-id predicate from the raw texture atlas
+// metadata, without pulling in the ebiten animations package.
+func hasDrawableAtlasID(atlasObj *atlas.TextureAtlas) func(int) bool {
 	return func(id int) bool {
 		if atlasObj == nil {
 			return false
 		}
-		_, ok := atlasObj.ImagesMeta[id]
-		return ok
+		set := atlasObj.ImagesMeta[id]
+		if set == nil {
+			return false
+		}
+		for _, anim := range set.Animations {
+			if anim == nil {
+				continue
+			}
+			for _, img := range anim.Images {
+				m := img.Metadata
+				if m.PNGIndex >= 0 && m.PNGIndex < len(atlasObj.Images) && m.Width > 0 && m.Height > 0 {
+					return true
+				}
+			}
+		}
+		return false
 	}
 }
 

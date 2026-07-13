@@ -3,6 +3,7 @@ module github.com/siredmar/mdcii-engine
 go 1.25.7
 
 require (
+	github.com/AllenDang/cimgui-go v1.5.0
 	github.com/HewlettPackard/structex v1.0.4
 	github.com/asaskevich/govalidator v0.0.0-20230301143203-a9d515a09cc2
 	github.com/gen2brain/raylib-go/raylib v0.55.1

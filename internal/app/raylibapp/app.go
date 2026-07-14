@@ -19,7 +19,9 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/game"
 	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	minimapimage "github.com/siredmar/mdcii-engine/internal/minimap"
 	"github.com/siredmar/mdcii-engine/internal/originalsave"
+	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	"github.com/siredmar/mdcii-engine/internal/render/raylibbackend"
 	"github.com/siredmar/mdcii-engine/internal/renderplan"
@@ -59,6 +61,7 @@ type app struct {
 	state   *game.GameState
 	builder *render.SceneBuilder
 	backend *raylibbackend.Backend
+	minimap *minimapimage.Image
 
 	camX, camY float64
 	zoom       float64
@@ -76,9 +79,11 @@ type app struct {
 	debugSelectedProd   ecs.EntityID
 	uiMouse             bool
 
-	imguiTexture  imgui.TextureRef
-	imguiViewport imguiview.State
-	renderTexture rl.RenderTexture2D
+	imguiTexture   imgui.TextureRef
+	imguiViewport  imguiview.State
+	renderTexture  rl.RenderTexture2D
+	minimapTexture rl.Texture2D
+	drawTerrain    bool
 }
 
 type screenBounds struct {
@@ -206,6 +211,8 @@ type Options struct {
 	OriginalSave           string
 	DebugInfiniteResources bool
 	Tileset                core.Tileset
+	CPUProfile             string
+	CPUProfileDelay        time.Duration
 }
 
 func Run(opts Options) error {
@@ -241,10 +248,12 @@ func Run(opts Options) error {
 	state.EnsureStartingShip()
 
 	a := &app{
-		state:   state,
-		builder: render.NewSceneBuilder(state),
-		backend: raylibbackend.New(atlasObj),
-		zoom:    1.0,
+		state:       state,
+		builder:     render.NewSceneBuilder(state),
+		backend:     raylibbackend.New(atlasObj),
+		minimap:     minimapimage.New(state.Map),
+		zoom:        1.0,
+		drawTerrain: opts.OriginalSave == "",
 	}
 	// Center camera on the map center (mirrors the ebiten binary).
 	cx, cy := iso.TileToScreen(state.Map.Width/2, state.Map.Height/2, 0)
@@ -263,9 +272,11 @@ func Run(opts Options) error {
 	uiBackend.CreateWindow("mdcii-raylib", screenW, screenH)
 	defer rl.CloseWindow()
 	defer a.backend.Unload()
+	defer a.unloadMinimapTexture()
 
 	uiBackend.SetAfterCreateContextHook(func() {
 		a.ensureRenderTexture(uiBackend)
+		a.ensureMinimapTexture()
 	})
 	uiBackend.SetBeforeImGuiRenderHook(func() {
 		a.renderGame(uiBackend)
@@ -288,6 +299,11 @@ func Run(opts Options) error {
 		a.state.UpdateCarts(dt)
 		a.state.UpdateShips(dt)
 	})
+	stopCPUProfile, err := profileutil.StartCPU(opts.CPUProfile, opts.CPUProfileDelay)
+	if err != nil {
+		return fmt.Errorf("start CPU profile: %w", err)
+	}
+	defer stopCPUProfile()
 	uiBackend.Run(func() {
 		a.imguiViewport = imguiview.Draw(imguiview.Frame{
 			Texture: a.imguiTexture,
@@ -330,13 +346,16 @@ func (a *app) renderGame(uiBackend *imguiraylib.RaylibBackend) {
 	rl.BeginBlendMode(rl.BlendAlpha)
 	rl.ClearBackground(rl.NewColor(0x11, 0x22, 0x33, 0xFF))
 	cam := a.camera()
-	a.backend.DrawTerrain(a.state.Map, cam)
+	if a.drawTerrain {
+		a.backend.DrawTerrain(a.state.Map, cam)
+	}
 	scene := a.builder.Build(cam, a)
 	if item, ok := a.buildPreviewItem(cam); ok {
 		scene.Items = append(scene.Items, item)
 	}
 	a.backend.DrawScene(scene)
 	a.drawStatusPanel(cam)
+	a.drawMinimap(cam)
 	a.backend.DrawOverlay(a.overlay(cam))
 	rl.EndBlendMode()
 	rl.EndTextureMode()
@@ -436,7 +455,6 @@ func (a *app) overlay(cam render.Camera) *render.Overlay {
 	a.appendRadiusOverlay(o, cam)
 	a.appendEditPreview(o, cam)
 	a.appendDebugWorldOverlay(o)
-	a.appendMinimapOverlay(o, cam)
 	a.appendIslandResourcesOverlay(o, cam)
 	a.appendDebugOverlay(o)
 	a.appendSelectedShipOverlay(o, cam)
@@ -950,50 +968,43 @@ func (a *app) appendTargetableFieldHighlights(o *render.Overlay) {
 	}
 }
 
-func (a *app) appendMinimapOverlay(o *render.Overlay, cam render.Camera) {
+func (a *app) drawMinimap(cam render.Camera) {
+	a.ensureMinimapTexture()
+	if !rl.IsTextureValid(a.minimapTexture) {
+		return
+	}
 	bounds := minimapBounds(cam)
 	x := bounds.x + 4
 	y := bounds.y + 4
-	cellW := minimapSize / float64(a.state.Map.Width)
-	cellH := minimapSize / float64(a.state.Map.Height)
-	if cellW < 1 {
-		cellW = 1
+	rl.DrawRectangle(int32(bounds.x), int32(bounds.y), int32(bounds.w), int32(bounds.h), rl.NewColor(0x08, 0x14, 0x18, 0xDD))
+	rl.DrawTexturePro(
+		a.minimapTexture,
+		rl.NewRectangle(0, 0, float32(a.minimapTexture.Width), float32(a.minimapTexture.Height)),
+		rl.NewRectangle(float32(x), float32(y), minimapSize, minimapSize),
+		rl.Vector2{}, 0, rl.White,
+	)
+	rl.DrawText("map", int32(x), int32(y+minimapSize+8), 12, rl.White)
+}
+
+func (a *app) ensureMinimapTexture() {
+	if rl.IsTextureValid(a.minimapTexture) || a.minimap == nil || a.minimap.Width <= 0 || a.minimap.Height <= 0 {
+		return
 	}
-	if cellH < 1 {
-		cellH = 1
+	imageData := rl.GenImageColor(a.minimap.Width, a.minimap.Height, rl.Blank)
+	a.minimapTexture = rl.LoadTextureFromImage(imageData)
+	rl.UnloadImage(imageData)
+	if rl.IsTextureValid(a.minimapTexture) {
+		rl.UpdateTexture(a.minimapTexture, a.minimap.Pixels)
+		rl.SetTextureFilter(a.minimapTexture, rl.FilterBilinear)
+		rl.SetTextureWrap(a.minimapTexture, rl.WrapClamp)
 	}
-	o.Rects = append(o.Rects, render.ScreenRect{
-		X: bounds.x, Y: bounds.y, W: bounds.w, H: bounds.h,
-		R: 0x08, G: 0x14, B: 0x18, A: 0xDD,
-	})
-	for ty := 0; ty < a.state.Map.Height; ty++ {
-		for tx := 0; tx < a.state.Map.Width; tx++ {
-			r, g, b := minimapTileColor(a.state.Map.GetTile(tx, ty))
-			o.Rects = append(o.Rects, render.ScreenRect{
-				X: x + float64(tx)*cellW,
-				Y: y + float64(ty)*cellH,
-				W: cellW + 0.25, H: cellH + 0.25,
-				R: r, G: g, B: b, A: 0xFF,
-			})
-		}
+}
+
+func (a *app) unloadMinimapTexture() {
+	if rl.IsTextureValid(a.minimapTexture) {
+		rl.UnloadTexture(a.minimapTexture)
+		a.minimapTexture = rl.Texture2D{}
 	}
-	cx, cy := a.viewportCenterTile(cam)
-	if cx >= 0 && cy >= 0 && cx < a.state.Map.Width && cy < a.state.Map.Height {
-		o.Rects = append(o.Rects, render.ScreenRect{
-			X: x + float64(cx)*cellW - 2, Y: y + float64(cy)*cellH - 2,
-			W: 5, H: 5,
-			R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF,
-		})
-	}
-	if a.selectedTileActive {
-		o.Rects = append(o.Rects, render.ScreenRect{
-			X: x + float64(a.selectedTileX)*cellW - 1,
-			Y: y + float64(a.selectedTileY)*cellH - 1,
-			W: 4, H: 4,
-			R: 0x40, G: 0xA0, B: 0xFF, A: 0xFF,
-		})
-	}
-	a.appendOverlayText(o, "map", x, y+minimapSize+8)
 }
 
 func (a *app) viewportCenterTile(cam render.Camera) (int, int) {
@@ -1101,19 +1112,6 @@ func (a *app) appendDebugOverlay(o *render.Overlay) {
 	for _, line := range a.debugWorkerLines(a.debugSelectedProd) {
 		a.appendOverlayText(o, line, x, y)
 		y += 14
-	}
-}
-
-func minimapTileColor(t mapgen.TileType) (uint8, uint8, uint8) {
-	switch t {
-	case mapgen.TileWater:
-		return 0x1A, 0x55, 0x8A
-	case mapgen.TileSand:
-		return 0xC8, 0xB8, 0x6A
-	case mapgen.TileForest:
-		return 0x24, 0x66, 0x36
-	default:
-		return 0x58, 0x9B, 0x4A
 	}
 }
 

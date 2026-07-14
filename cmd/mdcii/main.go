@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"image/color"
 	"log"
-	"math"
 	"os"
 	"sort"
 	"time"
@@ -25,7 +24,9 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/gfx"
 	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	minimapimage "github.com/siredmar/mdcii-engine/internal/minimap"
 	"github.com/siredmar/mdcii-engine/internal/originalsave"
+	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	"github.com/siredmar/mdcii-engine/internal/render/ebitenbackend"
 	"github.com/siredmar/mdcii-engine/internal/renderplan"
@@ -68,6 +69,8 @@ type Game struct {
 	sceneBuilder *render.SceneBuilder
 	backend      *ebitenbackend.Backend
 	terrain      *ebitenbackend.TerrainRenderer
+	minimapImage *ebiten.Image
+	drawTerrain  bool
 
 	camX, camY float64
 	zoom       float64
@@ -245,6 +248,8 @@ func NewGame(opts GameOptions) *Game {
 		zoom:           1.0,
 		lastTime:       time.Now(),
 		buildMenuTypes: originalsave.BuildMenuTypesFromCatalog(catalog),
+		minimapImage:   ebiten.NewImageFromImage(minimapimage.New(state.Map).RGBA()),
+		drawTerrain:    opts.OriginalSave == "",
 		// Physical framebuffer defaults before the first LayoutF; scale 1 keeps the
 		// scale-1.0 path identical to the pre-DPI behavior.
 		screenW: defaultScreenW,
@@ -812,7 +817,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	g.computeRadiusOverlay()
 	cam := g.camera()
-	g.terrain.Draw(screen, cam)
+	if g.drawTerrain {
+		g.terrain.Draw(screen, cam)
+	}
 	g.backend.SetTarget(screen)
 	g.backend.DrawScene(g.sceneBuilder.Build(cam, g))
 	g.drawBuildPreview(screen, cam)
@@ -821,7 +828,7 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	g.drawStatusPanel(screen, cam)
 	g.backend.DrawOverlay(g.panelOverlay(cam))
-	g.backend.DrawOverlay(g.minimapOverlay(cam))
+	g.drawMinimap(screen, cam)
 
 	// Selected ship info
 	g.drawShipInfo(cam)
@@ -1629,71 +1636,23 @@ func productionProgressPercent(prod *game.OriginalProductionComp) float64 {
 	return progress
 }
 
-func (g *Game) minimapOverlay(cam render.Camera) *render.Overlay {
-	o := &render.Overlay{Camera: cam, MapWidth: g.state.Map.Width, MapHeight: g.state.Map.Height}
-	m := g.state.Map
-	scaleX := g.minimap.W / float64(m.Width)
-	scaleY := g.minimap.H / float64(m.Height)
-
-	o.Rects = append(o.Rects,
-		render.ScreenRect{
+func (g *Game) drawMinimap(screen *ebiten.Image, cam render.Camera) {
+	if g.minimapImage == nil {
+		return
+	}
+	g.backend.DrawOverlay(&render.Overlay{
+		Camera: cam,
+		Rects: []render.ScreenRect{{
 			X: g.minimap.X - 1, Y: g.minimap.Y - 1,
 			W: g.minimap.W + 2, H: g.minimap.H + 2,
 			R: 0x00, G: 0x00, B: 0x00, A: 0xFF,
-		},
-		render.ScreenRect{
-			X: g.minimap.X, Y: g.minimap.Y,
-			W: g.minimap.W, H: g.minimap.H,
-			R: 0x22, G: 0x66, B: 0xaa, A: 0xFF,
-		},
-	)
-
-	for y := 0; y < m.Height; y++ {
-		for x := 0; x < m.Width; x++ {
-			tile := m.GetTile(x, y)
-			var r, gr, b uint8
-			switch tile {
-			case mapgen.TileWater:
-				continue
-			case mapgen.TileGrass:
-				r, gr, b = 0x4a, 0x7c, 0x3f
-			case mapgen.TileSand:
-				r, gr, b = 0xc2, 0xa6, 0x4e
-			case mapgen.TileForest:
-				r, gr, b = 0x2D, 0x5A, 0x2D
-			}
-			o.Rects = append(o.Rects, render.ScreenRect{
-				X: g.minimap.X + float64(x)*scaleX,
-				Y: g.minimap.Y + float64(y)*scaleY,
-				W: math.Ceil(scaleX), H: math.Ceil(scaleY),
-				R: r, G: gr, B: b, A: 0xFF,
-			})
-		}
-	}
-
-	ids := g.state.World.Query("game.PositionComp", "game.BuildingComp")
-	for _, id := range ids {
-		pos, ok := ecs.GetComponent[game.PositionComp](g.state.World, id)
-		if !ok {
-			continue
-		}
-		bc, ok := ecs.GetComponent[game.BuildingComp](g.state.World, id)
-		if !ok || bc.Type == core.Tree {
-			continue
-		}
-		r, gr, b := uint8(0xFF), uint8(0xFF), uint8(0x00)
-		if bc.Type == core.Harbor {
-			r, gr, b = 0xFF, 0x00, 0x00
-		}
-		o.Rects = append(o.Rects, render.ScreenRect{
-			X: g.minimap.X + float64(pos.X)*scaleX,
-			Y: g.minimap.Y + float64(pos.Y)*scaleY,
-			W: math.Max(scaleX*float64(bc.Width), 2),
-			H: math.Max(scaleY*float64(bc.Height), 2),
-			R: r, G: gr, B: b, A: 0xFF,
-		})
-	}
-	return o
+		}},
+	})
+	width, height := g.minimapImage.Size()
+	op := &ebiten.DrawImageOptions{Filter: ebiten.FilterLinear}
+	op.GeoM.Scale(g.minimap.W/float64(width), g.minimap.H/float64(height))
+	op.GeoM.Translate(g.minimap.X, g.minimap.Y)
+	screen.DrawImage(g.minimapImage, op)
 }
 
 func (g *Game) updateUICapture() {
@@ -1876,6 +1835,8 @@ func main() {
 	originalSave := flag.String("gam", "", "original Anno 1602 .gam/.szs savegame or scenario path to load")
 	validateGam := flag.Bool("validate-gam", false, "validate original savegame import and atlas frames without opening a window")
 	debugInfiniteResources := flag.Bool("debug-infinite-resources", false, "keep every producer supplied and drained so production animations run without a resource-transport chain")
+	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile while the renderer loop runs")
+	cpuProfileDelay := flag.Duration("cpuprofile-delay", 0, "delay CPU profiling until renderer warmup completes")
 	renderer := flag.String("renderer", "ebiten", "renderer: ebiten|raylib (raylib requires an rgfw-enabled build)")
 	tilesetFlag := flag.String("tileset", "gfx", "tileset / zoom level: gfx (large 64x32), mgfx (medium 32x16), sgfx (small 16x8)")
 	flag.Parse()
@@ -1900,6 +1861,8 @@ func main() {
 			OriginalSave:           *originalSave,
 			DebugInfiniteResources: *debugInfiniteResources,
 			Tileset:                tileset,
+			CPUProfile:             *cpuProfile,
+			CPUProfileDelay:        *cpuProfileDelay,
 		}); err != nil {
 			log.Fatal(err)
 		}
@@ -1925,6 +1888,11 @@ func main() {
 		uiBackend:    uiBackend,
 		textureCache: imguiebiten.NewCache(),
 	}
+	stopCPUProfile, err := profileutil.StartCPU(*cpuProfile, *cpuProfileDelay)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer stopCPUProfile()
 	if err := ebiten.RunGame(viewport); err != nil {
 		log.Fatal(err)
 	}

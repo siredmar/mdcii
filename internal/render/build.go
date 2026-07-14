@@ -39,6 +39,7 @@ type SceneBuilder struct {
 	state      *game.GameState
 	index      map[tileKey][]buildingEntry
 	indexDirty bool
+	scene      Scene
 }
 
 // NewSceneBuilder returns a builder bound to a GameState.
@@ -52,12 +53,13 @@ func (b *SceneBuilder) Invalidate() { b.indexDirty = true }
 
 // Build produces the actor Scene for the given camera and shadow state.
 func (b *SceneBuilder) Build(cam Camera, shadow Shadower) *Scene {
-	scene := &Scene{Camera: cam}
-	scene.Items = append(scene.Items, b.buildings(cam, shadow)...)
-	scene.Items = append(scene.Items, b.ships(shadow)...)
-	scene.Items = append(scene.Items, b.fieldWorkers(shadow)...)
-	scene.Items = append(scene.Items, b.carts(shadow)...)
-	return scene
+	b.scene.Camera = cam
+	b.scene.Items = b.scene.Items[:0]
+	b.scene.Items = b.buildings(b.scene.Items, cam, shadow)
+	b.scene.Items = b.ships(b.scene.Items, shadow)
+	b.scene.Items = b.fieldWorkers(b.scene.Items, shadow)
+	b.scene.Items = b.carts(b.scene.Items, shadow)
+	return &b.scene
 }
 
 func (b *SceneBuilder) ensureIndex() {
@@ -114,7 +116,7 @@ func (b *SceneBuilder) isRoad(id ecs.EntityID, bc *game.BuildingComp) bool {
 	return ok
 }
 
-func (b *SceneBuilder) buildings(cam Camera, shadow Shadower) []DrawItem {
+func (b *SceneBuilder) buildings(items []DrawItem, cam Camera, shadow Shadower) []DrawItem {
 	b.ensureIndex()
 	m := b.state.Map
 	rot := cam.Rotation
@@ -122,7 +124,6 @@ func (b *SceneBuilder) buildings(cam Camera, shadow Shadower) []DrawItem {
 	minVX, maxVX, minVY, maxVY := renderplan.VisibleViewTileRangeWithMargin(
 		cam.X, cam.Y, cam.Zoom, viewW, viewH, cam.ScreenW, cam.ScreenH, renderplan.SpriteCullMargin)
 
-	items := make([]DrawItem, 0, 512)
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
 			mx, my := renderplan.ViewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
@@ -175,10 +176,9 @@ func (b *SceneBuilder) buildingItem(entry buildingEntry, cam Camera, shadow Shad
 	}
 }
 
-func (b *SceneBuilder) ships(shadow Shadower) []DrawItem {
+func (b *SceneBuilder) ships(items []DrawItem, shadow Shadower) []DrawItem {
 	world := b.state.World
 	ids := world.Query("game.ShipComp", "game.WorldPosComp")
-	items := make([]DrawItem, 0, len(ids))
 	for _, id := range ids {
 		wp, ok := ecs.GetComponent[game.WorldPosComp](world, id)
 		if !ok {
@@ -197,10 +197,9 @@ func (b *SceneBuilder) ships(shadow Shadower) []DrawItem {
 	return items
 }
 
-func (b *SceneBuilder) fieldWorkers(shadow Shadower) []DrawItem {
+func (b *SceneBuilder) fieldWorkers(items []DrawItem, shadow Shadower) []DrawItem {
 	world := b.state.World
 	ids := world.Query("game.FieldWorkerComp", "game.WorldPosComp")
-	items := make([]DrawItem, 0, len(ids))
 	for _, id := range ids {
 		wp, ok := ecs.GetComponent[game.WorldPosComp](world, id)
 		if !ok {
@@ -227,10 +226,9 @@ func (b *SceneBuilder) fieldWorkers(shadow Shadower) []DrawItem {
 	return items
 }
 
-func (b *SceneBuilder) carts(shadow Shadower) []DrawItem {
+func (b *SceneBuilder) carts(items []DrawItem, shadow Shadower) []DrawItem {
 	world := b.state.World
 	ids := world.Query("game.CartComp", "game.WorldPosComp")
-	items := make([]DrawItem, 0, len(ids))
 	for _, id := range ids {
 		cart, ok := ecs.GetComponent[game.CartComp](world, id)
 		if !ok || cart.State == game.CartIdle {

@@ -20,8 +20,9 @@ import (
 
 // Backend draws a render.Scene onto an ebiten target using the sprite atlas.
 type Backend struct {
-	atlas  *gfx.SpriteAtlas
-	target *ebiten.Image
+	atlas     *gfx.SpriteAtlas
+	target    *ebiten.Image
+	drawables []resolved
 }
 
 // New returns an ebiten backend bound to a sprite atlas. Set the per-frame
@@ -56,7 +57,7 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 	rs := cam.Zoom
 
 	// Resolve + cull first so the sort only touches drawable items.
-	drawables := make([]resolved, 0, len(scene.Items))
+	drawables := b.drawables[:0]
 	for i := range scene.Items {
 		it := &scene.Items[i]
 		switch it.Kind {
@@ -68,6 +69,7 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 			drawables = append(drawables, resolved{item: it})
 		}
 	}
+	b.drawables = drawables
 
 	sort.SliceStable(drawables, func(i, j int) bool {
 		return renderplan.DrawBefore(

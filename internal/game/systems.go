@@ -339,44 +339,46 @@ func (gs *GameState) syncOriginalProductionAnimationFrame(id ecs.EntityID, prod 
 }
 
 func (gs *GameState) UpdateBuildingAnimations(dt float64) {
-	if gs.animTimers == nil {
-		gs.animTimers = make(map[ecs.EntityID]*buildingAnimTimer)
+	if gs.animationTimersDirty {
+		gs.rebuildBuildingAnimationTimers()
 	}
-	ids := gs.World.QueryUnsorted("game.BuildingAnimationComp", "game.BuildingVisualComp")
-	for _, id := range ids {
-		timer := gs.animTimers[id]
-		if timer == nil {
-			vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
-			if !ok {
-				continue
-			}
-			duration := vis.AnimationFrameDuration
-			if duration <= 0 {
-				duration = defaultBuildingAnimationFrameDuration
-			}
-			timer = &buildingAnimTimer{duration: duration}
-			gs.animTimers[id] = timer
-		}
-
+	for index := range gs.animationTimers {
+		timer := &gs.animationTimers[index]
 		timer.elapsed += dt
 		if timer.elapsed < timer.duration {
-			// No frame boundary crossed this tick: skip the ECS read/write.
 			continue
 		}
-		advance := 0
-		for timer.elapsed >= timer.duration {
-			timer.elapsed -= timer.duration
-			advance++
-		}
+		advance := int(timer.elapsed / timer.duration)
+		timer.elapsed -= float64(advance) * timer.duration
 
-		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, timer.entity)
 		if !ok {
-			delete(gs.animTimers, id)
+			gs.animationTimersDirty = true
 			continue
 		}
 		vis.AnimationFrame += advance
-		gs.World.Set(id, *vis)
+		gs.World.Set(timer.entity, *vis)
 	}
+}
+
+func (gs *GameState) rebuildBuildingAnimationTimers() {
+	gs.animationTimers = gs.animationTimers[:0]
+	for _, id := range gs.World.QueryUnsorted("game.BuildingAnimationComp", "game.BuildingVisualComp") {
+		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+		if !ok {
+			continue
+		}
+		duration := vis.AnimationFrameDuration
+		if duration <= 0 {
+			duration = defaultBuildingAnimationFrameDuration
+		}
+		gs.animationTimers = append(gs.animationTimers, buildingAnimTimer{entity: id, duration: duration})
+	}
+	gs.animationTimersDirty = false
+}
+
+func (gs *GameState) invalidateBuildingAnimationTimers() {
+	gs.animationTimersDirty = true
 }
 
 const defaultBuildingAnimationFrameDuration = 0.085
@@ -395,6 +397,7 @@ func (gs *GameState) EnsureFieldBackedTiles() {
 	}
 	gs.ensureImportedFieldBackedTiles()
 	gs.fieldBackedTilesNormalized = true
+	gs.growingFieldsInitialized = false
 	gs.InvalidateFieldTargets()
 }
 
@@ -692,7 +695,9 @@ func (gs *GameState) producerOutputResource(id ecs.EntityID) string {
 }
 
 func (gs *GameState) updateFieldGrowth(dt float64) {
-	for _, id := range gs.World.Query("game.FieldComp", "game.BuildingVisualComp") {
+	gs.ensureGrowingFieldIndex()
+	active := gs.growingFields[:0]
+	for _, id := range gs.growingFields {
 		field, ok := ecs.GetComponent[FieldComp](gs.World, id)
 		if !ok || field.Harvesting || field.Stage >= field.MaxStage {
 			continue
@@ -711,9 +716,32 @@ func (gs *GameState) updateFieldGrowth(dt float64) {
 			field.State = FieldReady
 			field.GrowthElapsed = 0
 			gs.enqueueReadyField(field.FarmID, id)
+		} else {
+			active = append(active, id)
 		}
 		gs.setFieldAnimationFrame(id, field.Stage)
 		ecs.SetComponent(gs.World, id, *field)
+	}
+	gs.growingFields = active
+}
+
+func (gs *GameState) ensureGrowingFieldIndex() {
+	if gs.growingFieldsInitialized {
+		return
+	}
+	gs.growingFields = gs.growingFields[:0]
+	for _, id := range gs.World.QueryUnsorted("game.FieldComp", "game.BuildingVisualComp") {
+		field, ok := ecs.GetComponent[FieldComp](gs.World, id)
+		if ok && !field.Harvesting && field.Stage < field.MaxStage {
+			gs.growingFields = append(gs.growingFields, id)
+		}
+	}
+	gs.growingFieldsInitialized = true
+}
+
+func (gs *GameState) trackGrowingField(id ecs.EntityID) {
+	if gs.growingFieldsInitialized && id != 0 {
+		gs.growingFields = append(gs.growingFields, id)
 	}
 }
 
@@ -983,6 +1011,7 @@ func (gs *GameState) updateFieldWorkers(dt float64) {
 				field.HarvestElapsed = 0
 				field.Harvesting = false
 				field.WorkerID = 0
+				gs.trackGrowingField(worker.FieldID)
 				gs.setFieldAnimationFrame(worker.FieldID, 0)
 				worker.State = FieldWorkerReturning
 			}
@@ -1112,9 +1141,12 @@ const cartMaxLoad = 10.0
 
 // UpdateCarts moves carts along roads between producers and their home buildings.
 func (gs *GameState) UpdateCarts(dt float64) {
-	gs.ensureProducerCollectors()
+	if gs.producerCollectorsDirty {
+		gs.ensureProducerCollectors()
+	}
 
 	ids := gs.World.Query("game.CartComp")
+	claimed := gs.claimedCartTargets(0)
 	for _, id := range ids {
 		cart, ok := ecs.GetComponent[CartComp](gs.World, id)
 		if !ok {
@@ -1122,7 +1154,10 @@ func (gs *GameState) UpdateCarts(dt float64) {
 		}
 
 		if cart.Kind == CartProducerCollector {
-			gs.updateProducerCollector(id, cart, dt)
+			gs.updateProducerCollectorWithClaims(id, cart, dt, claimed)
+			if cart.State != CartIdle && cart.TargetID != 0 {
+				claimed[cart.TargetID] = true
+			}
 			ecs.SetComponent(gs.World, id, *cart)
 			continue
 		}
@@ -1131,8 +1166,11 @@ func (gs *GameState) UpdateCarts(dt float64) {
 		case CartIdle:
 			// Prefer delivering a needed input to a starved, road-connected
 			// producer; otherwise collect finished goods.
-			if !gs.cartFindDelivery(id, cart) {
-				gs.cartFindProducer(id, cart)
+			if !gs.cartFindDeliveryWithClaims(cart, claimed) {
+				gs.cartFindProducerWithClaims(cart, claimed)
+			}
+			if cart.State != CartIdle && cart.TargetID != 0 {
+				claimed[cart.TargetID] = true
 			}
 		case CartGoingToProducer:
 			gs.cartMoveAlongPath(id, cart, dt)
@@ -1184,11 +1222,13 @@ func (gs *GameState) claimedCartTargets(excludeID ecs.EntityID) map[ecs.EntityID
 // output and routes the cart to it via the shortest road path between the two
 // buildings' footprints.
 func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
+	gs.cartFindProducerWithClaims(cart, gs.claimedCartTargets(cartID))
+}
+
+func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.EntityID]bool) {
 	if !gs.IsBuildingRoadConnected(cart.OwnerID) {
 		return
 	}
-
-	claimed := gs.claimedCartTargets(cartID)
 
 	prodIDs := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp")
 	for _, pid := range prodIDs {
@@ -1269,6 +1309,10 @@ func (gs *GameState) cartFindProducer(cartID ecs.EntityID, cart *CartComp) {
 // from island stock, and dispatches the cart to deliver it. Returns true when
 // a delivery job was assigned.
 func (gs *GameState) cartFindDelivery(cartID ecs.EntityID, cart *CartComp) bool {
+	return gs.cartFindDeliveryWithClaims(cart, gs.claimedCartTargets(cartID))
+}
+
+func (gs *GameState) cartFindDeliveryWithClaims(cart *CartComp, claimed map[ecs.EntityID]bool) bool {
 	if !gs.IsBuildingRoadConnected(cart.OwnerID) {
 		return false
 	}
@@ -1280,8 +1324,6 @@ func (gs *GameState) cartFindDelivery(cartID ecs.EntityID, cart *CartComp) bool 
 	if !ok {
 		return false
 	}
-
-	claimed := gs.claimedCartTargets(cartID)
 
 	prodIDs := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp")
 	for _, pid := range prodIDs {

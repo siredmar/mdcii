@@ -169,6 +169,8 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		gs.fieldBackedTilesNormalized = false
 		gs.InvalidateFieldTargets()
 	}
+	gs.invalidateBuildingAnimationTimers()
+	gs.producerCollectorsDirty = true
 
 	return id
 }
@@ -395,6 +397,7 @@ func (gs *GameState) PlaceField(x, y int) ecs.EntityID {
 		},
 		IslandComp{IslandID: islandID},
 	)
+	gs.trackGrowingField(id)
 	gs.InvalidateFieldTargets()
 	return id
 }
@@ -423,6 +426,7 @@ func (gs *GameState) PlaceCultivatedTree(x, y int) ecs.EntityID {
 		},
 		IslandComp{IslandID: islandID},
 	)
+	gs.trackGrowingField(id)
 	gs.InvalidateFieldTargets()
 	return id
 }
@@ -433,6 +437,8 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 		return
 	}
 	gs.InvalidateFieldTargets()
+	gs.invalidateBuildingAnimationTimers()
+	gs.producerCollectorsDirty = true
 
 	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
 	if !ok {

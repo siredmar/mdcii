@@ -54,6 +54,7 @@ func (gs *GameState) ensureProducerCollectors() {
 			},
 		)
 	}
+	gs.producerCollectorsDirty = false
 }
 
 // producerRadius returns the reach radius for a producer, falling back to a
@@ -197,9 +198,13 @@ func (gs *GameState) invalidateHubReach() {
 // it looks for an input its owner needs and a reachable source; then it walks
 // to the source, picks up the ware, returns, and deposits into the owner inbox.
 func (gs *GameState) updateProducerCollector(cartID ecs.EntityID, cart *CartComp, dt float64) {
+	gs.updateProducerCollectorWithClaims(cartID, cart, dt, gs.claimedCartTargets(cartID))
+}
+
+func (gs *GameState) updateProducerCollectorWithClaims(cartID ecs.EntityID, cart *CartComp, dt float64, claimed map[ecs.EntityID]bool) {
 	switch cart.State {
 	case CartIdle:
-		gs.collectorFindSource(cartID, cart)
+		gs.collectorFindSourceWithClaims(cart, claimed)
 	case CartFetchingInput:
 		gs.cartMoveAlongPath(cartID, cart, dt)
 		if cart.PathIdx >= len(cart.Path) {
@@ -216,6 +221,10 @@ func (gs *GameState) updateProducerCollector(cartID ecs.EntityID, cart *CartComp
 // collectorFindSource picks a needed input ware and a road-connected, in-radius
 // source building that can supply it, then dispatches the collector.
 func (gs *GameState) collectorFindSource(cartID ecs.EntityID, cart *CartComp) {
+	gs.collectorFindSourceWithClaims(cart, gs.claimedCartTargets(cartID))
+}
+
+func (gs *GameState) collectorFindSourceWithClaims(cart *CartComp, claimed map[ecs.EntityID]bool) {
 	ownerProd, ok := ecs.GetComponent[OriginalProductionComp](gs.World, cart.OwnerID)
 	if !ok || len(ownerProd.Inputs) == 0 {
 		return
@@ -228,7 +237,6 @@ func (gs *GameState) collectorFindSource(cartID ecs.EntityID, cart *CartComp) {
 		return
 	}
 	radius := producerRadius(ownerProd)
-	claimed := gs.claimedCartTargets(cartID)
 
 	// Which inputs are short (inbox below one production cycle's worth).
 	for ware, need := range ownerProd.Inputs {

@@ -51,10 +51,11 @@ type GameState struct {
 	// load or import via RebuildRoadIndex.
 	roadIndex map[core.TileCoord]ecs.EntityID
 
-	// animTimers tracks continuous building-animation timing outside the ECS so
-	// UpdateBuildingAnimations only pays for a component read/write when a frame
-	// actually advances instead of every tick for every animated building.
-	animTimers map[ecs.EntityID]*buildingAnimTimer
+	// animationTimers is a compact index of continuously animated visuals. The
+	// component query is rebuilt only after world mutations, not every frame.
+	animationTimers         []buildingAnimTimer
+	animationTimersDirty    bool
+	producerCollectorsDirty bool
 
 	// hubReach caches, per hub building, the set of road tiles reachable from
 	// that hub's footprint. Used to decide which producers a hub's carts can
@@ -64,6 +65,8 @@ type GameState struct {
 
 	fieldBackedTilesNormalized bool
 	fieldTargetIndexDirty      bool
+	growingFields              []ecs.EntityID
+	growingFieldsInitialized   bool
 }
 
 type FieldConfig struct {
@@ -84,6 +87,7 @@ type FieldConfig struct {
 // buildingAnimTimer holds the per-building elapsed accumulator and cached frame
 // duration for time-based (continuous) sprite animations.
 type buildingAnimTimer struct {
+	entity   ecs.EntityID
 	elapsed  float64
 	duration float64
 }
@@ -101,13 +105,15 @@ func NewGameState(gameMap *mapgen.GameMap) *GameState {
 // NewGameStateWithOptions creates a new game state from a map.
 func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *GameState {
 	gs := &GameState{
-		World:                 ecs.NewWorld(),
-		Map:                   gameMap,
-		BuildingVisuals:       DefaultBuildingVisualCatalog(),
-		FieldConfig:           DefaultFieldConfig(),
-		Islands:               make(map[int]*IslandInfo),
-		roadIndex:             make(map[core.TileCoord]ecs.EntityID),
-		fieldTargetIndexDirty: true,
+		World:                   ecs.NewWorld(),
+		Map:                     gameMap,
+		BuildingVisuals:         DefaultBuildingVisualCatalog(),
+		FieldConfig:             DefaultFieldConfig(),
+		Islands:                 make(map[int]*IslandInfo),
+		roadIndex:               make(map[core.TileCoord]ecs.EntityID),
+		fieldTargetIndexDirty:   true,
+		animationTimersDirty:    true,
+		producerCollectorsDirty: true,
 	}
 
 	gs.IslandIDs = make([][]int, gameMap.Height)

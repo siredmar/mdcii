@@ -24,9 +24,10 @@ import (
 // (rl.BeginDrawing/EndDrawing) is owned by the caller's loop; DrawScene only
 // issues draw calls for the world.
 type Backend struct {
-	atlas    *atlas.TextureAtlas
-	textures []rl.Texture2D
-	uploaded bool
+	atlas     *atlas.TextureAtlas
+	textures  []rl.Texture2D
+	drawables []resolved
+	uploaded  bool
 }
 
 // New returns a raylib backend bound to a raw texture atlas.
@@ -102,7 +103,7 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 	cam := scene.Camera
 
 	// Resolve building sprites; keep ships/markers as-is.
-	drawables := make([]resolved, 0, len(scene.Items))
+	drawables := b.drawables[:0]
 	for i := range scene.Items {
 		it := &scene.Items[i]
 		switch it.Kind {
@@ -114,6 +115,7 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 			drawables = append(drawables, resolved{item: it})
 		}
 	}
+	b.drawables = drawables
 	sort.SliceStable(drawables, func(i, j int) bool {
 		return renderplan.DrawBefore(
 			drawables[i].item.Depth, drawables[i].item.Layer,

@@ -269,14 +269,19 @@ func Run(opts Options) error {
 		imguiraylib.RaylibBackendFlagsResizable,
 	)
 	uiBackend.SetBgColor(imgui.NewVec4(0.07, 0.10, 0.14, 1))
+	stopCPUProfile, err := profileutil.StartCPU(opts.CPUProfile, opts.CPUProfileDelay)
+	if err != nil {
+		return fmt.Errorf("start CPU profile: %w", err)
+	}
+	defer stopCPUProfile()
 	uiBackend.CreateWindow("mdcii-raylib", screenW, screenH)
-	defer rl.CloseWindow()
-	defer a.backend.Unload()
-	defer a.unloadMinimapTexture()
 
 	uiBackend.SetAfterCreateContextHook(func() {
 		a.ensureRenderTexture(uiBackend)
 		a.ensureMinimapTexture()
+	})
+	uiBackend.SetBeforeDestroyContextHook(func() {
+		a.releaseGraphicsResources(uiBackend)
 	})
 	uiBackend.SetBeforeImGuiRenderHook(func() {
 		a.renderGame(uiBackend)
@@ -299,11 +304,6 @@ func Run(opts Options) error {
 		a.state.UpdateCarts(dt)
 		a.state.UpdateShips(dt)
 	})
-	stopCPUProfile, err := profileutil.StartCPU(opts.CPUProfile, opts.CPUProfileDelay)
-	if err != nil {
-		return fmt.Errorf("start CPU profile: %w", err)
-	}
-	defer stopCPUProfile()
 	uiBackend.Run(func() {
 		a.imguiViewport = imguiview.Draw(imguiview.Frame{
 			Texture: a.imguiTexture,
@@ -311,11 +311,18 @@ func Run(opts Options) error {
 			OnReset: a.resetCamera,
 		})
 	})
+	return nil
+}
+
+func (a *app) releaseGraphicsResources(uiBackend *imguiraylib.RaylibBackend) {
 	if a.renderTexture.Texture.Width > 0 {
 		uiBackend.DeleteTexture(a.imguiTexture)
 		rl.UnloadRenderTexture(a.renderTexture)
+		a.renderTexture = rl.RenderTexture2D{}
+		a.imguiTexture = imgui.TextureRef{}
 	}
-	return nil
+	a.unloadMinimapTexture()
+	a.backend.Unload()
 }
 
 func (a *app) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {

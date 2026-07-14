@@ -14,6 +14,9 @@ import (
 	"sort"
 	"time"
 
+	imguibackend "github.com/AllenDang/cimgui-go/backend"
+	imguiraylib "github.com/AllenDang/cimgui-go/backend/raylibbackend"
+	"github.com/AllenDang/cimgui-go/imgui"
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	"github.com/siredmar/mdcii-engine/internal/atlascache"
@@ -27,6 +30,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/render/raylibbackend"
 	"github.com/siredmar/mdcii-engine/internal/renderplan"
 	"github.com/siredmar/mdcii-engine/internal/ui/gameui"
+	"github.com/siredmar/mdcii-engine/internal/ui/imguiview"
 	"github.com/siredmar/mdcii-engine/internal/ui/immediate"
 	"github.com/siredmar/mdcii-engine/internal/ui/raylibui"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
@@ -77,6 +81,10 @@ type app struct {
 	debugSelectedField  ecs.EntityID
 	debugSelectedProd   ecs.EntityID
 	uiMouse             bool
+
+	imguiTexture  imgui.TextureRef
+	imguiViewport imguiview.State
+	renderTexture rl.RenderTexture2D
 }
 
 type screenBounds struct {
@@ -99,9 +107,24 @@ func (a *app) camera() render.Camera {
 }
 
 func (a *app) cursorOnUI(cam render.Camera) bool {
-	m := rl.GetMousePosition()
 	a.updateUICapture(cam)
+	if !a.imguiViewport.Hovered || a.imguiViewport.ControlsHovered {
+		return true
+	}
+	m := a.viewportMouse()
 	return a.uiMouse || a.pointOnUI(float64(m.X), float64(m.Y), cam)
+}
+
+func (a *app) viewportMouse() rl.Vector2 {
+	m := rl.GetMousePosition()
+	if a.imguiViewport.ImageSize.X <= 0 || a.imguiViewport.ImageSize.Y <= 0 {
+		return m
+	}
+	width, height := currentScreenSize()
+	return rl.Vector2{
+		X: (m.X - a.imguiViewport.ImagePos.X) * float32(width) / a.imguiViewport.ImageSize.X,
+		Y: (m.Y - a.imguiViewport.ImagePos.Y) * float32(height) / a.imguiViewport.ImageSize.Y,
+	}
 }
 
 func (a *app) pointOnUI(x, y float64, cam render.Camera) bool {
@@ -232,14 +255,28 @@ func main() {
 	a.camX = cx - float64(screenW)/2
 	a.camY = cy - float64(screenH)/2
 
-	rl.SetConfigFlags(rl.FlagWindowResizable | rl.FlagVsyncHint)
-	rl.InitWindow(screenW, screenH, "mdcii-raylib")
-	rl.SetTargetFPS(60)
+	uiBackend := imguiraylib.NewRaylibBackend()
+	if _, err := imguibackend.CreateBackend[imguiraylib.RaylibBackendFlags](uiBackend); err != nil {
+		log.Fatal(err)
+	}
+	uiBackend.SetConfigFlags(
+		imguiraylib.RaylibBackendFlagsVsyncHint,
+		imguiraylib.RaylibBackendFlagsResizable,
+	)
+	uiBackend.SetBgColor(imgui.NewVec4(0.07, 0.10, 0.14, 1))
+	uiBackend.CreateWindow("mdcii-raylib", screenW, screenH)
 	defer rl.CloseWindow()
 	defer a.backend.Unload()
 
+	uiBackend.SetAfterCreateContextHook(func() {
+		a.ensureRenderTexture(uiBackend)
+	})
+	uiBackend.SetBeforeImGuiRenderHook(func() {
+		a.renderGame(uiBackend)
+	})
+
 	last := time.Now()
-	for !rl.WindowShouldClose() {
+	uiBackend.SetBeforeRenderHook(func() {
 		now := time.Now()
 		dt := now.Sub(last).Seconds()
 		last = now
@@ -254,20 +291,61 @@ func main() {
 		a.state.UpdateBuildingAnimations(dt)
 		a.state.UpdateCarts(dt)
 		a.state.UpdateShips(dt)
-
-		cam := a.camera()
-		rl.BeginDrawing()
-		rl.ClearBackground(rl.NewColor(0x11, 0x22, 0x33, 0xFF))
-		a.backend.DrawTerrain(a.state.Map, cam)
-		scene := a.builder.Build(cam, a)
-		if item, ok := a.buildPreviewItem(cam); ok {
-			scene.Items = append(scene.Items, item)
-		}
-		a.backend.DrawScene(scene)
-		a.drawStatusPanel(cam)
-		a.backend.DrawOverlay(a.overlay(cam))
-		rl.EndDrawing()
+	})
+	uiBackend.Run(func() {
+		a.imguiViewport = imguiview.Draw(imguiview.Frame{
+			Texture: a.imguiTexture,
+			FlipV:   true,
+			OnReset: a.resetCamera,
+		})
+	})
+	if a.renderTexture.Texture.Width > 0 {
+		uiBackend.DeleteTexture(a.imguiTexture)
+		rl.UnloadRenderTexture(a.renderTexture)
 	}
+}
+
+func (a *app) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {
+	width, height := currentScreenSize()
+	if width <= 0 || height <= 0 {
+		return
+	}
+	if int(a.renderTexture.Texture.Width) == width && int(a.renderTexture.Texture.Height) == height {
+		return
+	}
+	oldTexture := a.renderTexture
+	oldRef := a.imguiTexture
+	newTexture := rl.LoadRenderTexture(int32(width), int32(height))
+	newRef := uiBackend.CreateTextureFromTexture2D(newTexture.Texture)
+	if oldTexture.Texture.Width > 0 {
+		uiBackend.DeleteTexture(oldRef)
+		rl.UnloadRenderTexture(oldTexture)
+	}
+	a.renderTexture = newTexture
+	a.imguiTexture = newRef
+}
+
+func (a *app) renderGame(uiBackend *imguiraylib.RaylibBackend) {
+	a.ensureRenderTexture(uiBackend)
+	rl.BeginTextureMode(a.renderTexture)
+	rl.ClearBackground(rl.NewColor(0x11, 0x22, 0x33, 0xFF))
+	cam := a.camera()
+	a.backend.DrawTerrain(a.state.Map, cam)
+	scene := a.builder.Build(cam, a)
+	if item, ok := a.buildPreviewItem(cam); ok {
+		scene.Items = append(scene.Items, item)
+	}
+	a.backend.DrawScene(scene)
+	a.drawStatusPanel(cam)
+	a.backend.DrawOverlay(a.overlay(cam))
+	rl.EndTextureMode()
+}
+
+func (a *app) resetCamera() {
+	cx, cy := iso.TileToScreen(a.state.Map.Width/2, a.state.Map.Height/2, 0)
+	width, height := currentScreenSize()
+	a.camX = cx - float64(width)/2
+	a.camY = cy - float64(height)/2
 }
 
 func (a *app) handleInput(dt float64) {
@@ -375,7 +453,11 @@ func (a *app) updateUICapture(cam render.Camera) {
 }
 
 func (a *app) buildUIFrame(cam render.Camera) (immediate.DrawData, bool) {
-	return gameui.BuildFrame(raylibui.InputFrame(cam.ScreenW, cam.ScreenH, 0), gameui.Frame{
+	input := raylibui.InputFrame(cam.ScreenW, cam.ScreenH, 0)
+	m := a.viewportMouse()
+	input.MouseX = float64(m.X)
+	input.MouseY = float64(m.Y)
+	return gameui.BuildFrame(input, gameui.Frame{
 		Status: a.statusPanel(),
 	})
 }
@@ -503,7 +585,7 @@ func (a *app) enterBuildMode(btype core.BuildingType) {
 
 func (a *app) cursorMapTile() (tx, ty int, worldX, worldY float64) {
 	cam := a.camera()
-	m := rl.GetMousePosition()
+	m := a.viewportMouse()
 	worldX = (float64(m.X)-float64(cam.ScreenW)/2*(1-cam.Zoom))/cam.Zoom + cam.X
 	worldY = (float64(m.Y)-float64(cam.ScreenH)/2*(1-cam.Zoom))/cam.Zoom + cam.Y
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)

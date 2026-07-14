@@ -3,6 +3,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"image/color"
@@ -11,6 +12,10 @@ import (
 	"os"
 	"sort"
 	"time"
+
+	imguibackend "github.com/AllenDang/cimgui-go/backend"
+	imguiebiten "github.com/AllenDang/cimgui-go/backend/ebiten-backend"
+	"github.com/AllenDang/cimgui-go/imgui"
 
 	"github.com/siredmar/mdcii-engine/internal/atlascache"
 	"github.com/siredmar/mdcii-engine/internal/core"
@@ -26,6 +31,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/ui"
 	"github.com/siredmar/mdcii-engine/internal/ui/ebitenui"
 	"github.com/siredmar/mdcii-engine/internal/ui/gameui"
+	"github.com/siredmar/mdcii-engine/internal/ui/imguiview"
 	"github.com/siredmar/mdcii-engine/internal/ui/immediate"
 	animations "github.com/siredmar/mdcii-engine/pkg/texture/animations"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
@@ -53,6 +59,8 @@ type Game struct {
 	panel   *ui.Panel
 	status  gameui.StatusPanel
 	uiMouse bool
+
+	imguiViewport imguiview.State
 
 	// Rendering seam: a backend-neutral scene builder feeds the active Renderer
 	// backend. Terrain is a backend-specific cached pass (see internal/render).
@@ -108,6 +116,61 @@ type Game struct {
 	radiusMaxX   float64
 	radiusMaxY   float64
 	radiusR2     float64
+}
+
+type gameViewport struct {
+	game         *Game
+	uiBackend    *imguiebiten.EbitenBackend
+	textureCache imguiebiten.TextureCache
+	image        *ebiten.Image
+	texture      imgui.TextureRef
+	textureID    imgui.TextureID
+}
+
+func (v *gameViewport) Update() error {
+	v.uiBackend.BeginFrame()
+	v.game.imguiViewport = imguiview.Draw(imguiview.Frame{
+		Texture: v.texture,
+		OnReset: v.game.resetCamera,
+	})
+	v.uiBackend.EndFrame()
+	return v.game.Update()
+}
+
+func (v *gameViewport) Draw(screen *ebiten.Image) {
+	v.image.Clear()
+	v.game.Draw(v.image)
+	screen.Fill(color.RGBA{R: 0x11, G: 0x22, B: 0x33, A: 0xff})
+	imgui.Render()
+	imguiebiten.Render(screen, imgui.CurrentDrawData(), v.textureCache, ebiten.FilterLinear)
+}
+
+func (v *gameViewport) Layout(outsideWidth, outsideHeight int) (int, int) {
+	width, height := v.LayoutF(float64(outsideWidth), float64(outsideHeight))
+	return int(width), int(height)
+}
+
+func (v *gameViewport) LayoutF(outsideWidth, outsideHeight float64) (float64, float64) {
+	width, height := v.game.LayoutF(outsideWidth, outsideHeight)
+	v.uiBackend.Layout(int(width), int(height))
+	v.resize(int(width), int(height))
+	return width, height
+}
+
+func (v *gameViewport) resize(width, height int) {
+	if v.image != nil {
+		currentWidth, currentHeight := v.image.Size()
+		if currentWidth == width && currentHeight == height {
+			return
+		}
+	}
+
+	v.image = ebiten.NewImage(width, height)
+	if v.textureID == 0 {
+		v.textureID = imgui.TextureID(v.textureCache.NextId())
+		v.texture = *imgui.NewTextureRefTextureID(v.textureID)
+	}
+	v.textureCache.SetTexture(v.textureID, v.image)
 }
 
 type debugOverlayLayer int
@@ -428,13 +491,13 @@ func (g *Game) Update() error {
 	// Camera drag with middle mouse / right mouse
 	if inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonMiddle) || inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight) {
 		g.dragging = true
-		g.dragStartX, g.dragStartY = ebiten.CursorPosition()
+		g.dragStartX, g.dragStartY = g.viewportCursor()
 		g.dragCamX = g.camX
 		g.dragCamY = g.camY
 	}
 	if g.dragging {
 		if ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight) {
-			mx, my := ebiten.CursorPosition()
+			mx, my := g.viewportCursor()
 			g.camX = g.dragCamX - float64(mx-g.dragStartX)/g.renderScale()
 			g.camY = g.dragCamY - float64(my-g.dragStartY)/g.renderScale()
 		} else {
@@ -514,7 +577,10 @@ func (g *Game) Update() error {
 }
 
 func (g *Game) isMouseOnUI() bool {
-	mx, my := ebiten.CursorPosition()
+	if !g.imguiViewport.Hovered || g.imguiViewport.ControlsHovered {
+		return true
+	}
+	mx, my := g.viewportCursor()
 	fx, fy := float64(mx), float64(my)
 
 	if g.uiMouse {
@@ -531,8 +597,18 @@ func (g *Game) isMouseOnUI() bool {
 	return false
 }
 
-func (g *Game) handleWorldClick() {
+func (g *Game) viewportCursor() (int, int) {
 	mx, my := ebiten.CursorPosition()
+	if g.imguiViewport.ImageSize.X <= 0 || g.imguiViewport.ImageSize.Y <= 0 {
+		return mx, my
+	}
+	x := (float64(mx) - float64(g.imguiViewport.ImagePos.X)) * float64(g.screenW) / float64(g.imguiViewport.ImageSize.X)
+	y := (float64(my) - float64(g.imguiViewport.ImagePos.Y)) * float64(g.screenH) / float64(g.imguiViewport.ImageSize.Y)
+	return int(x), int(y)
+}
+
+func (g *Game) handleWorldClick() {
+	mx, my := g.viewportCursor()
 	// Convert screen position to world position (view space), then to map coords
 	worldX := float64(mx)/g.renderScale() + g.camX
 	worldY := float64(my)/g.renderScale() + g.camY
@@ -684,7 +760,7 @@ func (g *Game) debugEntityCoversTile(id ecs.EntityID, tx, ty int) bool {
 }
 
 func (g *Game) cursorMapTile() (int, int) {
-	mx, my := ebiten.CursorPosition()
+	mx, my := g.viewportCursor()
 	worldX := float64(mx)/g.renderScale() + g.camX
 	worldY := float64(my)/g.renderScale() + g.camY
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
@@ -712,7 +788,7 @@ func (g *Game) updateStatusPanel() {
 		}
 	}
 
-	mx, my := ebiten.CursorPosition()
+	mx, my := g.viewportCursor()
 	worldX := float64(mx)/g.renderScale() + g.camX
 	worldY := float64(my)/g.renderScale() + g.camY
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
@@ -841,7 +917,7 @@ func (g *Game) drawBuildPreview(screen *ebiten.Image, cam render.Camera) {
 		return
 	}
 
-	mx, my := ebiten.CursorPosition()
+	mx, my := g.viewportCursor()
 	worldX := float64(mx)/g.renderScale() + g.camX
 	worldY := float64(my)/g.renderScale() + g.camY
 	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
@@ -966,7 +1042,7 @@ func (g *Game) computeRadiusOverlay() {
 	var minX, minY, maxX, maxY, radius float64
 	switch {
 	case g.state.Mode == game.ModeBuild && !g.isMouseOnUI():
-		mx, my := ebiten.CursorPosition()
+		mx, my := g.viewportCursor()
 		worldX := float64(mx)/g.renderScale() + g.camX
 		worldY := float64(my)/g.renderScale() + g.camY
 		vx, vy := iso.ScreenToTile(worldX, worldY, 0)
@@ -1620,7 +1696,15 @@ func (g *Game) minimapOverlay(cam render.Camera) *render.Overlay {
 }
 
 func (g *Game) updateUICapture() {
-	_, g.uiMouse = g.buildUIFrame(ebitenui.InputFrame(g.screenW, g.screenH, 0))
+	_, g.uiMouse = g.buildUIFrame(g.uiInputFrame(g.screenW, g.screenH))
+}
+
+func (g *Game) uiInputFrame(screenW, screenH int) immediate.InputFrame {
+	frame := ebitenui.InputFrame(screenW, screenH, 0)
+	mx, my := g.viewportCursor()
+	frame.MouseX = float64(mx)
+	frame.MouseY = float64(my)
+	return frame
 }
 
 func (g *Game) buildUIFrame(input immediate.InputFrame) (immediate.DrawData, bool) {
@@ -1628,8 +1712,14 @@ func (g *Game) buildUIFrame(input immediate.InputFrame) (immediate.DrawData, boo
 }
 
 func (g *Game) drawStatusPanel(screen *ebiten.Image, cam render.Camera) {
-	draw, _ := g.buildUIFrame(ebitenui.InputFrame(cam.ScreenW, cam.ScreenH, 0))
+	draw, _ := g.buildUIFrame(g.uiInputFrame(cam.ScreenW, cam.ScreenH))
 	ebitenui.New().Draw(screen, draw)
+}
+
+func (g *Game) resetCamera() {
+	cx, cy := iso.TileToScreen(g.state.Map.Width/2, g.state.Map.Height/2, 0)
+	g.camX = cx - float64(g.screenW)/2/g.renderScale()
+	g.camY = cy - float64(g.screenH)/2/g.renderScale()
 }
 
 func (g *Game) panelOverlay(cam render.Camera) *render.Overlay {
@@ -1800,8 +1890,6 @@ func main() {
 		return
 	}
 
-	ebiten.SetWindowSize(defaultScreenW, defaultScreenH)
-	ebiten.SetWindowTitle("Isometric City Builder - Anno 1602 Style")
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 
 	g := NewGame(GameOptions{
@@ -1811,7 +1899,17 @@ func main() {
 		Tileset:                tileset,
 	})
 
-	if err := ebiten.RunGame(g); err != nil {
+	uiBackend := imguiebiten.NewEbitenBackend()
+	if _, err := imguibackend.CreateBackend(uiBackend); err != nil && !errors.Is(err, imguibackend.CExposerError) {
+		log.Fatal(err)
+	}
+	uiBackend.CreateWindow("Isometric City Builder - Anno 1602 Style", defaultScreenW, defaultScreenH)
+	viewport := &gameViewport{
+		game:         g,
+		uiBackend:    uiBackend,
+		textureCache: imguiebiten.NewCache(),
+	}
+	if err := ebiten.RunGame(viewport); err != nil {
 		log.Fatal(err)
 	}
 }

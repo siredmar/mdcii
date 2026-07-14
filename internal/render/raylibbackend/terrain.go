@@ -11,21 +11,65 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/renderplan"
 )
 
-// tileColor maps a terrain tile type to a flat fill color. The raylib backend
-// draws terrain as solid isometric diamonds (it has no ebiten tile textures),
-// which is sufficient to place buildings/actors correctly in the 2D view.
+// tileColor matches the generated tiles in gfx.SpriteAtlas.
 func tileColor(t mapgen.TileType) rl.Color {
 	switch t {
 	case mapgen.TileWater:
-		return rl.NewColor(0x1A, 0x55, 0x8A, 0xFF)
+		return rl.NewColor(0x1A, 0x5C, 0x9C, 0xFF)
 	case mapgen.TileSand:
-		return rl.NewColor(0xC8, 0xB8, 0x6A, 0xFF)
+		return rl.NewColor(0xC2, 0xA6, 0x4E, 0xFF)
 	case mapgen.TileForest:
-		return rl.NewColor(0x24, 0x66, 0x36, 0xFF)
+		fallthrough
 	case mapgen.TileGrass:
-		return rl.NewColor(0x58, 0x9B, 0x4A, 0xFF)
+		return rl.NewColor(0x4A, 0x7C, 0x3F, 0xFF)
 	default:
 		return rl.NewColor(0x20, 0x20, 0x20, 0xFF)
+	}
+}
+
+func drawTerrainTile(t mapgen.TileType, topX, topY, zoom float64, tileWidth, tileHeight int) {
+	hw := float64(tileWidth) / 2
+	hh := float64(tileHeight) / 2
+	top := rl.NewVector2(float32(topX), float32(topY))
+	right := rl.NewVector2(float32(topX+hw*zoom), float32(topY+hh*zoom))
+	bottom := rl.NewVector2(float32(topX), float32(topY+2*hh*zoom))
+	left := rl.NewVector2(float32(topX-hw*zoom), float32(topY+hh*zoom))
+	color := tileColor(t)
+	rl.DrawTriangle(top, bottom, right, color)
+	rl.DrawTriangle(top, left, bottom, color)
+
+	point := func(x, y float64) rl.Vector2 {
+		return rl.NewVector2(float32(topX+x*zoom), float32(topY+y*zoom))
+	}
+	switch t {
+	case mapgen.TileWater:
+		for index := 0; index < 2; index++ {
+			y := float64(10 + index*10)
+			rl.DrawLineEx(
+				point(-12+float64(index*5), y),
+				point(8-float64(index*3), y+1),
+				float32(0.7*zoom),
+				rl.NewColor(0x33, 0x88, 0xCC, 0x80),
+			)
+		}
+	case mapgen.TileSand:
+		for index := 0; index < 4; index++ {
+			rl.DrawCircleV(
+				point(-12+float64(index*7), float64(12+(index%2)*6)),
+				float32(0.8*zoom),
+				rl.NewColor(0xD0, 0xB8, 0x60, 0x60),
+			)
+		}
+	case mapgen.TileForest, mapgen.TileGrass:
+		for index := 0; index < 3; index++ {
+			y := float64(8 + index*8)
+			rl.DrawLineEx(
+				point(-10+float64(index*3), y),
+				point(8-float64(index*2), y+2),
+				float32(0.5*zoom),
+				rl.NewColor(0x55, 0x8C, 0x4F, 0x60),
+			)
+		}
 	}
 }
 
@@ -39,24 +83,13 @@ func (b *Backend) DrawTerrain(m *mapgen.GameMap, cam render.Camera) {
 	minVX, maxVX, minVY, maxVY := renderplan.VisibleViewTileRangeWithMargin(
 		cam.X, cam.Y, zoom, viewW, viewH, cam.ScreenW, cam.ScreenH, renderplan.TerrainCullMargin)
 
-	hw := float64(cam.TileWidth) / 2
-	hh := float64(cam.TileHeight) / 2
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
 			mx, my := renderplan.ViewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
 			sx, sy := iso.TileToScreen(vx, vy, 0)
-			// Diamond apex (top) in world space; the four corners follow the
-			// same layout as the ebiten terrain quad.
 			topX := raylibScreen(sx, cam.X, zoom, cam.ScreenW)
 			topY := raylibScreen(sy, cam.Y, zoom, cam.ScreenH)
-			clr := tileColor(m.GetTile(mx, my))
-			top := rl.NewVector2(float32(topX), float32(topY))
-			right := rl.NewVector2(float32(topX+hw*zoom), float32(topY+hh*zoom))
-			bottom := rl.NewVector2(float32(topX), float32(topY+2*hh*zoom))
-			left := rl.NewVector2(float32(topX-hw*zoom), float32(topY+hh*zoom))
-			// Two triangles: (top,right,bottom) and (top,bottom,left), wound CCW.
-			rl.DrawTriangle(top, bottom, right, clr)
-			rl.DrawTriangle(top, left, bottom, clr)
+			drawTerrainTile(m.GetTile(mx, my), topX, topY, zoom, cam.TileWidth, cam.TileHeight)
 		}
 	}
 }

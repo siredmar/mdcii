@@ -328,6 +328,9 @@ func (a *app) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {
 func (a *app) renderGame(uiBackend *imguiraylib.RaylibBackend) {
 	a.ensureRenderTexture(uiBackend)
 	rl.BeginTextureMode(a.renderTexture)
+	rl.DisableDepthTest()
+	rl.DisableBackfaceCulling()
+	rl.BeginBlendMode(rl.BlendAlpha)
 	rl.ClearBackground(rl.NewColor(0x11, 0x22, 0x33, 0xFF))
 	cam := a.camera()
 	a.backend.DrawTerrain(a.state.Map, cam)
@@ -338,6 +341,7 @@ func (a *app) renderGame(uiBackend *imguiraylib.RaylibBackend) {
 	a.backend.DrawScene(scene)
 	a.drawStatusPanel(cam)
 	a.backend.DrawOverlay(a.overlay(cam))
+	rl.EndBlendMode()
 	rl.EndTextureMode()
 }
 

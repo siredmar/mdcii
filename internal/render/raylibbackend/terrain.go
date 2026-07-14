@@ -1,4 +1,4 @@
-//go:build raylib
+//go:build rgfw
 
 package raylibbackend
 

@@ -1,4 +1,4 @@
-//go:build raylib
+//go:build rgfw
 
 // Package raylibbackend is the raylib implementation of render.Renderer. It is
 // ebiten-free: building sprites are resolved directly from the raw texture

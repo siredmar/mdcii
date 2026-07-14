@@ -17,6 +17,7 @@ import (
 	imguiebiten "github.com/AllenDang/cimgui-go/backend/ebiten-backend"
 	"github.com/AllenDang/cimgui-go/imgui"
 
+	"github.com/siredmar/mdcii-engine/internal/app/raylibapp"
 	"github.com/siredmar/mdcii-engine/internal/atlascache"
 	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
@@ -1875,6 +1876,7 @@ func main() {
 	originalSave := flag.String("gam", "", "original Anno 1602 .gam/.szs savegame or scenario path to load")
 	validateGam := flag.Bool("validate-gam", false, "validate original savegame import and atlas frames without opening a window")
 	debugInfiniteResources := flag.Bool("debug-infinite-resources", false, "keep every producer supplied and drained so production animations run without a resource-transport chain")
+	renderer := flag.String("renderer", "ebiten", "renderer: ebiten|raylib (raylib requires an rgfw-enabled build)")
 	tilesetFlag := flag.String("tileset", "gfx", "tileset / zoom level: gfx (large 64x32), mgfx (medium 32x16), sgfx (small 16x8)")
 	flag.Parse()
 
@@ -1882,9 +1884,23 @@ func main() {
 	if !ok {
 		log.Fatalf("invalid -tileset %q: must be one of gfx, mgfx, sgfx", *tilesetFlag)
 	}
+	if *renderer != "ebiten" && *renderer != "raylib" {
+		log.Fatalf("invalid -renderer %q: must be one of ebiten, raylib", *renderer)
+	}
 
 	if *validateGam {
 		if err := validateOriginalSavegame(*originalGameDir, *originalSave, tileset); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
+	if *renderer == "raylib" {
+		if err := raylibapp.Run(raylibapp.Options{
+			OriginalGameDir:        *originalGameDir,
+			OriginalSave:           *originalSave,
+			DebugInfiniteResources: *debugInfiniteResources,
+			Tileset:                tileset,
+		}); err != nil {
 			log.Fatal(err)
 		}
 		return

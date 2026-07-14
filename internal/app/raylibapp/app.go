@@ -1,14 +1,8 @@
-//go:build raylib
+//go:build rgfw
 
-// Command mdcii-raylib runs the game with the raylib rendering backend. It
-// shares the exact same core (internal/game, internal/ecs) and scene builder
-// (internal/render) as the ebiten binary — only the renderer differs. Build:
-//
-//	go build -tags raylib ./cmd/mdcii-raylib
-package main
+package raylibapp
 
 import (
-	"flag"
 	"fmt"
 	"log"
 	"sort"
@@ -207,40 +201,42 @@ func selectedBuildingBounds(cam render.Camera) screenBounds {
 	}
 }
 
-func main() {
-	gameDir := flag.String("anno-dir", "/home/armin/games/anno1602", "original Anno 1602 installation directory")
-	savePath := flag.String("gam", "", "original .gam savegame to load")
-	tilesetFlag := flag.String("tileset", "gfx", "tileset: gfx|mgfx|sgfx")
-	flag.Parse()
+type Options struct {
+	OriginalGameDir        string
+	OriginalSave           string
+	DebugInfiniteResources bool
+	Tileset                core.Tileset
+}
 
-	tileset, ok := core.ParseTileset(*tilesetFlag)
-	if !ok {
-		log.Fatalf("unknown tileset %q", *tilesetFlag)
+func Run(opts Options) error {
+	if opts.Tileset == "" {
+		opts.Tileset = core.TilesetGfx
 	}
-	core.SetTileset(tileset)
+	core.SetTileset(opts.Tileset)
 
-	atlasObj, err := atlascache.LoadTextureAtlas(tileset, *gameDir)
+	atlasObj, err := atlascache.LoadTextureAtlas(opts.Tileset, opts.OriginalGameDir)
 	if err != nil {
-		log.Fatalln("load atlas:", err)
+		return fmt.Errorf("load atlas: %w", err)
 	}
-	catalog, err := originalsave.LoadBuildingCatalog(*gameDir)
+	catalog, err := originalsave.LoadBuildingCatalog(opts.OriginalGameDir)
 	if err != nil {
-		log.Fatalln("load building catalog:", err)
+		return fmt.Errorf("load building catalog: %w", err)
 	}
 	originalsave.ApplyBuildingRadii(catalog)
 
 	var state *game.GameState
-	if *savePath != "" {
+	if opts.OriginalSave != "" {
 		state, err = originalsave.LoadGameStateWithCatalog(originalsave.Options{
-			GameDir: *gameDir, GamPath: *savePath,
+			GameDir: opts.OriginalGameDir, GamPath: opts.OriginalSave,
 		}, catalog)
 		if err != nil {
-			log.Fatalln("load savegame:", err)
+			return fmt.Errorf("load savegame: %w", err)
 		}
 	} else {
 		state = game.NewGameState(mapgen.GenerateMap(mapSize, mapSize, time.Now().UnixNano()))
 	}
 	originalsave.ApplyFieldConfig(state, catalog)
+	state.DebugInfiniteResources = opts.DebugInfiniteResources
 	configureBuildingVisuals(state, hasDrawableAtlasID(atlasObj))
 	state.EnsureStartingShip()
 
@@ -257,7 +253,7 @@ func main() {
 
 	uiBackend := imguiraylib.NewRaylibBackend()
 	if _, err := imguibackend.CreateBackend[imguiraylib.RaylibBackendFlags](uiBackend); err != nil {
-		log.Fatal(err)
+		return fmt.Errorf("create ImGui backend: %w", err)
 	}
 	uiBackend.SetConfigFlags(
 		imguiraylib.RaylibBackendFlagsVsyncHint,
@@ -303,6 +299,7 @@ func main() {
 		uiBackend.DeleteTexture(a.imguiTexture)
 		rl.UnloadRenderTexture(a.renderTexture)
 	}
+	return nil
 }
 
 func (a *app) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {

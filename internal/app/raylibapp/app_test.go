@@ -1,6 +1,6 @@
-//go:build raylib
+//go:build rgfw
 
-package main
+package raylibapp
 
 import (
 	"image"

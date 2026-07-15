@@ -28,3 +28,26 @@ func TestNewClassifiesOnlyLandAndWater(t *testing.T) {
 		t.Fatal("RGBA conversion changed the land color")
 	}
 }
+
+func TestTileAt(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		x, y          float32
+		width, height int
+		wantX, wantY  int
+		wantOK        bool
+	}{
+		{name: "top left", width: 100, height: 50, wantOK: true},
+		{name: "center", x: 0.5, y: 0.5, width: 100, height: 50, wantX: 50, wantY: 25, wantOK: true},
+		{name: "bottom right edge", x: 1, y: 1, width: 100, height: 50, wantX: 99, wantY: 49, wantOK: true},
+		{name: "clamped", x: -1, y: 2, width: 100, height: 50, wantY: 49, wantOK: true},
+		{name: "empty", x: 0.5, y: 0.5},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			gotX, gotY, gotOK := TileAt(test.x, test.y, test.width, test.height)
+			if gotX != test.wantX || gotY != test.wantY || gotOK != test.wantOK {
+				t.Fatalf("TileAt = (%d,%d,%v), want (%d,%d,%v)", gotX, gotY, gotOK, test.wantX, test.wantY, test.wantOK)
+			}
+		})
+	}
+}

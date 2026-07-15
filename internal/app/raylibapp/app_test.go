@@ -39,3 +39,24 @@ func TestHasDrawableAtlasIDRequiresUsableFrame(t *testing.T) {
 		t.Fatalf("valid atlas id reported not drawable")
 	}
 }
+
+func TestShellRenderSizeUsesGameRegionAndDeviceScale(t *testing.T) {
+	for _, test := range []struct {
+		name                  string
+		windowWidth           int
+		windowHeight          int
+		deviceScale           float32
+		wantWidth, wantHeight int
+	}{
+		{name: "standard", windowWidth: 1280, windowHeight: 720, deviceScale: 1, wantWidth: 1020, wantHeight: 678},
+		{name: "hidpi", windowWidth: 1280, windowHeight: 720, deviceScale: 2, wantWidth: 2040, wantHeight: 1356},
+		{name: "invalid scale", windowWidth: 1280, windowHeight: 720, wantWidth: 1020, wantHeight: 678},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			width, height := shellRenderSize(test.windowWidth, test.windowHeight, test.deviceScale)
+			if width != test.wantWidth || height != test.wantHeight {
+				t.Fatalf("shell render size = %dx%d, want %dx%d", width, height, test.wantWidth, test.wantHeight)
+			}
+		})
+	}
+}

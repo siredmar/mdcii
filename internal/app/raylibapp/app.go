@@ -79,11 +79,14 @@ type app struct {
 	debugSelectedProd   ecs.EntityID
 	uiMouse             bool
 
-	imguiTexture   imgui.TextureRef
-	imguiViewport  imguiview.State
-	renderTexture  rl.RenderTexture2D
-	minimapTexture rl.Texture2D
-	drawTerrain    bool
+	imguiTexture           imgui.TextureRef
+	imguiViewport          imguiview.State
+	renderTexture          rl.RenderTexture2D
+	minimapTexture         rl.Texture2D
+	minimapImguiTexture    imgui.TextureRef
+	hasMinimapImguiTexture bool
+	renderDeviceScale      float32
+	drawTerrain            bool
 }
 
 type screenBounds struct {
@@ -95,9 +98,13 @@ func (b screenBounds) contains(x, y float64) bool {
 }
 
 func (a *app) camera() render.Camera {
-	screenW, screenH := currentScreenSize()
+	screenW, screenH := a.renderSize()
+	deviceScale := a.renderDeviceScale
+	if deviceScale <= 0 {
+		deviceScale = 1
+	}
 	return render.Camera{
-		X: a.camX, Y: a.camY, Zoom: a.zoom,
+		X: a.camX, Y: a.camY, Zoom: a.zoom * float64(deviceScale),
 		Rotation:   a.state.Rotation,
 		TileWidth:  core.TileWidth,
 		TileHeight: core.TileHeight,
@@ -105,13 +112,26 @@ func (a *app) camera() render.Camera {
 	}
 }
 
-func (a *app) cursorOnUI(cam render.Camera) bool {
-	a.updateUICapture(cam)
-	if !a.imguiViewport.Hovered || a.imguiViewport.ControlsHovered {
-		return true
+func (a *app) renderSize() (int, int) {
+	width := int(a.renderTexture.Texture.Width)
+	height := int(a.renderTexture.Texture.Height)
+	if width > 0 && height > 0 {
+		return width, height
 	}
-	m := a.viewportMouse()
-	return a.uiMouse || a.pointOnUI(float64(m.X), float64(m.Y), cam)
+	windowWidth, windowHeight := currentScreenSize()
+	return shellRenderSize(windowWidth, windowHeight, currentDeviceScale())
+}
+
+func (a *app) cursorOnUI(render.Camera) bool {
+	return !a.mouseOverGameViewport()
+}
+
+func (a *app) mouseOverGameViewport() bool {
+	mouse := rl.GetMousePosition()
+	windowWidth, windowHeight := currentScreenSize()
+	layout := imguiview.CalculateShellLayout(float32(windowWidth), float32(windowHeight), 1)
+	return mouse.X >= layout.Game.X && mouse.X <= layout.Game.X+layout.Game.Width &&
+		mouse.Y >= layout.Game.Y && mouse.Y <= layout.Game.Y+layout.Game.Height
 }
 
 func (a *app) viewportMouse() rl.Vector2 {
@@ -119,7 +139,7 @@ func (a *app) viewportMouse() rl.Vector2 {
 	if a.imguiViewport.ImageSize.X <= 0 || a.imguiViewport.ImageSize.Y <= 0 {
 		return m
 	}
-	width, height := currentScreenSize()
+	width, height := a.renderSize()
 	return rl.Vector2{
 		X: (m.X - a.imguiViewport.ImagePos.X) * float32(width) / a.imguiViewport.ImageSize.X,
 		Y: (m.Y - a.imguiViewport.ImagePos.Y) * float32(height) / a.imguiViewport.ImageSize.Y,
@@ -278,7 +298,7 @@ func Run(opts Options) error {
 
 	uiBackend.SetAfterCreateContextHook(func() {
 		a.ensureRenderTexture(uiBackend)
-		a.ensureMinimapTexture()
+		a.ensureMinimapTexture(uiBackend)
 	})
 	uiBackend.SetBeforeDestroyContextHook(func() {
 		a.releaseGraphicsResources(uiBackend)
@@ -305,11 +325,25 @@ func Run(opts Options) error {
 		a.state.UpdateShips(dt)
 	})
 	uiBackend.Run(func() {
-		a.imguiViewport = imguiview.Draw(imguiview.Frame{
-			Texture: a.imguiTexture,
-			FlipV:   true,
+		status := a.statusPanel()
+		state := imguiview.Draw(imguiview.Frame{
+			Texture:        a.imguiTexture,
+			MinimapTexture: a.minimapImguiTexture,
+			HasMinimap:     a.hasMinimapImguiTexture,
+			FlipV:          true,
+			Shell:          true,
+			Scale:          1,
+			StatusText: fmt.Sprintf(
+				"Ready  |  Treasury: 18,500  |  Population: %d  |  Zoom: %.2fx  |  Raylib renderer",
+				status.Population,
+				a.zoom,
+			),
 			OnReset: a.resetCamera,
 		})
+		if state.MinimapClicked {
+			a.warpToMinimap(state.MinimapX, state.MinimapY)
+		}
+		a.imguiViewport = state
 	})
 	return nil
 }
@@ -321,18 +355,29 @@ func (a *app) releaseGraphicsResources(uiBackend *imguiraylib.RaylibBackend) {
 		a.renderTexture = rl.RenderTexture2D{}
 		a.imguiTexture = imgui.TextureRef{}
 	}
+	if a.hasMinimapImguiTexture {
+		uiBackend.DeleteTexture(a.minimapImguiTexture)
+		a.minimapImguiTexture = imgui.TextureRef{}
+		a.hasMinimapImguiTexture = false
+	}
 	a.unloadMinimapTexture()
 	a.backend.Unload()
 }
 
 func (a *app) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {
-	width, height := currentScreenSize()
+	windowWidth, windowHeight := currentScreenSize()
+	deviceScale := currentDeviceScale()
+	width, height := shellRenderSize(windowWidth, windowHeight, deviceScale)
 	if width <= 0 || height <= 0 {
 		return
 	}
-	if int(a.renderTexture.Texture.Width) == width && int(a.renderTexture.Texture.Height) == height {
+	if int(a.renderTexture.Texture.Width) == width && int(a.renderTexture.Texture.Height) == height && a.renderDeviceScale == deviceScale {
 		return
 	}
+	hadTexture := a.renderTexture.Texture.Width > 0
+	oldCamera := a.camera()
+	centerX := oldCamera.X + float64(oldCamera.ScreenW)/2/oldCamera.Zoom
+	centerY := oldCamera.Y + float64(oldCamera.ScreenH)/2/oldCamera.Zoom
 	oldTexture := a.renderTexture
 	oldRef := a.imguiTexture
 	newTexture := rl.LoadRenderTexture(int32(width), int32(height))
@@ -343,6 +388,14 @@ func (a *app) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {
 	}
 	a.renderTexture = newTexture
 	a.imguiTexture = newRef
+	a.renderDeviceScale = deviceScale
+	if hadTexture {
+		newCamera := a.camera()
+		a.camX = centerX - float64(newCamera.ScreenW)/2/newCamera.Zoom
+		a.camY = centerY - float64(newCamera.ScreenH)/2/newCamera.Zoom
+	} else {
+		a.centerCameraOnMapTile(a.state.Map.Width/2, a.state.Map.Height/2)
+	}
 }
 
 func (a *app) renderGame(uiBackend *imguiraylib.RaylibBackend) {
@@ -353,6 +406,7 @@ func (a *app) renderGame(uiBackend *imguiraylib.RaylibBackend) {
 	rl.BeginBlendMode(rl.BlendAlpha)
 	rl.ClearBackground(rl.NewColor(0x11, 0x22, 0x33, 0xFF))
 	cam := a.camera()
+	a.backend.DrawDeepWater(cam)
 	if a.drawTerrain {
 		a.backend.DrawTerrain(a.state.Map, cam)
 	}
@@ -361,18 +415,32 @@ func (a *app) renderGame(uiBackend *imguiraylib.RaylibBackend) {
 		scene.Items = append(scene.Items, item)
 	}
 	a.backend.DrawScene(scene)
-	a.drawStatusPanel(cam)
-	a.drawMinimap(cam)
 	a.backend.DrawOverlay(a.overlay(cam))
 	rl.EndBlendMode()
 	rl.EndTextureMode()
 }
 
 func (a *app) resetCamera() {
-	cx, cy := iso.TileToScreen(a.state.Map.Width/2, a.state.Map.Height/2, 0)
-	width, height := currentScreenSize()
-	a.camX = cx - float64(width)/2
-	a.camY = cy - float64(height)/2
+	a.centerCameraOnMapTile(a.state.Map.Width/2, a.state.Map.Height/2)
+}
+
+func (a *app) warpToMinimap(normalizedX, normalizedY float32) {
+	mapWidth, mapHeight := a.state.Map.Width, a.state.Map.Height
+	tileX, tileY, ok := minimapimage.TileAt(normalizedX, normalizedY, mapWidth, mapHeight)
+	if !ok {
+		return
+	}
+	a.centerCameraOnMapTile(tileX, tileY)
+}
+
+func (a *app) centerCameraOnMapTile(tileX, tileY int) {
+	mapWidth, mapHeight := a.state.Map.Width, a.state.Map.Height
+	viewX, viewY := iso.RotateTile(tileX, tileY, mapWidth, mapHeight, (4-a.state.Rotation)%4)
+	worldX, worldY := iso.TileToScreen(viewX, viewY, 0)
+	worldY += float64(core.TileHeight) / 2
+	cam := a.camera()
+	a.camX = worldX - float64(cam.ScreenW)/2/cam.Zoom
+	a.camY = worldY - float64(cam.ScreenH)/2/cam.Zoom
 }
 
 func (a *app) handleInput(dt float64) {
@@ -976,7 +1044,6 @@ func (a *app) appendTargetableFieldHighlights(o *render.Overlay) {
 }
 
 func (a *app) drawMinimap(cam render.Camera) {
-	a.ensureMinimapTexture()
 	if !rl.IsTextureValid(a.minimapTexture) {
 		return
 	}
@@ -993,8 +1060,12 @@ func (a *app) drawMinimap(cam render.Camera) {
 	rl.DrawText("map", int32(x), int32(y+minimapSize+8), 12, rl.White)
 }
 
-func (a *app) ensureMinimapTexture() {
+func (a *app) ensureMinimapTexture(uiBackend *imguiraylib.RaylibBackend) {
 	if rl.IsTextureValid(a.minimapTexture) || a.minimap == nil || a.minimap.Width <= 0 || a.minimap.Height <= 0 {
+		if rl.IsTextureValid(a.minimapTexture) && !a.hasMinimapImguiTexture {
+			a.minimapImguiTexture = uiBackend.CreateTextureFromTexture2D(a.minimapTexture)
+			a.hasMinimapImguiTexture = true
+		}
 		return
 	}
 	imageData := rl.GenImageColor(a.minimap.Width, a.minimap.Height, rl.Blank)
@@ -1004,6 +1075,8 @@ func (a *app) ensureMinimapTexture() {
 		rl.UpdateTexture(a.minimapTexture, a.minimap.Pixels)
 		rl.SetTextureFilter(a.minimapTexture, rl.FilterBilinear)
 		rl.SetTextureWrap(a.minimapTexture, rl.WrapClamp)
+		a.minimapImguiTexture = uiBackend.CreateTextureFromTexture2D(a.minimapTexture)
+		a.hasMinimapImguiTexture = true
 	}
 }
 
@@ -1398,6 +1471,30 @@ func currentScreenSize() (int, int) {
 		h = screenH
 	}
 	return w, h
+}
+
+func currentDeviceScale() float32 {
+	scale := rl.GetWindowScaleDPI().X
+	if scale <= 0 {
+		return 1
+	}
+	return scale
+}
+
+func shellRenderSize(windowWidth, windowHeight int, deviceScale float32) (int, int) {
+	if deviceScale <= 0 {
+		deviceScale = 1
+	}
+	layout := imguiview.CalculateShellLayout(float32(windowWidth), float32(windowHeight), 1)
+	width := int(layout.Game.Width*deviceScale + 0.5)
+	height := int(layout.Game.Height*deviceScale + 0.5)
+	if width < 1 {
+		width = 1
+	}
+	if height < 1 {
+		height = 1
+	}
+	return width, height
 }
 
 // hasDrawableAtlasID builds an atlas-id predicate from the raw texture atlas

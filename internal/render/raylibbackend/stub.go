@@ -15,4 +15,6 @@ func (*Backend) EnsureTextures() {}
 
 func (*Backend) Unload() {}
 
+func (*Backend) DrawDeepWater(render.Camera) {}
+
 func (*Backend) DrawOverlay(*render.Overlay) {}

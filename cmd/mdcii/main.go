@@ -55,12 +55,13 @@ const (
 )
 
 type Game struct {
-	state   *game.GameState
-	atlas   *gfx.SpriteAtlas
-	minimap *ui.Minimap
-	panel   *ui.Panel
-	status  gameui.StatusPanel
-	uiMouse bool
+	state      *game.GameState
+	atlas      *gfx.SpriteAtlas
+	minimap    *ui.Minimap
+	panel      *ui.Panel
+	status     gameui.StatusPanel
+	uiMouse    bool
+	imguiShell bool
 
 	imguiViewport imguiview.State
 
@@ -123,20 +124,37 @@ type Game struct {
 }
 
 type gameViewport struct {
-	game         *Game
-	uiBackend    *imguiebiten.EbitenBackend
-	textureCache imguiebiten.TextureCache
-	image        *ebiten.Image
-	texture      imgui.TextureRef
-	textureID    imgui.TextureID
+	game             *Game
+	uiBackend        *imguiebiten.EbitenBackend
+	textureCache     imguiebiten.TextureCache
+	image            *ebiten.Image
+	texture          imgui.TextureRef
+	textureID        imgui.TextureID
+	minimapTexture   imgui.TextureRef
+	minimapTextureID imgui.TextureID
 }
 
 func (v *gameViewport) Update() error {
 	v.uiBackend.BeginFrame()
-	v.game.imguiViewport = imguiview.Draw(imguiview.Frame{
-		Texture: v.texture,
+	v.ensureMinimapTexture()
+	state := imguiview.Draw(imguiview.Frame{
+		Texture:        v.texture,
+		MinimapTexture: v.minimapTexture,
+		HasMinimap:     v.minimapTextureID != 0,
+		Shell:          true,
+		Scale:          float32(v.game.uiScale),
+		StatusText: fmt.Sprintf(
+			"Ready  |  Treasury: 18,500  |  Population: %d  |  Zoom: %.2fx  |  Ebiten renderer",
+			v.game.status.Population,
+			v.game.zoom,
+		),
 		OnReset: v.game.resetCamera,
 	})
+	if state.MinimapClicked {
+		v.game.warpToMinimap(state.MinimapX, state.MinimapY)
+	}
+	v.game.imguiViewport = state
+	v.resizeGame(imageDimension(state.ImageSize.X), imageDimension(state.ImageSize.Y))
 	v.uiBackend.EndFrame()
 	return v.game.Update()
 }
@@ -157,8 +175,18 @@ func (v *gameViewport) Layout(outsideWidth, outsideHeight int) (int, int) {
 func (v *gameViewport) LayoutF(outsideWidth, outsideHeight float64) (float64, float64) {
 	width, height := v.game.LayoutF(outsideWidth, outsideHeight)
 	v.uiBackend.Layout(int(width), int(height))
-	v.resize(int(width), int(height))
+	layout := imguiview.CalculateShellLayout(float32(width), float32(height), float32(v.game.uiScale))
+	v.resizeGame(imageDimension(layout.Game.Width), imageDimension(layout.Game.Height))
+	v.ensureMinimapTexture()
 	return width, height
+}
+
+func (v *gameViewport) resizeGame(width, height int) {
+	if width <= 0 || height <= 0 {
+		return
+	}
+	v.resize(width, height)
+	v.game.resizeViewport(width, height)
 }
 
 func (v *gameViewport) resize(width, height int) {
@@ -175,6 +203,22 @@ func (v *gameViewport) resize(width, height int) {
 		v.texture = *imgui.NewTextureRefTextureID(v.textureID)
 	}
 	v.textureCache.SetTexture(v.textureID, v.image)
+}
+
+func (v *gameViewport) ensureMinimapTexture() {
+	if v.minimapTextureID != 0 || v.game.minimapImage == nil {
+		return
+	}
+	v.minimapTextureID = imgui.TextureID(v.textureCache.NextId())
+	v.minimapTexture = *imgui.NewTextureRefTextureID(v.minimapTextureID)
+	v.textureCache.SetTexture(v.minimapTextureID, v.game.minimapImage)
+}
+
+func imageDimension(value float32) int {
+	if value < 1 {
+		return 1
+	}
+	return int(value + 0.5)
 }
 
 type debugOverlayLayer int
@@ -250,6 +294,7 @@ func NewGame(opts GameOptions) *Game {
 		buildMenuTypes: originalsave.BuildMenuTypesFromCatalog(catalog),
 		minimapImage:   ebiten.NewImageFromImage(minimapimage.New(state.Map).RGBA()),
 		drawTerrain:    opts.OriginalSave == "",
+		imguiShell:     true,
 		// Physical framebuffer defaults before the first LayoutF; scale 1 keeps the
 		// scale-1.0 path identical to the pre-DPI behavior.
 		screenW: defaultScreenW,
@@ -266,7 +311,7 @@ func NewGame(opts GameOptions) *Game {
 	// terrain pass. Swapping backend here (e.g. raylib) is the only change
 	// needed to render with a different graphics library.
 	g.sceneBuilder = render.NewSceneBuilder(state)
-	g.backend = ebitenbackend.New(atlas)
+	g.backend = ebitenbackend.New(atlas, atlasObj)
 	g.terrain = ebitenbackend.NewTerrainRenderer(state.Map, g.backend)
 	g.markBuildingRenderIndexDirty()
 
@@ -586,6 +631,9 @@ func (g *Game) isMouseOnUI() bool {
 	if !g.imguiViewport.Hovered || g.imguiViewport.ControlsHovered {
 		return true
 	}
+	if g.imguiShell {
+		return false
+	}
 	mx, my := g.viewportCursor()
 	fx, fy := float64(mx), float64(my)
 
@@ -817,18 +865,21 @@ func (g *Game) Draw(screen *ebiten.Image) {
 
 	g.computeRadiusOverlay()
 	cam := g.camera()
+	g.backend.SetTarget(screen)
+	g.backend.DrawDeepWater(cam)
 	if g.drawTerrain {
 		g.terrain.Draw(screen, cam)
 	}
-	g.backend.SetTarget(screen)
 	g.backend.DrawScene(g.sceneBuilder.Build(cam, g))
 	g.drawBuildPreview(screen, cam)
 	g.drawRadiusOverlay(cam)
 	g.drawDebugWorldOverlay(cam)
 
-	g.drawStatusPanel(screen, cam)
-	g.backend.DrawOverlay(g.panelOverlay(cam))
-	g.drawMinimap(screen, cam)
+	if !g.imguiShell {
+		g.drawStatusPanel(screen, cam)
+		g.backend.DrawOverlay(g.panelOverlay(cam))
+		g.drawMinimap(screen, cam)
+	}
 
 	// Selected ship info
 	g.drawShipInfo(cam)
@@ -1656,6 +1707,10 @@ func (g *Game) drawMinimap(screen *ebiten.Image, cam render.Camera) {
 }
 
 func (g *Game) updateUICapture() {
+	if g.imguiShell {
+		g.uiMouse = false
+		return
+	}
 	_, g.uiMouse = g.buildUIFrame(g.uiInputFrame(g.screenW, g.screenH))
 }
 
@@ -1680,6 +1735,19 @@ func (g *Game) resetCamera() {
 	cx, cy := iso.TileToScreen(g.state.Map.Width/2, g.state.Map.Height/2, 0)
 	g.camX = cx - float64(g.screenW)/2/g.renderScale()
 	g.camY = cy - float64(g.screenH)/2/g.renderScale()
+}
+
+func (g *Game) warpToMinimap(normalizedX, normalizedY float32) {
+	mapWidth, mapHeight := g.state.Map.Width, g.state.Map.Height
+	tileX, tileY, ok := minimapimage.TileAt(normalizedX, normalizedY, mapWidth, mapHeight)
+	if !ok {
+		return
+	}
+	viewX, viewY := iso.RotateTile(tileX, tileY, mapWidth, mapHeight, (4-g.state.Rotation)%4)
+	worldX, worldY := iso.TileToScreen(viewX, viewY, 0)
+	worldY += float64(core.TileHeight) / 2
+	g.camX = worldX - float64(g.screenW)/2/g.renderScale()
+	g.camY = worldY - float64(g.screenH)/2/g.renderScale()
 }
 
 func (g *Game) panelOverlay(cam render.Camera) *render.Overlay {
@@ -1728,34 +1796,39 @@ func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
 	return outsideWidth, outsideHeight
 }
 
-// LayoutF makes the framebuffer physical-resolution: it returns the outside
-// (device-independent) size multiplied by the OS device scale factor, so the
-// GPU no longer upscales a low-res logical buffer (that upscale was the "not
-// crispy" symptom). uiScale is folded into renderScale(), which keeps the
-// visible world span and the apparent size of on-screen elements identical to
-// scale 1.0 while sprites render into native pixels. Called every frame, so it
-// tracks a window dragged between monitors with different scale factors.
+// LayoutF makes the window framebuffer physical-resolution. The ImGui shell
+// separately sizes the game render target to its content region.
 func (g *Game) LayoutF(outsideWidth, outsideHeight float64) (float64, float64) {
 	s := ebiten.Monitor().DeviceScaleFactor()
 	if s <= 0 {
 		s = 1
 	}
-	g.uiScale = s
-	g.screenW = int(outsideWidth * s)
-	g.screenH = int(outsideHeight * s)
-
-	// Rebuild UI geometry when the scale changes (monitor move / first frame) so
-	// panels and the minimap keep their apparent size and stay under the physical
-	// cursor.
-	if s != g.lastUIScale {
-		g.lastUIScale = s
-		g.minimap = ui.NewMinimap(float64(g.screenW)-(160+10)*s, 10*s, 160*s, 160*s)
-		g.buildPanel()
-		log.Printf("LayoutF: outside=%.0fx%.0f dip, deviceScale=%.3f, framebuffer=%dx%d px",
-			outsideWidth, outsideHeight, s, g.screenW, g.screenH)
+	if s != g.uiScale || g.lastUIScale < 0 {
+		log.Printf("LayoutF: outside=%.0fx%.0f dip, deviceScale=%.3f, framebuffer=%.0fx%.0f px",
+			outsideWidth, outsideHeight, s, outsideWidth*s, outsideHeight*s)
 	}
-
+	g.uiScale = s
 	return outsideWidth * s, outsideHeight * s
+}
+
+func (g *Game) resizeViewport(width, height int) {
+	if width <= 0 || height <= 0 || (width == g.screenW && height == g.screenH && g.uiScale == g.lastUIScale) {
+		return
+	}
+	oldScale := g.zoom * g.lastUIScale
+	if oldScale <= 0 {
+		oldScale = g.renderScale()
+	}
+	centerX := g.camX + float64(g.screenW)/2/oldScale
+	centerY := g.camY + float64(g.screenH)/2/oldScale
+	g.screenW = width
+	g.screenH = height
+	g.lastUIScale = g.uiScale
+	newScale := g.renderScale()
+	g.camX = centerX - float64(width)/2/newScale
+	g.camY = centerY - float64(height)/2/newScale
+	g.minimap = ui.NewMinimap(float64(width)-(160+10)*g.uiScale, 10*g.uiScale, 160*g.uiScale, 160*g.uiScale)
+	g.buildPanel()
 }
 
 func validateOriginalSavegame(gameDir, savePath string, tileset core.Tileset) error {

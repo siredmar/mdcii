@@ -8,7 +8,6 @@
 package raylibbackend
 
 import (
-	"image/color"
 	"sort"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
@@ -25,6 +24,7 @@ import (
 // issues draw calls for the world.
 type Backend struct {
 	atlas     *atlas.TextureAtlas
+	deepWater *deepWaterRenderer
 	textures  []rl.Texture2D
 	drawables []resolved
 	uploaded  bool
@@ -32,7 +32,7 @@ type Backend struct {
 
 // New returns a raylib backend bound to a raw texture atlas.
 func New(atlasObj *atlas.TextureAtlas) *Backend {
-	return &Backend{atlas: atlasObj}
+	return &Backend{atlas: atlasObj, deepWater: newDeepWaterRenderer(atlasObj)}
 }
 
 // EnsureTextures uploads the atlas sheets to the GPU once. Call after the
@@ -46,24 +46,8 @@ func (b *Backend) EnsureTextures() {
 		if sheet == nil {
 			continue
 		}
-		bnd := sheet.Bounds()
-		if bnd.Dx() <= 0 || bnd.Dy() <= 0 {
-			continue
-		}
-		pixels := make([]color.RGBA, bnd.Dx()*bnd.Dy())
-		idx := 0
-		for y := bnd.Min.Y; y < bnd.Max.Y; y++ {
-			for x := bnd.Min.X; x < bnd.Max.X; x++ {
-				r, g, bl, a := sheet.At(x, y).RGBA()
-				pixels[idx] = color.RGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(bl >> 8), A: uint8(a >> 8)}
-				idx++
-			}
-		}
-		imgData := rl.GenImageColor(bnd.Dx(), bnd.Dy(), rl.Blank)
-		tex := rl.LoadTextureFromImage(imgData)
-		rl.UnloadImage(imgData)
+		tex := loadTexture(sheet)
 		if rl.IsTextureValid(tex) {
-			rl.UpdateTexture(tex, pixels)
 			rl.SetTextureFilter(tex, rl.FilterPoint)
 			rl.SetTextureWrap(tex, rl.WrapClamp)
 		}
@@ -74,6 +58,7 @@ func (b *Backend) EnsureTextures() {
 
 // Unload releases GPU textures.
 func (b *Backend) Unload() {
+	b.deepWater.unload()
 	for _, t := range b.textures {
 		if rl.IsTextureValid(t) {
 			rl.UnloadTexture(t)
@@ -81,6 +66,10 @@ func (b *Backend) Unload() {
 	}
 	b.textures = nil
 	b.uploaded = false
+}
+
+func (b *Backend) DrawDeepWater(cam render.Camera) {
+	b.deepWater.draw(cam)
 }
 
 type resolved struct {

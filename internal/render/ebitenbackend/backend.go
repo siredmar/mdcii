@@ -15,24 +15,30 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/iso"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	"github.com/siredmar/mdcii-engine/internal/renderplan"
+	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
 	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
 )
 
 // Backend draws a render.Scene onto an ebiten target using the sprite atlas.
 type Backend struct {
 	atlas     *gfx.SpriteAtlas
+	deepWater *deepWaterRenderer
 	target    *ebiten.Image
 	drawables []resolved
 }
 
-// New returns an ebiten backend bound to a sprite atlas. Set the per-frame
-// target with SetTarget before calling DrawScene.
-func New(atlas *gfx.SpriteAtlas) *Backend {
-	return &Backend{atlas: atlas}
+// New returns an ebiten backend bound to the resolved and raw sprite atlases.
+// Set the per-frame target with SetTarget before drawing.
+func New(spriteAtlas *gfx.SpriteAtlas, atlasObj *atlas.TextureAtlas) *Backend {
+	return &Backend{atlas: spriteAtlas, deepWater: newDeepWaterRenderer(atlasObj)}
 }
 
 // SetTarget selects the image DrawScene renders into for this frame.
 func (b *Backend) SetTarget(target *ebiten.Image) { b.target = target }
+
+func (b *Backend) DrawDeepWater(cam render.Camera) {
+	b.deepWater.draw(b.target, cam)
+}
 
 // Tile returns a named programmatic terrain tile image (implements the
 // terrain renderer's tileImages source).

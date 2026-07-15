@@ -18,6 +18,25 @@ type Image struct {
 	Pixels []color.RGBA
 }
 
+func TileAt(normalizedX, normalizedY float32, width, height int) (int, int, bool) {
+	if width <= 0 || height <= 0 {
+		return 0, 0, false
+	}
+	x := min(int(clampUnit(normalizedX)*float32(width)), width-1)
+	y := min(int(clampUnit(normalizedY)*float32(height)), height-1)
+	return x, y, true
+}
+
+func clampUnit(value float32) float32 {
+	if value < 0 {
+		return 0
+	}
+	if value > 1 {
+		return 1
+	}
+	return value
+}
+
 func New(gameMap *mapgen.GameMap) *Image {
 	if gameMap == nil || gameMap.Width <= 0 || gameMap.Height <= 0 {
 		return &Image{}

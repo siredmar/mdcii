@@ -3,10 +3,10 @@ package game
 import (
 	"math"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
+	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/iso"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 // EnsureStartingShip creates one starter ship if the state has none.
@@ -16,7 +16,7 @@ func (gs *GameState) EnsureStartingShip() ecs.EntityID {
 		return ids[0]
 	}
 	shipX, shipY := FindStartingWater(gs.Map)
-	sx, sy := iso.TileToScreen(shipX, shipY, 0)
+	sx, sy := projectTile(shipX, shipY, 0)
 	return gs.CreateShip(sx, sy)
 }
 
@@ -46,7 +46,7 @@ func (gs *GameState) MoveShip(id ecs.EntityID, targetX, targetY float64) {
 		return
 	}
 
-	tx, ty := iso.ScreenToTile(targetX, targetY, gs.Rotation)
+	tx, ty := unprojectTile(targetX, targetY, gs.Rotation)
 	if gs.Map.InBounds(tx, ty) && !gs.Map.IsWater(tx, ty) {
 		return
 	}
@@ -59,7 +59,7 @@ func (gs *GameState) MoveShip(id ecs.EntityID, targetX, targetY float64) {
 
 // GetShipAtTile returns the entity ID of a ship near the given tile, if any.
 func (gs *GameState) GetShipAtTile(tx, ty int) (ecs.EntityID, bool) {
-	sx, sy := iso.TileToScreen(tx, ty, gs.Rotation)
+	sx, sy := projectTile(tx, ty, gs.Rotation)
 
 	shipIDs := gs.World.Query("game.ShipComp", "game.WorldPosComp")
 	for _, id := range shipIDs {
@@ -69,7 +69,7 @@ func (gs *GameState) GetShipAtTile(tx, ty int) (ecs.EntityID, bool) {
 		}
 		dx := wp.X - sx
 		dy := wp.Y - sy
-		if math.Abs(dx) < float64(core.TileWidth) && math.Abs(dy) < float64(core.TileHeight) {
+		if math.Abs(dx) < float64(assetmodel.TileWidth) && math.Abs(dy) < float64(assetmodel.TileHeight) {
 			return id, true
 		}
 	}
@@ -121,7 +121,7 @@ func (gs *GameState) CanBuildHarbor(shipID ecs.EntityID, tx, ty int) bool {
 	if !ok {
 		return false
 	}
-	shipTX, shipTY := iso.ScreenToTile(wp.X, wp.Y, gs.Rotation)
+	shipTX, shipTY := unprojectTile(wp.X, wp.Y, gs.Rotation)
 
 	dx := shipTX - tx
 	dy := shipTY - ty

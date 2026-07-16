@@ -4,10 +4,9 @@ import (
 	"math"
 	"strings"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/iso"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 // UpdateProduction updates all producer buildings, increasing stock over time.
@@ -1117,7 +1116,7 @@ func (gs *GameState) buildingCenterScreen(id ecs.EntityID) (float64, float64, bo
 	}
 	tx := pos.X + bc.Width/2
 	ty := pos.Y + bc.Height/2
-	x, y := iso.TileToScreen(tx, ty, gs.Rotation)
+	x, y := projectTile(tx, ty, gs.Rotation)
 	return x, y, true
 }
 
@@ -1427,7 +1426,7 @@ func (gs *GameState) cartDeliverToProducer(cart *CartComp) {
 	cart.DeliverWare = ""
 	cart.DeliverAmount = 0
 
-	reversed := make([]core.TileCoord, len(cart.Path))
+	reversed := make([]mapgen.TileCoord, len(cart.Path))
 	for i, tc := range cart.Path {
 		reversed[len(cart.Path)-1-i] = tc
 	}
@@ -1455,11 +1454,11 @@ func (gs *GameState) cartMoveAlongPath(cartID ecs.EntityID, cart *CartComp, dt f
 	}
 
 	cur := cart.Path[cart.PathIdx]
-	sx, sy := iso.TileToScreen(cur.X, cur.Y, gs.Rotation)
+	sx, sy := projectTile(cur.X, cur.Y, gs.Rotation)
 
 	if cart.PathIdx < len(cart.Path)-1 {
 		next := cart.Path[cart.PathIdx+1]
-		nx, ny := iso.TileToScreen(next.X, next.Y, gs.Rotation)
+		nx, ny := projectTile(next.X, next.Y, gs.Rotation)
 		t := cart.Progress
 		sx = sx + (nx-sx)*t
 		sy = sy + (ny-sy)*t
@@ -1504,7 +1503,7 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	cart.CarryingWare = core.WareNames[p.Produces]
 	cart.Amount = amount
 
-	reversed := make([]core.TileCoord, len(cart.Path))
+	reversed := make([]mapgen.TileCoord, len(cart.Path))
 	for i, tc := range cart.Path {
 		reversed[len(cart.Path)-1-i] = tc
 	}
@@ -1549,7 +1548,7 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 	}
 	cart.CarryingWare = prod.Produces
 	cart.Amount = amount
-	reversed := make([]core.TileCoord, len(cart.Path))
+	reversed := make([]mapgen.TileCoord, len(cart.Path))
 	for i, tc := range cart.Path {
 		reversed[len(cart.Path)-1-i] = tc
 	}
@@ -1592,7 +1591,7 @@ func (gs *GameState) cartPickupFieldBackedGoods(cart *CartComp) {
 	}
 	cart.CarryingWare = ware
 	cart.Amount = amount
-	reversed := make([]core.TileCoord, len(cart.Path))
+	reversed := make([]mapgen.TileCoord, len(cart.Path))
 	for i, tc := range cart.Path {
 		reversed[len(cart.Path)-1-i] = tc
 	}
@@ -1684,43 +1683,4 @@ func (gs *GameState) cartDepositGoods(cart *CartComp) {
 	cart.PathIdx = 0
 	cart.Progress = 0
 	cart.State = CartIdle
-}
-
-// UpdateShips handles ship movement toward their target positions.
-func (gs *GameState) UpdateShips(dt float64) {
-	ids := gs.World.Query("game.ShipComp", "game.WorldPosComp")
-	for _, id := range ids {
-		ship, ok := ecs.GetComponent[ShipComp](gs.World, id)
-		if !ok || !ship.Moving {
-			continue
-		}
-
-		wp, ok := ecs.GetComponent[WorldPosComp](gs.World, id)
-		if !ok {
-			continue
-		}
-
-		dx := ship.TargetX - wp.X
-		dy := ship.TargetY - wp.Y
-		dist := math.Sqrt(dx*dx + dy*dy)
-
-		if dist < 1.0 {
-			wp.X = ship.TargetX
-			wp.Y = ship.TargetY
-			ship.Moving = false
-		} else {
-			move := ship.Speed * dt
-			if move >= dist {
-				wp.X = ship.TargetX
-				wp.Y = ship.TargetY
-				ship.Moving = false
-			} else {
-				wp.X += (dx / dist) * move
-				wp.Y += (dy / dist) * move
-			}
-		}
-
-		ecs.SetComponent(gs.World, id, *wp)
-		ecs.SetComponent(gs.World, id, *ship)
-	}
 }

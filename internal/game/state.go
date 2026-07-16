@@ -1,9 +1,9 @@
 package game
 
 import (
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 // GameMode represents the current interaction mode.
@@ -49,7 +49,7 @@ type GameState struct {
 	// road lookups for HasRoad/roadEntityAt (the BFS pathfinder queries these
 	// per neighbor). Maintained in PlaceRoad/DeleteRoad and rebuilt after a
 	// load or import via RebuildRoadIndex.
-	roadIndex map[core.TileCoord]ecs.EntityID
+	roadIndex map[mapgen.TileCoord]ecs.EntityID
 
 	// animationTimers is a compact index of continuously animated visuals. The
 	// component query is rebuilt only after world mutations, not every frame.
@@ -61,7 +61,7 @@ type GameState struct {
 	// that hub's footprint. Used to decide which producers a hub's carts can
 	// service (road connectivity, not a Euclidean radius). Invalidated whenever
 	// the road network changes; rebuilt lazily.
-	hubReach map[ecs.EntityID]map[core.TileCoord]bool
+	hubReach map[ecs.EntityID]map[mapgen.TileCoord]bool
 
 	fieldBackedTilesNormalized bool
 	fieldTargetIndexDirty      bool
@@ -110,7 +110,7 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 		BuildingVisuals:         DefaultBuildingVisualCatalog(),
 		FieldConfig:             DefaultFieldConfig(),
 		Islands:                 make(map[int]*IslandInfo),
-		roadIndex:               make(map[core.TileCoord]ecs.EntityID),
+		roadIndex:               make(map[mapgen.TileCoord]ecs.EntityID),
 		fieldTargetIndexDirty:   true,
 		animationTimersDirty:    true,
 		producerCollectorsDirty: true,
@@ -173,14 +173,14 @@ func (gs *GameState) DetectIslands() {
 				Name: islandName(id),
 			}
 
-			queue := []core.TileCoord{{X: x, Y: y}}
+			queue := []mapgen.TileCoord{{X: x, Y: y}}
 			gs.IslandIDs[y][x] = id
 
 			for len(queue) > 0 {
 				cur := queue[0]
 				queue = queue[1:]
 
-				for _, d := range [4]core.TileCoord{
+				for _, d := range [4]mapgen.TileCoord{
 					{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0},
 				} {
 					nx, ny := cur.X+d.X, cur.Y+d.Y
@@ -191,7 +191,7 @@ func (gs *GameState) DetectIslands() {
 						continue
 					}
 					gs.IslandIDs[ny][nx] = id
-					queue = append(queue, core.TileCoord{X: nx, Y: ny})
+					queue = append(queue, mapgen.TileCoord{X: nx, Y: ny})
 				}
 			}
 		}
@@ -203,13 +203,13 @@ func (gs *GameState) DetectIslands() {
 // directly rather than through PlaceRoad.
 func (gs *GameState) RebuildRoadIndex() {
 	gs.invalidateHubReach()
-	gs.roadIndex = make(map[core.TileCoord]ecs.EntityID)
+	gs.roadIndex = make(map[mapgen.TileCoord]ecs.EntityID)
 	for _, id := range gs.World.Query("game.PositionComp", "game.RoadComp") {
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 		if !ok {
 			continue
 		}
-		gs.roadIndex[core.TileCoord{X: pos.X, Y: pos.Y}] = id
+		gs.roadIndex[mapgen.TileCoord{X: pos.X, Y: pos.Y}] = id
 	}
 }
 

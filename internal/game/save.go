@@ -7,8 +7,10 @@ import (
 	"reflect"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
+
+type MapGenerator func(width, height int, seed int64) *mapgen.Map
 
 // SaveData is the top-level serialization format.
 type SaveData struct {
@@ -69,6 +71,13 @@ func (gs *GameState) SaveGame(filename string) error {
 
 // LoadGame reconstructs a GameState from a JSON save file.
 func LoadGame(filename string) (*GameState, error) {
+	return LoadGameWithGenerator(filename, nil)
+}
+
+// LoadGameWithGenerator supports legacy saves that predate embedded map tiles.
+// The composition layer supplies the concrete generator; the game package does
+// not choose a world-generation implementation.
+func LoadGameWithGenerator(filename string, generator MapGenerator) (*GameState, error) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return nil, fmt.Errorf("read save file: %w", err)
@@ -79,7 +88,7 @@ func LoadGame(filename string) (*GameState, error) {
 		return nil, fmt.Errorf("unmarshal save data: %w", err)
 	}
 
-	m, err := mapFromSaveData(sd)
+	m, err := mapFromSaveData(sd, generator)
 	if err != nil {
 		return nil, err
 	}
@@ -116,9 +125,12 @@ func flattenMapTiles(m *mapgen.GameMap) []mapgen.TileType {
 	return tiles
 }
 
-func mapFromSaveData(sd SaveData) (*mapgen.GameMap, error) {
+func mapFromSaveData(sd SaveData, generator MapGenerator) (*mapgen.GameMap, error) {
 	if len(sd.MapTiles) == 0 {
-		return mapgen.GenerateMap(sd.MapWidth, sd.MapHeight, sd.MapSeed), nil
+		if generator == nil {
+			return nil, fmt.Errorf("legacy save has no map tiles and requires a map generator")
+		}
+		return generator(sd.MapWidth, sd.MapHeight, sd.MapSeed), nil
 	}
 	if len(sd.MapTiles) != sd.MapWidth*sd.MapHeight {
 		return nil, fmt.Errorf("invalid map tile count: got %d, want %d", len(sd.MapTiles), sd.MapWidth*sd.MapHeight)

@@ -3,7 +3,7 @@ package game
 import (
 	"testing"
 
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 func TestAllWareNamesUnionsProducersAndIslandStock(t *testing.T) {

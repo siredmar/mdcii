@@ -3,8 +3,9 @@ package game
 import (
 	"math"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 // defaultProducerRadius bounds how far a producer's own collector cart will
@@ -156,27 +157,27 @@ func (gs *GameState) hubCoverageRadius(hubID ecs.EntityID) float64 {
 // hubReachableRoadTiles returns the set of road tiles reachable from the hub's
 // footprint via a flood over connected road tiles. The result is cached per hub
 // and invalidated whenever the road network changes (see invalidateHubReach).
-func (gs *GameState) hubReachableRoadTiles(hubID ecs.EntityID) map[core.TileCoord]bool {
+func (gs *GameState) hubReachableRoadTiles(hubID ecs.EntityID) map[mapgen.TileCoord]bool {
 	if gs.hubReach == nil {
-		gs.hubReach = make(map[ecs.EntityID]map[core.TileCoord]bool)
+		gs.hubReach = make(map[ecs.EntityID]map[mapgen.TileCoord]bool)
 	}
 	if set, ok := gs.hubReach[hubID]; ok {
 		return set
 	}
 
-	set := make(map[core.TileCoord]bool)
-	queue := make([]core.TileCoord, 0)
+	set := make(map[mapgen.TileCoord]bool)
+	queue := make([]mapgen.TileCoord, 0)
 	for _, o := range gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(hubID)) {
 		if !set[o] {
 			set[o] = true
 			queue = append(queue, o)
 		}
 	}
-	dirs := [4]core.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
+	dirs := [4]mapgen.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
 	for i := 0; i < len(queue); i++ {
 		cur := queue[i]
 		for _, d := range dirs {
-			n := core.TileCoord{X: cur.X + d.X, Y: cur.Y + d.Y}
+			n := mapgen.TileCoord{X: cur.X + d.X, Y: cur.Y + d.Y}
 			if set[n] || !gs.Map.InBounds(n.X, n.Y) || !gs.HasRoad(n.X, n.Y) {
 				continue
 			}
@@ -267,7 +268,7 @@ func (gs *GameState) collectorFindSourceWithClaims(cart *CartComp, claimed map[e
 // Preference order: another producer with the ware in its outbox, then a
 // marketplace/harbor hub holding the ware in island stock. Returns 0/nil if
 // none.
-func (gs *GameState) findInputSource(ownerID ecs.EntityID, ware string, radius float64, claimed map[ecs.EntityID]bool) (ecs.EntityID, []core.TileCoord) {
+func (gs *GameState) findInputSource(ownerID ecs.EntityID, ware string, radius float64, claimed map[ecs.EntityID]bool) (ecs.EntityID, []mapgen.TileCoord) {
 	// First choice: a producing building with the ware ready in its outbox.
 	for _, sid := range gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp") {
 		if sid == ownerID || claimed[sid] {
@@ -362,7 +363,7 @@ func (gs *GameState) collectorPickup(cart *CartComp) {
 		cart.Carrying = 0
 	}
 
-	reversed := make([]core.TileCoord, len(cart.Path))
+	reversed := make([]mapgen.TileCoord, len(cart.Path))
 	for i, tc := range cart.Path {
 		reversed[len(cart.Path)-1-i] = tc
 	}

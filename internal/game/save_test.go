@@ -4,9 +4,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
@@ -173,7 +173,7 @@ func TestSaveLoadPreservesCartOriginalWareState(t *testing.T) {
 			State:        CartReturning,
 			OwnerID:      7,
 			TargetID:     9,
-			Path:         []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
+			Path:         []mapgen.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
 			PathIdx:      1,
 			Progress:     0.5,
 			Speed:        2,
@@ -202,7 +202,7 @@ func TestSaveLoadPreservesCartOriginalWareState(t *testing.T) {
 	if cart.State != CartReturning || cart.OwnerID != 7 || cart.TargetID != 9 || cart.PathIdx != 1 || cart.Progress != 0.5 || cart.Speed != 2 || cart.CarryingWare != "Iron" || cart.Amount != 5 {
 		t.Fatalf("loaded cart = %+v, want saved original ware state", *cart)
 	}
-	if len(cart.Path) != 2 || cart.Path[0] != (core.TileCoord{X: 1, Y: 1}) || cart.Path[1] != (core.TileCoord{X: 2, Y: 1}) {
+	if len(cart.Path) != 2 || cart.Path[0] != (mapgen.TileCoord{X: 1, Y: 1}) || cart.Path[1] != (mapgen.TileCoord{X: 2, Y: 1}) {
 		t.Fatalf("loaded cart path = %+v, want saved path", cart.Path)
 	}
 }
@@ -257,7 +257,7 @@ func TestLoadGameRebuildsRoadIndex(t *testing.T) {
 	if !loaded.HasRoad(2, 2) || !loaded.HasRoad(3, 2) {
 		t.Fatal("loaded game should rebuild the road index for placed roads")
 	}
-	path2 := loaded.FindPath(core.TileCoord{X: 2, Y: 2}, core.TileCoord{X: 3, Y: 2})
+	path2 := loaded.FindPath(mapgen.TileCoord{X: 2, Y: 2}, mapgen.TileCoord{X: 3, Y: 2})
 	if len(path2) != 2 {
 		t.Fatalf("loaded road path = %v, want 2 tiles", path2)
 	}

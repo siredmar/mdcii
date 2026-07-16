@@ -1,19 +1,16 @@
 package game
 
 import (
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 // PositionComp marks an entity's position on the tile map.
-type PositionComp struct {
-	X, Y int
-}
+type PositionComp mapgen.TileCoord
 
 // WorldPosComp holds a smooth world-space position for rendering.
-type WorldPosComp struct {
-	X, Y float64
-}
+type WorldPosComp mapgen.WorldPos
 
 // BuildingComp describes a placed building.
 type BuildingComp struct {
@@ -220,7 +217,7 @@ type CartComp struct {
 	State         CartState
 	OwnerID       ecs.EntityID
 	TargetID      ecs.EntityID
-	Path          []core.TileCoord
+	Path          []mapgen.TileCoord
 	PathIdx       int
 	Progress      float64
 	Speed         float64

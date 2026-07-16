@@ -1,8 +1,9 @@
 package game
 
 import (
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 const (
@@ -33,7 +34,7 @@ func (gs *GameState) PlaceRoad(x, y int) ecs.EntityID {
 	)
 
 	if gs.roadIndex != nil {
-		gs.roadIndex[core.TileCoord{X: x, Y: y}] = id
+		gs.roadIndex[mapgen.TileCoord{X: x, Y: y}] = id
 	}
 	gs.invalidateHubReach()
 	gs.updateRoadConnections(x, y)
@@ -49,7 +50,7 @@ func (gs *GameState) DeleteRoad(x, y int) {
 	}
 	gs.World.Despawn(id)
 	if gs.roadIndex != nil {
-		delete(gs.roadIndex, core.TileCoord{X: x, Y: y})
+		delete(gs.roadIndex, mapgen.TileCoord{X: x, Y: y})
 	}
 	gs.invalidateHubReach()
 	gs.updateRoadConnections(x, y)
@@ -63,28 +64,28 @@ func (gs *GameState) HasRoad(x, y int) bool {
 
 // FindPath uses BFS to find a path on road tiles from start to end.
 // Returns nil if no path exists.
-func (gs *GameState) FindPath(from, to core.TileCoord) []core.TileCoord {
+func (gs *GameState) FindPath(from, to mapgen.TileCoord) []mapgen.TileCoord {
 	if from == to {
-		return []core.TileCoord{from}
+		return []mapgen.TileCoord{from}
 	}
 
 	type node struct {
-		pos  core.TileCoord
+		pos  mapgen.TileCoord
 		prev int
 	}
 
-	visited := make(map[core.TileCoord]bool)
+	visited := make(map[mapgen.TileCoord]bool)
 	queue := []node{{pos: from, prev: -1}}
 	visited[from] = true
 
-	dirs := [4]core.TileCoord{
+	dirs := [4]mapgen.TileCoord{
 		{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0},
 	}
 
 	for i := 0; i < len(queue); i++ {
 		cur := queue[i]
 		for _, d := range dirs {
-			next := core.TileCoord{X: cur.pos.X + d.X, Y: cur.pos.Y + d.Y}
+			next := mapgen.TileCoord{X: cur.pos.X + d.X, Y: cur.pos.Y + d.Y}
 			if visited[next] {
 				continue
 			}
@@ -97,7 +98,7 @@ func (gs *GameState) FindPath(from, to core.TileCoord) []core.TileCoord {
 			visited[next] = true
 			queue = append(queue, node{pos: next, prev: i})
 			if next == to {
-				var path []core.TileCoord
+				var path []mapgen.TileCoord
 				for idx := len(queue) - 1; idx >= 0; idx = queue[idx].prev {
 					path = append(path, queue[idx].pos)
 					if queue[idx].prev < 0 {
@@ -122,11 +123,11 @@ func (gs *GameState) FindPath(from, to core.TileCoord) []core.TileCoord {
 // index, or before RebuildRoadIndex runs).
 func (gs *GameState) roadEntityAt(x, y int) ecs.EntityID {
 	if gs.roadIndex != nil {
-		if id, ok := gs.roadIndex[core.TileCoord{X: x, Y: y}]; ok {
+		if id, ok := gs.roadIndex[mapgen.TileCoord{X: x, Y: y}]; ok {
 			if gs.World.Alive(id) {
 				return id
 			}
-			delete(gs.roadIndex, core.TileCoord{X: x, Y: y})
+			delete(gs.roadIndex, mapgen.TileCoord{X: x, Y: y})
 		}
 		return 0
 	}
@@ -189,7 +190,7 @@ func (gs *GameState) updateRoadConnections(x, y int) {
 
 // buildingFootprint returns the tiles a building occupies. A building without a
 // PositionComp/BuildingComp yields nil.
-func (gs *GameState) buildingFootprint(id ecs.EntityID) []core.TileCoord {
+func (gs *GameState) buildingFootprint(id ecs.EntityID) []mapgen.TileCoord {
 	pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 	if !ok {
 		return nil
@@ -206,10 +207,10 @@ func (gs *GameState) buildingFootprint(id ecs.EntityID) []core.TileCoord {
 	if h < 1 {
 		h = 1
 	}
-	tiles := make([]core.TileCoord, 0, w*h)
+	tiles := make([]mapgen.TileCoord, 0, w*h)
 	for dy := 0; dy < h; dy++ {
 		for dx := 0; dx < w; dx++ {
-			tiles = append(tiles, core.TileCoord{X: pos.X + dx, Y: pos.Y + dy})
+			tiles = append(tiles, mapgen.TileCoord{X: pos.X + dx, Y: pos.Y + dy})
 		}
 	}
 	return tiles
@@ -218,20 +219,20 @@ func (gs *GameState) buildingFootprint(id ecs.EntityID) []core.TileCoord {
 // roadTilesAdjacentToFootprint returns the distinct road tiles orthogonally
 // adjacent to any tile of the given footprint (excluding footprint tiles
 // themselves). These are the tiles a cart can stand on to service the building.
-func (gs *GameState) roadTilesAdjacentToFootprint(footprint []core.TileCoord) []core.TileCoord {
+func (gs *GameState) roadTilesAdjacentToFootprint(footprint []mapgen.TileCoord) []mapgen.TileCoord {
 	if len(footprint) == 0 {
 		return nil
 	}
-	inFootprint := make(map[core.TileCoord]bool, len(footprint))
+	inFootprint := make(map[mapgen.TileCoord]bool, len(footprint))
 	for _, t := range footprint {
 		inFootprint[t] = true
 	}
-	dirs := [4]core.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
-	seen := make(map[core.TileCoord]bool)
-	var roads []core.TileCoord
+	dirs := [4]mapgen.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
+	seen := make(map[mapgen.TileCoord]bool)
+	var roads []mapgen.TileCoord
 	for _, t := range footprint {
 		for _, d := range dirs {
-			n := core.TileCoord{X: t.X + d.X, Y: t.Y + d.Y}
+			n := mapgen.TileCoord{X: t.X + d.X, Y: t.Y + d.Y}
 			if inFootprint[n] || seen[n] {
 				continue
 			}
@@ -267,7 +268,7 @@ func (gs *GameState) RefreshRoadConnections() {
 // footprint touches a tile orthogonally adjacent to (x, y) — the only ones
 // whose connectivity a road change at (x, y) can flip.
 func (gs *GameState) refreshRoadConnectionsNear(x, y int) {
-	dirs := [4]core.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
+	dirs := [4]mapgen.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
 	refreshed := make(map[ecs.EntityID]bool)
 	for _, d := range dirs {
 		nx, ny := x+d.X, y+d.Y
@@ -297,7 +298,7 @@ func (gs *GameState) isRoadEntity(id ecs.EntityID) bool {
 // target footprint — so a building with multiple road-touching edges naturally
 // yields the shortest route. Returns nil when either building lacks a road
 // connection or no connecting road exists.
-func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []core.TileCoord {
+func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []mapgen.TileCoord {
 	origins := gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(fromID))
 	if len(origins) == 0 {
 		return nil
@@ -307,12 +308,12 @@ func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []c
 	if len(targets) == 0 {
 		return nil
 	}
-	targetSet := make(map[core.TileCoord]bool, len(targets))
+	targetSet := make(map[mapgen.TileCoord]bool, len(targets))
 	for _, t := range targets {
 		targetSet[t] = true
 	}
 
-	visited := make(map[core.TileCoord]bool)
+	visited := make(map[mapgen.TileCoord]bool)
 	queue := make([]roadPathNode, 0, len(origins))
 	for _, o := range origins {
 		if visited[o] {
@@ -330,11 +331,11 @@ func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []c
 		}
 	}
 
-	dirs := [4]core.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
+	dirs := [4]mapgen.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
 	for i := 0; i < len(queue); i++ {
 		cur := queue[i]
 		for _, d := range dirs {
-			next := core.TileCoord{X: cur.pos.X + d.X, Y: cur.pos.Y + d.Y}
+			next := mapgen.TileCoord{X: cur.pos.X + d.X, Y: cur.pos.Y + d.Y}
 			if visited[next] {
 				continue
 			}
@@ -353,14 +354,14 @@ func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []c
 
 // roadPathNode is a BFS queue entry for FindRoadPathBetweenBuildings.
 type roadPathNode struct {
-	pos  core.TileCoord
+	pos  mapgen.TileCoord
 	prev int
 }
 
 // reconstructPath walks prev pointers back to the seed and returns the path in
 // forward order.
-func reconstructPath(queue []roadPathNode, end int) []core.TileCoord {
-	var path []core.TileCoord
+func reconstructPath(queue []roadPathNode, end int) []mapgen.TileCoord {
+	var path []mapgen.TileCoord
 	for idx := end; idx >= 0; idx = queue[idx].prev {
 		path = append(path, queue[idx].pos)
 		if queue[idx].prev < 0 {

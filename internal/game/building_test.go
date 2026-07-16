@@ -5,9 +5,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 func testMap(w, h int, fill mapgen.TileType) *mapgen.GameMap {
@@ -203,7 +204,7 @@ func TestAtlasBuildingAnchorOffsetsStayInsideRotatedFootprints(t *testing.T) {
 		def := core.BuildingDefs[btype]
 		for rot := 0; rot < 4; rot++ {
 			w, h := RotatedFootprint(def.Width, def.Height, rot)
-			offX, offY := AtlasBuildingAnchorTileOffset(btype, rot)
+			offX, offY := layout.AnchorTileOffset(def.Width, def.Height, rot)
 			if offX < 0 || offX >= w || offY < 0 || offY >= h {
 				t.Fatalf("%s rot %d anchor offset = %d,%d outside footprint %dx%d", def.Name, rot, offX, offY, w, h)
 			}
@@ -960,7 +961,7 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	cart := &CartComp{
 		OwnerID:  ownerID,
 		TargetID: targetID,
-		Path:     []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 2}},
+		Path:     []mapgen.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 2}},
 	}
 	gs.cartPickupGoods(cart)
 
@@ -1006,7 +1007,7 @@ func TestCartPickupOriginalGoodsRespectsIslandCapacity(t *testing.T) {
 	cart := &CartComp{
 		OwnerID:  ownerID,
 		TargetID: targetID,
-		Path:     []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
+		Path:     []mapgen.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
 	}
 	gs.cartPickupGoods(cart)
 
@@ -1047,7 +1048,7 @@ func TestCartDoesNotPickupOriginalGoodsWhenIslandStorageFull(t *testing.T) {
 		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 
-	cart := &CartComp{OwnerID: ownerID, TargetID: targetID, Path: []core.TileCoord{{X: 1, Y: 1}, {X: 3, Y: 1}}}
+	cart := &CartComp{OwnerID: ownerID, TargetID: targetID, Path: []mapgen.TileCoord{{X: 1, Y: 1}, {X: 3, Y: 1}}}
 	gs.cartPickupGoods(cart)
 
 	if cart.State != CartIdle || cart.Amount != 0 || cart.CarryingWare != "" {
@@ -1077,7 +1078,7 @@ func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 	cart := &CartComp{
 		OwnerID:  ownerID,
 		TargetID: targetID,
-		Path:     []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
+		Path:     []mapgen.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}},
 	}
 	gs.cartPickupGoods(cart)
 
@@ -1271,7 +1272,7 @@ func TestCartDeliveryReturnsReservedLoadWhenTargetGone(t *testing.T) {
 		TargetID:      99999,
 		DeliverWare:   "IronOre",
 		DeliverAmount: 10,
-		Path:          []core.TileCoord{{X: 1, Y: 1}, {X: 3, Y: 1}},
+		Path:          []mapgen.TileCoord{{X: 1, Y: 1}, {X: 3, Y: 1}},
 		State:         CartDeliveringToProducer,
 	}
 	gs.cartDeliverToProducer(cart)

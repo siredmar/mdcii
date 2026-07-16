@@ -3,8 +3,8 @@ package game
 import (
 	"sort"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
 )
 
 // AddIslandCapacityProvider increases the per-resource storage capacity for an island.

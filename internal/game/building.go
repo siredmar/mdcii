@@ -3,10 +3,9 @@ package game
 import (
 	"math"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/iso"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 // CanPlaceBuilding checks whether a building of the given type can be placed at (x, y).
@@ -313,8 +312,8 @@ func BuildingDrawDepth(pos PositionComp, bc BuildingComp, mapW, mapH, viewRotati
 	depth := math.Inf(-1)
 	for dy := 0; dy < bc.Height; dy++ {
 		for dx := 0; dx < bc.Width; dx++ {
-			vx, vy := iso.RotateTile(pos.X+dx, pos.Y+dy, mapW, mapH, (4-viewRotation)%4)
-			_, sy := iso.TileToScreen(vx, vy, 0)
+			vx, vy := rotateTile(pos.X+dx, pos.Y+dy, mapW, mapH, (4-viewRotation)%4)
+			_, sy := projectTile(vx, vy, 0)
 			if sy > depth {
 				depth = sy
 			}

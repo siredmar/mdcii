@@ -3,9 +3,9 @@ package game
 import (
 	"testing"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 func TestFindPathStraightLine(t *testing.T) {
@@ -14,11 +14,11 @@ func TestFindPathStraightLine(t *testing.T) {
 		gs.PlaceRoad(x, 1)
 	}
 
-	path := gs.FindPath(core.TileCoord{X: 1, Y: 1}, core.TileCoord{X: 5, Y: 1})
+	path := gs.FindPath(mapgen.TileCoord{X: 1, Y: 1}, mapgen.TileCoord{X: 5, Y: 1})
 	if path == nil {
 		t.Fatal("expected a path along the straight road")
 	}
-	want := []core.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}, {X: 3, Y: 1}, {X: 4, Y: 1}, {X: 5, Y: 1}}
+	want := []mapgen.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}, {X: 3, Y: 1}, {X: 4, Y: 1}, {X: 5, Y: 1}}
 	if len(path) != len(want) {
 		t.Fatalf("path length = %d, want %d (%v)", len(path), len(want), path)
 	}
@@ -39,14 +39,14 @@ func TestFindPathLShaped(t *testing.T) {
 		gs.PlaceRoad(4, y)
 	}
 
-	path := gs.FindPath(core.TileCoord{X: 1, Y: 1}, core.TileCoord{X: 4, Y: 4})
+	path := gs.FindPath(mapgen.TileCoord{X: 1, Y: 1}, mapgen.TileCoord{X: 4, Y: 4})
 	if path == nil {
 		t.Fatal("expected a path along the L-shaped road")
 	}
-	if path[0] != (core.TileCoord{X: 1, Y: 1}) {
+	if path[0] != (mapgen.TileCoord{X: 1, Y: 1}) {
 		t.Fatalf("path start = %v, want 1,1", path[0])
 	}
-	if path[len(path)-1] != (core.TileCoord{X: 4, Y: 4}) {
+	if path[len(path)-1] != (mapgen.TileCoord{X: 4, Y: 4}) {
 		t.Fatalf("path end = %v, want 4,4", path[len(path)-1])
 	}
 	// Every intermediate step must be adjacent (BFS moves one cardinal tile).
@@ -67,8 +67,8 @@ func TestFindPathLShaped(t *testing.T) {
 
 func TestFindPathSameTileReturnsSingle(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
-	path := gs.FindPath(core.TileCoord{X: 3, Y: 3}, core.TileCoord{X: 3, Y: 3})
-	if len(path) != 1 || path[0] != (core.TileCoord{X: 3, Y: 3}) {
+	path := gs.FindPath(mapgen.TileCoord{X: 3, Y: 3}, mapgen.TileCoord{X: 3, Y: 3})
+	if len(path) != 1 || path[0] != (mapgen.TileCoord{X: 3, Y: 3}) {
 		t.Fatalf("same-tile path = %v, want single [3,3]", path)
 	}
 }
@@ -76,7 +76,7 @@ func TestFindPathSameTileReturnsSingle(t *testing.T) {
 func TestFindPathNoRoadReturnsNil(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	// No roads placed; the target is not adjacent to the start.
-	if path := gs.FindPath(core.TileCoord{X: 1, Y: 1}, core.TileCoord{X: 5, Y: 5}); path != nil {
+	if path := gs.FindPath(mapgen.TileCoord{X: 1, Y: 1}, mapgen.TileCoord{X: 5, Y: 5}); path != nil {
 		t.Fatalf("expected nil path without roads, got %v", path)
 	}
 }
@@ -87,11 +87,11 @@ func TestFindPathStepsOntoTarget(t *testing.T) {
 	gs.PlaceRoad(1, 1)
 	gs.PlaceRoad(2, 1)
 
-	path := gs.FindPath(core.TileCoord{X: 1, Y: 1}, core.TileCoord{X: 3, Y: 1})
+	path := gs.FindPath(mapgen.TileCoord{X: 1, Y: 1}, mapgen.TileCoord{X: 3, Y: 1})
 	if path == nil {
 		t.Fatal("expected the cart to step onto the roadless target tile")
 	}
-	if path[len(path)-1] != (core.TileCoord{X: 3, Y: 1}) {
+	if path[len(path)-1] != (mapgen.TileCoord{X: 3, Y: 1}) {
 		t.Fatalf("path end = %v, want target 3,1", path[len(path)-1])
 	}
 }
@@ -104,7 +104,7 @@ func TestFindPathDisconnectedReturnsNil(t *testing.T) {
 	gs.PlaceRoad(6, 1)
 	gs.PlaceRoad(7, 1)
 
-	if path := gs.FindPath(core.TileCoord{X: 1, Y: 1}, core.TileCoord{X: 7, Y: 1}); path != nil {
+	if path := gs.FindPath(mapgen.TileCoord{X: 1, Y: 1}, mapgen.TileCoord{X: 7, Y: 1}); path != nil {
 		t.Fatalf("expected nil path across the gap, got %v", path)
 	}
 }
@@ -179,7 +179,7 @@ func TestFindRoadPathBetweenBuildingsChoosesShortestEdge(t *testing.T) {
 	if len(path) != 7 {
 		t.Fatalf("shortest path length = %d, want 7 (direct corridor)", len(path))
 	}
-	if path[0] != (core.TileCoord{X: 3, Y: 5}) || path[len(path)-1] != (core.TileCoord{X: 9, Y: 5}) {
+	if path[0] != (mapgen.TileCoord{X: 3, Y: 5}) || path[len(path)-1] != (mapgen.TileCoord{X: 9, Y: 5}) {
 		t.Fatalf("path endpoints = %v..%v, want (3,5)..(9,5)", path[0], path[len(path)-1])
 	}
 }

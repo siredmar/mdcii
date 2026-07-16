@@ -5,7 +5,7 @@ An Anno 1602-oriented city-building engine and tooling in Go.
 ## Repository layout
 
 - `cmd/` contains thin executable entry points.
-- `internal/app/` contains concrete application runtimes.
+- `internal/app/` owns the renderer-neutral application lifecycle, input, and frame model; concrete Ebiten, Raylib, and headless adapters live in child packages.
 - `internal/game/` contains simulation state and parent system contracts. The shipping movement tick is concrete child behavior; shipping operations, production, animation, and logistics remain transitional while their state is extracted.
 - `internal/render/` and `internal/ui/` contain backend-neutral models with concrete Ebiten and Raylib children.
 - `internal/world/` owns the map model, generation, minimap, persistence adapters, and rotation.

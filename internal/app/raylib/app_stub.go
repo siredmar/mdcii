@@ -1,23 +1,23 @@
-//go:build !rgfw
+//go:build !raylib
 
-package raylibapp
+package raylib
 
 import (
 	"errors"
 	"time"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
+	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 )
 
 type Options struct {
 	OriginalGameDir        string
 	OriginalSave           string
 	DebugInfiniteResources bool
-	Tileset                core.Tileset
+	Tileset                assetmodel.Tileset
 	CPUProfile             string
 	CPUProfileDelay        time.Duration
 }
 
 func Run(Options) error {
-	return errors.New("raylib renderer unavailable: rebuild with -tags rgfw")
+	return errors.New("raylib renderer unavailable: rebuild with -tags raylib")
 }

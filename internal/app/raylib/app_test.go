@@ -1,13 +1,13 @@
-//go:build rgfw
+//go:build raylib
 
-package raylibapp
+package raylib
 
 import (
 	"image"
 	"testing"
 
-	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
-	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
+	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
+	"github.com/siredmar/mdcii-engine/internal/world/rotation"
 )
 
 func TestHasDrawableAtlasIDRequiresUsableFrame(t *testing.T) {

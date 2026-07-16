@@ -1,6 +1,6 @@
-//go:build rgfw
+//go:build raylib
 
-package raylibapp
+package raylib
 
 import (
 	"fmt"
@@ -13,23 +13,31 @@ import (
 	"github.com/AllenDang/cimgui-go/imgui"
 	rl "github.com/gen2brain/raylib-go/raylib"
 
-	"github.com/siredmar/mdcii-engine/internal/atlascache"
-	"github.com/siredmar/mdcii-engine/internal/core"
+	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
+	atlascache "github.com/siredmar/mdcii-engine/internal/asset/anno1602/atlas"
+	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
+	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
-	"github.com/siredmar/mdcii-engine/internal/iso"
-	"github.com/siredmar/mdcii-engine/internal/mapgen"
-	minimapimage "github.com/siredmar/mdcii-engine/internal/minimap"
-	"github.com/siredmar/mdcii-engine/internal/originalsave"
+	buildinganimation "github.com/siredmar/mdcii-engine/internal/game/building/animation"
+	gameload "github.com/siredmar/mdcii-engine/internal/game/load"
+	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
+	"github.com/siredmar/mdcii-engine/internal/game/logistics"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/game/production"
+	"github.com/siredmar/mdcii-engine/internal/game/shipping"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	"github.com/siredmar/mdcii-engine/internal/render"
-	"github.com/siredmar/mdcii-engine/internal/render/raylibbackend"
-	"github.com/siredmar/mdcii-engine/internal/renderplan"
-	"github.com/siredmar/mdcii-engine/internal/ui/gameui"
-	"github.com/siredmar/mdcii-engine/internal/ui/imguiview"
-	"github.com/siredmar/mdcii-engine/internal/ui/immediate"
-	"github.com/siredmar/mdcii-engine/internal/ui/raylibui"
-	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
+	renderbuild "github.com/siredmar/mdcii-engine/internal/render/build"
+	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
+	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	raylibbackend "github.com/siredmar/mdcii-engine/internal/render/raylib"
+	immediate "github.com/siredmar/mdcii-engine/internal/ui"
+	gameui "github.com/siredmar/mdcii-engine/internal/ui/game"
+	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
+	raylibui "github.com/siredmar/mdcii-engine/internal/ui/raylib"
+	worldgen "github.com/siredmar/mdcii-engine/internal/world/generate"
+	minimapimage "github.com/siredmar/mdcii-engine/internal/world/minimap"
 )
 
 const (
@@ -59,7 +67,8 @@ const (
 
 type app struct {
 	state   *game.GameState
-	builder *render.SceneBuilder
+	systems *game.Schedule
+	builder *renderbuild.SceneBuilder
 	backend *raylibbackend.Backend
 	minimap *minimapimage.Image
 
@@ -102,8 +111,8 @@ func (a *app) camera() render.Camera {
 	return render.Camera{
 		X: a.camX, Y: a.camY, Zoom: a.zoom * float64(deviceScale),
 		Rotation:   a.state.Rotation,
-		TileWidth:  core.TileWidth,
-		TileHeight: core.TileHeight,
+		TileWidth:  assetmodel.TileWidth,
+		TileHeight: assetmodel.TileHeight,
 		ScreenW:    screenW, ScreenH: screenH,
 	}
 }
@@ -202,16 +211,16 @@ type Options struct {
 	OriginalGameDir        string
 	OriginalSave           string
 	DebugInfiniteResources bool
-	Tileset                core.Tileset
+	Tileset                assetmodel.Tileset
 	CPUProfile             string
 	CPUProfileDelay        time.Duration
 }
 
 func Run(opts Options) error {
 	if opts.Tileset == "" {
-		opts.Tileset = core.TilesetGfx
+		opts.Tileset = assetmodel.TilesetGfx
 	}
-	core.SetTileset(opts.Tileset)
+	assetmodel.SetTileset(opts.Tileset)
 
 	atlasObj, err := atlascache.LoadTextureAtlas(opts.Tileset, opts.OriginalGameDir)
 	if err != nil {
@@ -225,14 +234,13 @@ func Run(opts Options) error {
 
 	var state *game.GameState
 	if opts.OriginalSave != "" {
-		state, err = originalsave.LoadGameStateWithCatalog(originalsave.Options{
-			GameDir: opts.OriginalGameDir, GamPath: opts.OriginalSave,
-		}, catalog)
+		var loader gameload.Loader = originalsave.NewLoader(opts.OriginalGameDir, catalog)
+		state, err = loader.Load(opts.OriginalSave)
 		if err != nil {
 			return fmt.Errorf("load savegame: %w", err)
 		}
 	} else {
-		state = game.NewGameState(mapgen.GenerateMap(mapSize, mapSize, time.Now().UnixNano()))
+		state = game.NewGameState(worldgen.Generate(mapSize, mapSize, time.Now().UnixNano()))
 	}
 	originalsave.ApplyFieldConfig(state, catalog)
 	state.DebugInfiniteResources = opts.DebugInfiniteResources
@@ -241,12 +249,14 @@ func Run(opts Options) error {
 
 	a := &app{
 		state:       state,
-		builder:     render.NewSceneBuilder(state),
+		systems:     game.NewSchedule(production.New(), buildinganimation.New(), logistics.New(), shipping.New()),
+		builder:     renderbuild.NewSceneBuilder(state),
 		backend:     raylibbackend.New(atlasObj),
 		minimap:     minimapimage.New(state.Map),
 		zoom:        1.0,
 		drawTerrain: opts.OriginalSave == "",
 	}
+	a.systems.Initialize(state)
 	// Center camera on the map center (mirrors the ebiten binary).
 	cx, cy := iso.TileToScreen(state.Map.Width/2, state.Map.Height/2, 0)
 	a.camX = cx - float64(screenW)/2
@@ -290,11 +300,7 @@ func Run(opts Options) error {
 		a.handleInput(dt)
 
 		// Core simulation tick — identical order to the ebiten binary.
-		a.state.UpdateProduction(dt)
-		a.state.UpdateFields(dt)
-		a.state.UpdateBuildingAnimations(dt)
-		a.state.UpdateCarts(dt)
-		a.state.UpdateShips(dt)
+		a.systems.Update(a.state, dt)
 	})
 	uiBackend.Run(func() {
 		status := a.statusPanel()
@@ -409,7 +415,7 @@ func (a *app) centerCameraOnMapTile(tileX, tileY int) {
 	mapWidth, mapHeight := a.state.Map.Width, a.state.Map.Height
 	viewX, viewY := iso.RotateTile(tileX, tileY, mapWidth, mapHeight, (4-a.state.Rotation)%4)
 	worldX, worldY := iso.TileToScreen(viewX, viewY, 0)
-	worldY += float64(core.TileHeight) / 2
+	worldY += float64(assetmodel.TileHeight) / 2
 	cam := a.camera()
 	a.camX = worldX - float64(cam.ScreenW)/2/cam.Zoom
 	a.camY = worldY - float64(cam.ScreenH)/2/cam.Zoom
@@ -833,7 +839,8 @@ func (a *app) buildPreviewItem(cam render.Camera) (render.DrawItem, bool) {
 	}
 	offX, offY := 0, 0
 	if hasVisual {
-		offX, offY = game.AtlasBuildingAnchorTileOffset(a.state.SelectedBuildingType, a.state.BuildRotation)
+		def := core.BuildingDefs[a.state.SelectedBuildingType]
+		offX, offY = layout.AnchorTileOffset(def.Width, def.Height, a.state.BuildRotation)
 	}
 	vx, vy := iso.RotateTile(tx+offX, ty+offY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
 	return render.DrawItem{

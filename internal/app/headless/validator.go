@@ -1,34 +1,39 @@
-//go:build headless
-
-package main
+package headless
 
 import (
-	"flag"
 	"fmt"
-	"log"
 
-	"github.com/siredmar/mdcii-engine/internal/atlascache"
-	"github.com/siredmar/mdcii-engine/internal/core"
+	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
+	atlascache "github.com/siredmar/mdcii-engine/internal/asset/anno1602/atlas"
+	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
-	"github.com/siredmar/mdcii-engine/internal/originalsave"
-	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
-	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
+	gameload "github.com/siredmar/mdcii-engine/internal/game/load"
+	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
+	"github.com/siredmar/mdcii-engine/internal/world/rotation"
 )
 
-func validateOriginalSavegame(gameDir, savePath string) error {
-	if savePath == "" {
-		return fmt.Errorf("savegame path is required")
-	}
+type ValidateOptions struct {
+	GameDir  string
+	SavePath string
+	Tileset  assetmodel.Tileset
+}
 
-	atlasObj, err := atlascache.LoadTextureAtlas(core.TilesetGfx, gameDir)
+func Validate(opts ValidateOptions) error {
+	if opts.SavePath == "" {
+		return fmt.Errorf("-gam is required")
+	}
+	if opts.Tileset == "" {
+		opts.Tileset = assetmodel.TilesetGfx
+	}
+	assetmodel.SetTileset(opts.Tileset)
+
+	atlasObj, err := atlascache.LoadTextureAtlas(opts.Tileset, opts.GameDir)
 	if err != nil {
 		return fmt.Errorf("load atlas cache: %w", err)
 	}
-	state, err := originalsave.LoadGameState(originalsave.Options{
-		GameDir: gameDir,
-		GamPath: savePath,
-	})
+	var loader gameload.Loader = originalsave.NewLoader(opts.GameDir, nil)
+	state, err := loader.Load(opts.SavePath)
 	if err != nil {
 		return fmt.Errorf("load original savegame: %w", err)
 	}
@@ -53,7 +58,7 @@ func validateOriginalSavegame(gameDir, savePath string) error {
 		uniqueAtlasIDs[vis.AtlasID] = struct{}{}
 	}
 
-	fmt.Printf("Validated original savegame: %s\n", savePath)
+	fmt.Printf("Validated original savegame: %s\n", opts.SavePath)
 	fmt.Printf("Map: %dx%d, visuals: %d, atlas IDs: %d\n", state.Map.Width, state.Map.Height, len(ids), len(uniqueAtlasIDs))
 	return nil
 }
@@ -80,18 +85,4 @@ func validateAtlasVisual(id ecs.EntityID, vis *game.BuildingVisualComp, atlasObj
 		}
 	}
 	return nil
-}
-
-func main() {
-	originalGameDir := flag.String("anno-dir", "/home/armin/games/anno1602", "original Anno 1602 installation directory")
-	originalSave := flag.String("gam", "", "original Anno 1602 .gam/.szs savegame or scenario path to load")
-	validateGam := flag.Bool("validate-gam", false, "validate original savegame import and atlas frames without opening a window")
-	flag.Parse()
-
-	if !*validateGam {
-		log.Fatal("headless build only supports -validate-gam")
-	}
-	if err := validateOriginalSavegame(*originalGameDir, *originalSave); err != nil {
-		log.Fatal(err)
-	}
 }

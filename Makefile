@@ -12,11 +12,9 @@ bshdump: test
 proto-cod:
 	@go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.32.0
 	@mkdir -p tools/protoc
-	curl -L https://github.com/protocolbuffers/protobuf/releases/download/v25.1/protoc-25.1-linux-x86_64.zip -o tools/protoc.zip
+	curl -L https://github.com/protocolbuffers/protobuf/releases/download/v34.1/protoc-34.1-linux-x86_64.zip -o tools/protoc.zip
 	@unzip -o tools/protoc.zip -d tools/protoc/
-	tools/protoc/bin/protoc --proto_path=proto --go_out=pkg/cod proto/cod.proto
-	@mv pkg/cod/github.com/siredmar/mdcii-engine/pkg/cod/cod.pb.go pkg/cod
-	@rm -r pkg/cod/github.com/
+	tools/protoc/bin/protoc --proto_path=proto --go_out=. --go_opt=module=github.com/siredmar/mdcii-engine proto/anno1602/cod.proto
 
 test:
 	go test ./...
@@ -31,7 +29,6 @@ assets_generator: bin
 
 .PHONY: mdcii
 mdcii: bin
-	go build -tags rgfw -o ${BIN_DIR}/mdcii cmd/mdcii/main.go
+	go build -tags raylib -o ${BIN_DIR}/mdcii ./cmd/mdcii
 
 .PHONY: check test clean
-

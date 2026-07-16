@@ -2,7 +2,7 @@
 
 Source analyzed: `/home/armin/games/anno1602/HAEUSER.COD`
 
-Parser used: `pkg/cod/buildings`, loaded through the same COD parser used by the savegame importer.
+Parser used: `internal/anno1602/cod/buildings`, loaded through the same COD parser used by the savegame importer.
 
 ## Core Model
 

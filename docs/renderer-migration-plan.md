@@ -1,5 +1,7 @@
 # Renderer Migration Plan — donburi first, then renderers
 
+> Superseded by `docs/repository-restructure-plan.md`. Paths and branch status below are retained as historical migration context.
+
 Status: **Phases 1 + 3 implemented** — ebiten backend re-hosted behind the
 neutral scene seam, and a raylib backend + entry point consuming the same
 `Scene`. Core unchanged, no donburi. Branch: `renderer-migration`.

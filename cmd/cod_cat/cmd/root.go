@@ -24,7 +24,6 @@ import (
 
 	homedir "github.com/mitchellh/go-homedir"
 	"github.com/spf13/viper"
-	// cod "github.com/siredmar/mdcii-engine/pkg/cod"
 )
 
 var cfgFile string

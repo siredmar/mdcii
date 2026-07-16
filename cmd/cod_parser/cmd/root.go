@@ -20,13 +20,12 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/siredmar/mdcii-engine/pkg/cod"
-	"github.com/siredmar/mdcii-engine/pkg/files"
+	"github.com/siredmar/mdcii-engine/internal/anno1602/cod"
+	files "github.com/siredmar/mdcii-engine/internal/anno1602/fs"
 	"github.com/spf13/cobra"
 
 	homedir "github.com/mitchellh/go-homedir"
 	"github.com/spf13/viper"
-	// cod "github.com/siredmar/mdcii-engine/pkg/cod"
 )
 
 var cfgFile string
@@ -57,8 +56,12 @@ to quickly create a Cobra application.`,
 
 		dirPath := filepath.Dir(absPath)
 
-		files.CreateInstance(dirPath)
-		codParser, err := cod.NewCod(codFile, decrypt)
+		resolver, err := files.New(dirPath)
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		codParser, err := cod.NewCodWithResolver(resolver, codFile, decrypt)
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(1)

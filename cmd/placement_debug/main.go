@@ -10,11 +10,13 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/siredmar/mdcii-engine/internal/core"
+	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
+	atlaspkg "github.com/siredmar/mdcii-engine/internal/asset/atlas"
+	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/game"
-	"github.com/siredmar/mdcii-engine/internal/iso"
-	atlaspkg "github.com/siredmar/mdcii-engine/pkg/texture/atlas"
-	"github.com/siredmar/mdcii-engine/pkg/world/rotation"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	"github.com/siredmar/mdcii-engine/internal/world/rotation"
 )
 
 type debugBuildingPlacement struct {
@@ -72,10 +74,11 @@ func writePlacementDebugScreenshot(path string) error {
 			if err != nil {
 				return fmt.Errorf("%s rot %d: %w", entry.Name, rot, err)
 			}
-			offX, offY := game.AtlasBuildingAnchorTileOffset(entry.Type, rot)
+			def := core.BuildingDefs[entry.Type]
+			offX, offY := layout.AnchorTileOffset(def.Width, def.Height, rot)
 			anchorSX, anchorSY := iso.TileToScreen(offX, offY, 0)
 			dst := image.Point{
-				X: origin.X + int(anchorSX) - meta.PivotX - core.TileWidth/2,
+				X: origin.X + int(anchorSX) - meta.PivotX - assetmodel.TileWidth/2,
 				Y: origin.Y + int(anchorSY) - meta.PivotY,
 			}
 			drawDebugGhost(img, frame, dst, 0xb8)
@@ -123,9 +126,9 @@ func debugAtlasFrame(atlasObj *atlaspkg.TextureAtlas, atlasID, rot int) (image.I
 }
 
 func drawDebugDiamond(dst *image.RGBA, x, y int, clr color.RGBA) {
-	hw := core.TileWidth / 2
-	hh := core.TileHeight / 2
-	for py := y; py <= y+core.TileHeight; py++ {
+	hw := assetmodel.TileWidth / 2
+	hh := assetmodel.TileHeight / 2
+	for py := y; py <= y+assetmodel.TileHeight; py++ {
 		for px := x - hw; px <= x+hw; px++ {
 			dx := absInt(px - x)
 			dy := absInt(py - (y + hh))

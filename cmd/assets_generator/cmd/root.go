@@ -22,13 +22,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/siredmar/mdcii-engine/internal/haeusercache"
-	"github.com/siredmar/mdcii-engine/internal/runtimepaths"
-	"github.com/siredmar/mdcii-engine/pkg/bsh"
-	"github.com/siredmar/mdcii-engine/pkg/cod"
-	buildingsCod "github.com/siredmar/mdcii-engine/pkg/cod/buildings"
-	files "github.com/siredmar/mdcii-engine/pkg/files"
-	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
+	"github.com/siredmar/mdcii-engine/internal/anno1602/cod"
+	buildingsCod "github.com/siredmar/mdcii-engine/internal/anno1602/cod/buildings"
+	files "github.com/siredmar/mdcii-engine/internal/anno1602/fs"
+	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/bsh"
+	haeusercache "github.com/siredmar/mdcii-engine/internal/asset/anno1602/buildings"
+	"github.com/siredmar/mdcii-engine/internal/asset/anno1602/cachepath"
+	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
 	"github.com/spf13/viper"
 )
 
@@ -44,13 +44,17 @@ var (
 var rootCmd = &cobra.Command{
 	Use: "assets_generator",
 	Run: func(cmd *cobra.Command, args []string) {
-		f := files.CreateInstance(inputDir)
+		f, err := files.New(inputDir)
+		if err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
 		haeuserCodPath, err := f.FindPathForFile("haeuser.cod")
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
-		haeuserCod, err := cod.NewCod(haeuserCodPath, true)
+		haeuserCod, err := cod.NewCodWithResolver(f, haeuserCodPath, true)
 		if err != nil {
 			fmt.Println(err)
 			os.Exit(1)
@@ -86,7 +90,7 @@ var rootCmd = &cobra.Command{
 		}
 
 		for _, ts := range tilesets {
-			bshPath, err := files.Instance().FindPathForFile(ts.bshSearch)
+			bshPath, err := f.FindPathForFile(ts.bshSearch)
 			if err != nil {
 				fmt.Printf("skipping %s: %v\n", ts.name, err)
 				continue
@@ -141,7 +145,7 @@ func init() {
 }
 
 func defaultOutputDir() string {
-	dir, err := runtimepaths.CacheDir()
+	dir, err := cachepath.CacheDir()
 	if err != nil {
 		return "assets/"
 	}

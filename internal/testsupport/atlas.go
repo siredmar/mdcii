@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/siredmar/mdcii-engine/internal/runtimepaths"
-	"github.com/siredmar/mdcii-engine/pkg/bsh"
-	"github.com/siredmar/mdcii-engine/pkg/cod"
-	buildingsCod "github.com/siredmar/mdcii-engine/pkg/cod/buildings"
-	"github.com/siredmar/mdcii-engine/pkg/files"
-	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
+	"github.com/siredmar/mdcii-engine/internal/anno1602/cod"
+	buildingsCod "github.com/siredmar/mdcii-engine/internal/anno1602/cod/buildings"
+	files "github.com/siredmar/mdcii-engine/internal/anno1602/fs"
+	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/bsh"
+	"github.com/siredmar/mdcii-engine/internal/asset/anno1602/cachepath"
+	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
 )
 
 const gfxAtlasName = "gfx-stadtfld"
@@ -20,7 +20,7 @@ const gfxAtlasName = "gfx-stadtfld"
 func LoadGfxAtlas(tb testing.TB, gameDir string) *atlas.TextureAtlas {
 	tb.Helper()
 
-	cacheDir, err := runtimepaths.CacheDir()
+	cacheDir, err := cachepath.CacheDir()
 	if err != nil {
 		tb.Fatalf("atlas cache dir: %v", err)
 	}
@@ -54,12 +54,15 @@ func generateGfxAtlas(gameDir, cacheDir string) error {
 		return err
 	}
 
-	f := files.CreateInstance(gameDir)
+	f, err := files.New(gameDir)
+	if err != nil {
+		return err
+	}
 	haeuserCodPath, err := f.FindPathForFile("haeuser.cod")
 	if err != nil {
 		return err
 	}
-	haeuserCod, err := cod.NewCod(haeuserCodPath, true)
+	haeuserCod, err := cod.NewCodWithResolver(f, haeuserCodPath, true)
 	if err != nil {
 		return err
 	}

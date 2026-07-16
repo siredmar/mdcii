@@ -20,7 +20,7 @@ const gfxAtlasName = "gfx-stadtfld"
 func LoadGfxAtlas(tb testing.TB, gameDir string) *atlas.TextureAtlas {
 	tb.Helper()
 
-	cacheDir, err := runtimepaths.AtlasCacheDir()
+	cacheDir, err := runtimepaths.CacheDir()
 	if err != nil {
 		tb.Fatalf("atlas cache dir: %v", err)
 	}

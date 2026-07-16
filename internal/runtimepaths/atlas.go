@@ -6,9 +6,8 @@ import (
 	"path/filepath"
 )
 
-// AtlasCacheDir returns the per-user atlas cache directory used by the game.
-// Generated atlases live under ~/.mdcii/assets so they survive across runs.
-func AtlasCacheDir() (string, error) {
+// CacheDir returns the per-user generated asset cache directory.
+func CacheDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("resolve home directory: %w", err)

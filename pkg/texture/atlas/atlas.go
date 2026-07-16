@@ -412,16 +412,35 @@ func New(atlasWidth, atlasHeight int, buildings *buildingsCOD.Buildings, opts ..
 }
 
 func (a *TextureAtlas) ExportPNG(filename string, img *image.RGBA) error {
-	exportPNGFile, err := os.Create(filename)
+	return writeFileAtomically(filename, func(file *os.File) error {
+		return png.Encode(file, img)
+	})
+}
+
+func writeFileAtomically(filename string, write func(*os.File) error) error {
+	temporary, err := os.CreateTemp(filepath.Dir(filename), "."+filepath.Base(filename)+"-*")
 	if err != nil {
 		return err
 	}
-	defer exportPNGFile.Close()
+	temporaryName := temporary.Name()
+	defer os.Remove(temporaryName)
 
-	if err := png.Encode(exportPNGFile, img); err != nil {
+	if err := write(temporary); err != nil {
+		temporary.Close()
 		return err
 	}
-	return nil
+	if err := temporary.Chmod(0o644); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err := temporary.Sync(); err != nil {
+		temporary.Close()
+		return err
+	}
+	if err := temporary.Close(); err != nil {
+		return err
+	}
+	return os.Rename(temporaryName, filename)
 }
 
 // Export saves the texture atlas and its metadata as a JSON file and a PNG file
@@ -508,22 +527,15 @@ func (a *TextureAtlas) Export() error {
 		ImagesMeta: a.ImagesMeta,
 	}
 
-	exportJSONFile, err := os.Create(fmt.Sprintf("%s/%s.json", a.outputDir, a.AtlasMeta.Name))
-	if err != nil {
-		return err
-	}
-	defer exportJSONFile.Close()
-
 	j, err := json.MarshalIndent(exportMeta, "", "  ")
 	if err != nil {
 		return err
 	}
-
-	_, err = exportJSONFile.Write(j)
-	if err != nil {
+	jsonPath := fmt.Sprintf("%s/%s.json", a.outputDir, a.AtlasMeta.Name)
+	return writeFileAtomically(jsonPath, func(file *os.File) error {
+		_, err := file.Write(j)
 		return err
-	}
-	return nil
+	})
 }
 
 // LoadAtlasFromJSON loads the atlas metadata and PNG sheets
@@ -563,13 +575,25 @@ func LoadAtlasFromJSON(jsonPath string) (*TextureAtlas, error) {
 	}
 
 	// Reconstruct Sprite fields for all images using metadata
-	for _, set := range atlas.ImagesMeta {
-		for _, anim := range set.Animations {
+	for buildingID, set := range atlas.ImagesMeta {
+		if set == nil {
+			return nil, fmt.Errorf("atlas building %d has no rotation set", buildingID)
+		}
+		for rotation, anim := range set.Animations {
+			if anim == nil {
+				return nil, fmt.Errorf("atlas building %d rotation %d has no animation", buildingID, rotation)
+			}
 			for i := range anim.Images {
 				meta := &anim.Images[i].Metadata
+				if meta.PNGIndex < 0 {
+					return nil, fmt.Errorf("atlas building %d has negative PNG index %d", buildingID, meta.PNGIndex)
+				}
 				if meta.PNGIndex < len(atlas.Images) {
 					sheet := atlas.Images[meta.PNGIndex]
 					rect := image.Rect(meta.X, meta.Y, meta.X+meta.Width, meta.Y+meta.Height)
+					if meta.Width <= 0 || meta.Height <= 0 || rect.Intersect(sheet.Bounds()) != rect {
+						return nil, fmt.Errorf("atlas building %d has invalid frame bounds %v", buildingID, rect)
+					}
 					anim.Images[i].Sprite = sheet.SubImage(rect).(*image.RGBA)
 				}
 			}

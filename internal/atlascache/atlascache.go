@@ -2,14 +2,15 @@ package atlascache
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/siredmar/mdcii-engine/internal/core"
+	"github.com/siredmar/mdcii-engine/internal/haeusercache"
 	"github.com/siredmar/mdcii-engine/internal/runtimepaths"
 	"github.com/siredmar/mdcii-engine/pkg/bsh"
-	"github.com/siredmar/mdcii-engine/pkg/cod"
-	buildingsCod "github.com/siredmar/mdcii-engine/pkg/cod/buildings"
 	"github.com/siredmar/mdcii-engine/pkg/files"
 	"github.com/siredmar/mdcii-engine/pkg/texture/atlas"
 )
@@ -30,7 +31,7 @@ var tilesets = map[core.Tileset]tileset{
 // LoadTextureAtlas loads the cached atlas for the given tileset, generating it
 // from the original game files if it is missing.
 func LoadTextureAtlas(tileset core.Tileset, originalGameDir string) (*atlas.TextureAtlas, error) {
-	cacheDir, err := runtimepaths.AtlasCacheDir()
+	cacheDir, err := runtimepaths.CacheDir()
 	if err != nil {
 		return nil, err
 	}
@@ -41,32 +42,129 @@ func LoadTextureAtlas(tileset core.Tileset, originalGameDir string) (*atlas.Text
 	}
 	atlasJSONPath := filepath.Join(cacheDir, ts.name+".json")
 
-	atlasObj, err := atlas.LoadAtlasFromJSON(atlasJSONPath)
-	if err == nil && len(atlasObj.Images) > 0 && len(atlasObj.ImagesMeta) > 0 {
-		fmt.Printf("Loading existing atlas for tileset %q...\n", tileset)
-		fmt.Printf("Atlas loaded: %s (%dx%d), tiles %dx%d\n",
+	atlasObj, missing, err := loadCachedAtlas(atlasJSONPath, ts.name)
+	if err != nil {
+		return nil, err
+	}
+	if !missing {
+		log.Printf("asset cache: reusing texture atlas %s", atlasJSONPath)
+		log.Printf("texture atlas loaded: %s (%dx%d), tiles %dx%d",
 			atlasObj.AtlasMeta.Name, atlasObj.AtlasMeta.Width, atlasObj.AtlasMeta.Height,
 			core.TileWidth, core.TileHeight)
 		return atlasObj, nil
 	}
 
+	log.Printf("asset cache: creating texture atlas %s", atlasJSONPath)
 	if err := generateTextureAtlasCache(ts, originalGameDir, cacheDir); err != nil {
 		return nil, err
 	}
 
-	atlasObj, err = atlas.LoadAtlasFromJSON(atlasJSONPath)
+	atlasObj, missing, err = loadCachedAtlas(atlasJSONPath, ts.name)
 	if err != nil {
 		return nil, err
 	}
-	if len(atlasObj.Images) == 0 {
-		return nil, fmt.Errorf("atlas cache %s has no PNG sheets", atlasJSONPath)
+	if missing {
+		return nil, fmt.Errorf("generated atlas cache %s is incomplete", atlasJSONPath)
 	}
 
-	fmt.Println("Atlas created and exported.")
-	fmt.Printf("Atlas loaded: %s (%dx%d), tiles %dx%d\n",
+	log.Printf("asset cache: created texture atlas %s", atlasJSONPath)
+	log.Printf("texture atlas loaded: %s (%dx%d), tiles %dx%d",
 		atlasObj.AtlasMeta.Name, atlasObj.AtlasMeta.Width, atlasObj.AtlasMeta.Height,
 		core.TileWidth, core.TileHeight)
 	return atlasObj, nil
+}
+
+func loadCachedAtlas(jsonPath, expectedName string) (*atlas.TextureAtlas, bool, error) {
+	if _, err := os.Stat(jsonPath); err != nil {
+		if os.IsNotExist(err) {
+			return nil, true, nil
+		}
+		return nil, false, fmt.Errorf("stat atlas cache %s: %w", jsonPath, err)
+	}
+
+	atlasObj, err := atlas.LoadAtlasFromJSON(jsonPath)
+	if err != nil {
+		return nil, false, fmt.Errorf("load cached atlas %s: %w", jsonPath, err)
+	}
+	missing, err := atlasPNGsMissing(jsonPath, atlasObj)
+	if err != nil {
+		return nil, false, err
+	}
+	if missing {
+		return nil, true, nil
+	}
+	if err := validateAtlas(atlasObj, expectedName); err != nil {
+		return nil, false, fmt.Errorf("invalid atlas cache %s: %w", jsonPath, err)
+	}
+	return atlasObj, false, nil
+}
+
+func atlasPNGsMissing(jsonPath string, atlasObj *atlas.TextureAtlas) (bool, error) {
+	maxPNGIndex := -1
+	for _, set := range atlasObj.ImagesMeta {
+		if set == nil {
+			continue
+		}
+		for _, animation := range set.Animations {
+			if animation == nil {
+				continue
+			}
+			for _, frame := range animation.Images {
+				if frame.Metadata.PNGIndex > maxPNGIndex {
+					maxPNGIndex = frame.Metadata.PNGIndex
+				}
+			}
+		}
+	}
+
+	prefix := strings.TrimSuffix(jsonPath, filepath.Ext(jsonPath))
+	for index := 0; index <= maxPNGIndex; index++ {
+		pngPath := fmt.Sprintf("%s-%04d.png", prefix, index)
+		if _, err := os.Stat(pngPath); err != nil {
+			if os.IsNotExist(err) {
+				return true, nil
+			}
+			return false, fmt.Errorf("stat atlas PNG %s: %w", pngPath, err)
+		}
+	}
+	return false, nil
+}
+
+func validateAtlas(atlasObj *atlas.TextureAtlas, expectedName string) error {
+	if atlasObj.AtlasMeta.Name != expectedName {
+		return fmt.Errorf("name is %q, want %q", atlasObj.AtlasMeta.Name, expectedName)
+	}
+	if len(atlasObj.Images) == 0 {
+		return fmt.Errorf("no PNG sheets")
+	}
+	if len(atlasObj.ImagesMeta) == 0 {
+		return fmt.Errorf("no image metadata")
+	}
+	frames := 0
+	for buildingID, set := range atlasObj.ImagesMeta {
+		if set == nil {
+			return fmt.Errorf("building %d has no rotation set", buildingID)
+		}
+		for rotation, animation := range set.Animations {
+			if animation == nil {
+				return fmt.Errorf("building %d rotation %d has no animation", buildingID, rotation)
+			}
+			for _, frame := range animation.Images {
+				pngIndex := frame.Metadata.PNGIndex
+				if pngIndex < 0 || pngIndex >= len(atlasObj.Images) {
+					return fmt.Errorf("building %d references PNG sheet %d", buildingID, pngIndex)
+				}
+				if frame.Sprite == nil {
+					return fmt.Errorf("building %d has an unloaded sprite", buildingID)
+				}
+				frames++
+			}
+		}
+	}
+	if frames == 0 {
+		return fmt.Errorf("no image frames")
+	}
+	return nil
 }
 
 func generateTextureAtlasCache(ts tileset, originalGameDir, cacheDir string) error {
@@ -75,18 +173,7 @@ func generateTextureAtlasCache(ts tileset, originalGameDir, cacheDir string) err
 	}
 
 	f := files.CreateInstance(originalGameDir)
-	haeuserCodPath, err := f.FindPathForFile("haeuser.cod")
-	if err != nil {
-		return err
-	}
-	haeuserCod, err := cod.NewCod(haeuserCodPath, true)
-	if err != nil {
-		return err
-	}
-	if err := haeuserCod.Parse(); err != nil {
-		return err
-	}
-	buildings, err := buildingsCod.NewBuildings(haeuserCod)
+	buildings, err := haeusercache.Load(originalGameDir)
 	if err != nil {
 		return err
 	}

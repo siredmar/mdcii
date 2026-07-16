@@ -16,13 +16,13 @@ limitations under the License.
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/spf13/cobra"
 
+	"github.com/siredmar/mdcii-engine/internal/haeusercache"
 	"github.com/siredmar/mdcii-engine/internal/runtimepaths"
 	"github.com/siredmar/mdcii-engine/pkg/bsh"
 	"github.com/siredmar/mdcii-engine/pkg/cod"
@@ -113,13 +113,8 @@ var rootCmd = &cobra.Command{
 			fmt.Printf("generated atlas %s (%dx%d tiles) from %s\n", ts.name, ts.tileW, ts.tileH, bshPath)
 		}
 
-		buildingCatalogPath := filepath.Join(outputDir, "gfx-stadtfld-buildings.json")
-		buildingCatalog, err := json.MarshalIndent(buildings.BuildingsVector, "", "  ")
-		if err != nil {
-			fmt.Println(err)
-			os.Exit(1)
-		}
-		if err := os.WriteFile(buildingCatalogPath, buildingCatalog, 0644); err != nil {
+		buildingCatalogPath := filepath.Join(outputDir, haeusercache.Filename)
+		if err := haeusercache.Write(buildingCatalogPath, buildings); err != nil {
 			fmt.Println(err)
 			os.Exit(1)
 		}
@@ -146,7 +141,7 @@ func init() {
 }
 
 func defaultOutputDir() string {
-	dir, err := runtimepaths.AtlasCacheDir()
+	dir, err := runtimepaths.CacheDir()
 	if err != nil {
 		return "assets/"
 	}

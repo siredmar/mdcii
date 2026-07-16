@@ -5,9 +5,9 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/core"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	"github.com/siredmar/mdcii-engine/internal/haeusercache"
 	"github.com/siredmar/mdcii-engine/internal/mapgen"
 	"github.com/siredmar/mdcii-engine/pkg/chunks"
-	"github.com/siredmar/mdcii-engine/pkg/cod"
 	buildingscod "github.com/siredmar/mdcii-engine/pkg/cod/buildings"
 	"github.com/siredmar/mdcii-engine/pkg/files"
 	"github.com/siredmar/mdcii-engine/pkg/gam"
@@ -37,6 +37,9 @@ func LoadGameState(opts Options) (*game.GameState, error) {
 // building catalog, so callers that need the catalog for other purposes (e.g.
 // injecting cod-driven radii) do not have to parse haeuser.cod twice.
 func LoadGameStateWithCatalog(opts Options, buildingCatalog *buildingscod.Buildings) (*game.GameState, error) {
+	if opts.GameDir == "" {
+		return nil, fmt.Errorf("original game directory is required")
+	}
 	if opts.GamPath == "" {
 		return nil, fmt.Errorf("original savegame path is required")
 	}
@@ -44,6 +47,7 @@ func LoadGameStateWithCatalog(opts Options, buildingCatalog *buildingscod.Buildi
 		return nil, fmt.Errorf("building catalog is required")
 	}
 
+	files.CreateInstance(opts.GameDir)
 	parser, err := gam.NewParser()
 	if err != nil {
 		return nil, err
@@ -57,26 +61,10 @@ func LoadGameStateWithCatalog(opts Options, buildingCatalog *buildingscod.Buildi
 	return GameStateFromParser(parser, buildingCatalog), nil
 }
 
-// LoadBuildingCatalog parses haeuser.cod from the original game directory into
-// the decoded building catalog. Used by both the savegame-import path and the
-// new-game path to obtain cod-driven gameplay values.
+// LoadBuildingCatalog loads the cached haeuser.cod building catalog, generating
+// it from the original game directory when the cache does not exist.
 func LoadBuildingCatalog(gameDir string) (*buildingscod.Buildings, error) {
-	if gameDir == "" {
-		return nil, fmt.Errorf("original game directory is required")
-	}
-	f := files.CreateInstance(gameDir)
-	haeuserPath, err := f.FindPathForFile("haeuser.cod")
-	if err != nil {
-		return nil, err
-	}
-	haeuserCod, err := cod.NewCod(haeuserPath, true)
-	if err != nil {
-		return nil, err
-	}
-	if err := haeuserCod.Parse(); err != nil {
-		return nil, err
-	}
-	return buildingscod.NewBuildings(haeuserCod)
+	return haeusercache.Load(gameDir)
 }
 
 // ApplyBuildingRadii registers every decoded COD building as a core.BuildingType.

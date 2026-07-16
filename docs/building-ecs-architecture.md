@@ -11,7 +11,7 @@ Buildings are entities in `ecs.World`.
 
 `core.BuildingType` remains the UI/gameplay selection layer. `assets/building-visuals.json` maps those gameplay types to texture-atlas IDs generated from `haeuser.cod` and packed in `assets/gfx-stadtfld.*`. `internal/game/building_visual.go` loads that manifest into `GameState.BuildingVisuals`, with compiled defaults only as fallback. Startup and save-load reconfiguration validate manifest IDs against the loaded atlas animations before applying them.
 
-The tracked `assets/gfx-stadtfld.*` bundle is generated from `gfx-stadtfld.bsh` plus `haeuser.cod`. When `assets_generator` is run against the original game data, it also writes `gfx-stadtfld-buildings.json`, a raw exported catalog of parsed `haeuser.cod` building records. That generated catalog is the source for expanding the build menu beyond the current curated gameplay roles.
+The tracked `assets/gfx-stadtfld.*` bundle is generated from `gfx-stadtfld.bsh` plus `haeuser.cod`. When `assets_generator` is run against the original game data, it also writes `haeuser.json`, a raw exported catalog of parsed `haeuser.cod` building records. That generated catalog is the source for expanding the build menu beyond the current curated gameplay roles.
 
 The current curated IDs are COD building IDs: harbor/warehouse `2101`, marketplace `809`, house `606`, fisher hut `1075`, and woodcutter `2001`.
 

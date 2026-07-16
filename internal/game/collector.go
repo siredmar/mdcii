@@ -1,10 +1,8 @@
 package game
 
 import (
-	"math"
-
 	"github.com/siredmar/mdcii-engine/internal/ecs"
-	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -67,9 +65,8 @@ func producerRadius(prod *OriginalProductionComp) float64 {
 	return defaultProducerRadius
 }
 
-// buildingsWithinRadius reports whether building b is within radius tiles of
-// building a, measured between their nearest footprint tiles (Chebyshev-ish via
-// Euclidean on closest tiles). Uses origin positions when footprints are 1x1.
+// buildingWithinRadius preserves the producer collector's origin-to-origin
+// distance policy. Hub coverage uses footprint distance below.
 func (gs *GameState) buildingWithinRadius(aID, bID ecs.EntityID, radius float64) bool {
 	ap, ok := ecs.GetComponent[PositionComp](gs.World, aID)
 	if !ok {
@@ -79,9 +76,11 @@ func (gs *GameState) buildingWithinRadius(aID, bID ecs.EntityID, radius float64)
 	if !ok {
 		return false
 	}
-	dx := float64(ap.X - bp.X)
-	dy := float64(ap.Y - bp.Y)
-	return math.Hypot(dx, dy) <= radius
+	circle, ok := buildingradius.NewCircle(
+		buildingradius.Point{X: float64(ap.X), Y: float64(ap.Y)},
+		radius,
+	)
+	return ok && circle.Contains(buildingradius.Point{X: float64(bp.X), Y: float64(bp.Y)})
 }
 
 // hubReaches reports whether a marketplace/harbor hub can service the target
@@ -117,41 +116,15 @@ func (gs *GameState) hubReaches(hubID, targetID ecs.EntityID) bool {
 // (edge-to-edge), so an adjacent building is at distance ~0 and a radius of N
 // reaches N tiles around the hub — matching the click overlay's model.
 func (gs *GameState) hubCoversBuilding(hubID, targetID ecs.EntityID) bool {
-	radius := gs.hubCoverageRadius(hubID)
-	if radius <= 0 {
+	coverage, ok := gs.hubBuildingCoverage(hubID)
+	if !ok {
 		return false
 	}
-	hub := gs.buildingFootprint(hubID)
-	target := gs.buildingFootprint(targetID)
-	if len(hub) == 0 || len(target) == 0 {
+	target, ok := gs.buildingRadiusFootprint(targetID)
+	if !ok {
 		return false
 	}
-	r2 := radius * radius
-	for _, a := range hub {
-		for _, b := range target {
-			dx := float64(a.X - b.X)
-			dy := float64(a.Y - b.Y)
-			if dx*dx+dy*dy <= r2 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// hubCoverageRadius returns the coverage radius (in tiles) for a hub: its
-// per-entity BuildRangeComp range when set, else its building type's radius
-// from core.BuildingDefs.
-func (gs *GameState) hubCoverageRadius(hubID ecs.EntityID) float64 {
-	if br, ok := ecs.GetComponent[BuildRangeComp](gs.World, hubID); ok && br.Range > 0 {
-		return float64(br.Range)
-	}
-	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, hubID); ok {
-		if def, ok := core.BuildingDefs[bc.Type]; ok {
-			return float64(def.Production.Radius)
-		}
-	}
-	return 0
+	return coverage.Reaches(target, 0)
 }
 
 // hubReachableRoadTiles returns the set of road tiles reachable from the hub's

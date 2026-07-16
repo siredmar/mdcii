@@ -231,7 +231,11 @@ func (a *App) appendSelectedBuildingOverlay(overlay *render.Overlay, camera rend
 		y += 14
 	}
 	if building, ok := ecs.GetComponent[game.BuildingComp](a.state.World, a.state.SelectedBuilding); ok && !isRoadEntity(a.state.World, a.state.SelectedBuilding, building) {
-		a.appendOverlayText(overlay, fmt.Sprintf("Coverage radius: %.0f", a.buildingCoverageRadius(a.state.SelectedBuilding, building.Type)), x, y)
+		radius := 0.0
+		if coverage, ok := a.state.BuildingCoverage(a.state.SelectedBuilding); ok {
+			radius = coverage.Radius
+		}
+		a.appendOverlayText(overlay, fmt.Sprintf("Coverage radius: %.0f", radius), x, y)
 		y += 14
 	}
 	if production, ok := ecs.GetComponent[game.OriginalProductionComp](a.state.World, a.state.SelectedBuilding); ok {

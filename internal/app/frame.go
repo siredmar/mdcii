@@ -7,6 +7,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
@@ -193,7 +194,7 @@ func (a *App) buildPreviewItem(camera render.Camera) (render.DrawItem, bool) {
 }
 
 func (a *App) appendRadiusOverlay(overlay *render.Overlay, camera render.Camera) {
-	minX, minY, maxX, maxY, radiusSquared, ok := a.radiusContext()
+	coverage, ok := a.radiusContext()
 	if !ok {
 		return
 	}
@@ -207,7 +208,7 @@ func (a *App) appendRadiusOverlay(overlay *render.Overlay, camera render.Camera)
 	for viewY := minVY; viewY <= maxVY; viewY++ {
 		for viewX := minVX; viewX <= maxVX; viewX++ {
 			mapX, mapY := renderplan.ViewTileToMapTile(viewX, viewY, mapWidth, mapHeight, (4-rotation)%4)
-			if pointInFootprintRadius(float64(mapX), float64(mapY), minX, minY, maxX, maxY, radiusSquared) {
+			if coverage.ContainsTile(float64(mapX), float64(mapY)) {
 				continue
 			}
 			overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
@@ -217,85 +218,49 @@ func (a *App) appendRadiusOverlay(overlay *render.Overlay, camera render.Camera)
 	}
 }
 
-func (a *App) radiusContext() (minX, minY, maxX, maxY, radiusSquared float64, ok bool) {
-	var radius float64
+func (a *App) radiusContext() (buildingradius.Coverage, bool) {
 	switch {
 	case a.state.Mode == game.ModeBuild:
 		if a.input.CursorOnUI {
-			return 0, 0, 0, 0, 0, false
+			return buildingradius.Coverage{}, false
 		}
 		tx, ty, _, _ := a.cursorMapTile()
 		if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
-			return 0, 0, 0, 0, 0, false
+			return buildingradius.Coverage{}, false
 		}
 		definition, exists := core.BuildingDefs[a.state.SelectedBuildingType]
 		if !exists || definition.Production.Radius <= 0 {
-			return 0, 0, 0, 0, 0, false
+			return buildingradius.Coverage{}, false
 		}
 		width, height := game.RotatedFootprint(definition.Width, definition.Height, a.state.BuildRotation)
-		minX, minY = float64(tx), float64(ty)
-		maxX, maxY = float64(tx+width-1), float64(ty+height-1)
-		radius = float64(definition.Production.Radius)
+		return buildingradius.NewCoverage(
+			buildingradius.NewFootprint(tx, ty, width, height),
+			float64(definition.Production.Radius),
+		)
 	case a.state.SelectedBuilding != 0:
-		position, positionOK := ecs.GetComponent[game.PositionComp](a.state.World, a.state.SelectedBuilding)
 		building, buildingOK := ecs.GetComponent[game.BuildingComp](a.state.World, a.state.SelectedBuilding)
-		if !positionOK || !buildingOK || building.Type == core.Road {
-			return 0, 0, 0, 0, 0, false
+		if !buildingOK || building.Type == core.Road {
+			return buildingradius.Coverage{}, false
 		}
-		radius = a.buildingCoverageRadius(a.state.SelectedBuilding, building.Type)
-		if radius <= 0 {
-			return 0, 0, 0, 0, 0, false
-		}
-		minX, minY = float64(position.X), float64(position.Y)
-		maxX, maxY = float64(position.X+building.Width-1), float64(position.Y+building.Height-1)
+		return a.state.BuildingCoverage(a.state.SelectedBuilding)
 	default:
-		return 0, 0, 0, 0, 0, false
+		return buildingradius.Coverage{}, false
 	}
-	effective := radius + 0.5
-	return minX, minY, maxX, maxY, effective * effective, true
-}
-
-func (a *App) buildingCoverageRadius(id ecs.EntityID, buildingType core.BuildingType) float64 {
-	if buildRange, ok := ecs.GetComponent[game.BuildRangeComp](a.state.World, id); ok && buildRange.Range > 0 {
-		return float64(buildRange.Range)
-	}
-	if _, ok := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, id); ok {
-		return 0
-	}
-	if definition, ok := core.BuildingDefs[buildingType]; ok && definition.Production.Radius > 0 {
-		return float64(definition.Production.Radius)
-	}
-	return 0
 }
 
 func (a *App) BuildingShadowed(centerX, centerY float64) bool {
-	minX, minY, maxX, maxY, radiusSquared, ok := a.radiusContext()
-	return ok && !pointInFootprintRadius(centerX, centerY, minX, minY, maxX, maxY, radiusSquared)
+	coverage, ok := a.radiusContext()
+	return ok && !coverage.ContainsTile(centerX, centerY)
 }
 
 func (a *App) WorldPointShadowed(worldX, worldY float64) bool {
-	minX, minY, maxX, maxY, radiusSquared, ok := a.radiusContext()
+	coverage, ok := a.radiusContext()
 	if !ok {
 		return false
 	}
 	viewX, viewY := iso.ScreenToTile(worldX, worldY, 0)
 	mapX, mapY := renderplan.ViewTileToMapTile(viewX, viewY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
-	return !pointInFootprintRadius(float64(mapX), float64(mapY), minX, minY, maxX, maxY, radiusSquared)
-}
-
-func pointInFootprintRadius(x, y, minX, minY, maxX, maxY, radiusSquared float64) bool {
-	deltaX, deltaY := 0.0, 0.0
-	if x < minX {
-		deltaX = minX - x
-	} else if x > maxX {
-		deltaX = x - maxX
-	}
-	if y < minY {
-		deltaY = minY - y
-	} else if y > maxY {
-		deltaY = y - maxY
-	}
-	return deltaX*deltaX+deltaY*deltaY <= radiusSquared
+	return !coverage.ContainsTile(float64(mapX), float64(mapY))
 }
 
 func previewColor(ok bool) (uint8, uint8, uint8) {

@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -152,11 +153,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	// centered on its footprint, so the click overlay shows each building's own
 	// reach — not just the hubs.
 	if btype != core.Road && btype != core.Tree && def.Production.Radius > 0 {
-		gs.World.Set(id, BuildRangeComp{
-			Range:   def.Production.Radius,
-			CenterX: x + width/2,
-			CenterY: y + height/2,
-		})
+		gs.World.Set(id, NewBuildRangeComp(def.Production.Radius, x, y, width, height))
 	}
 
 	// Record whether the freshly placed building already touches a road.
@@ -353,10 +350,13 @@ func (gs *GameState) producerForCultivationAt(ownerType core.BuildingType, x, y 
 		if !ok || br.Range <= 0 {
 			continue
 		}
-		dx := float64(x - br.CenterX)
-		dy := float64(y - br.CenterY)
-		dist := dx*dx + dy*dy
-		if dist <= float64(br.Range*br.Range) && dist < bestDist {
+		circle, ok := buildRangeCircle(*br)
+		if !ok {
+			continue
+		}
+		point := buildingradius.Point{X: float64(x), Y: float64(y)}
+		dist := circle.DistanceSquared(point)
+		if circle.Contains(point) && dist < bestDist {
 			best = id
 			bestDist = dist
 		}
@@ -503,11 +503,7 @@ func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID
 	if radius <= 0 {
 		radius = def.Production.Radius
 	}
-	gs.World.Set(id, BuildRangeComp{
-		Range:   radius,
-		CenterX: x + width/2,
-		CenterY: y + height/2,
-	})
+	gs.World.Set(id, NewBuildRangeComp(radius, x, y, width, height))
 	cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
 	gs.World.Set(id, HarborComp{
 		MaxCarts: def.MaxCarts,

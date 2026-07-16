@@ -472,11 +472,7 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			} else if !isRoad && codBuilding.HouseProduction.Radius > 0 {
 				// Every imported building projects its own COD coverage radius.
 				// Hubs get their BuildRangeComp above.
-				state.World.Set(id, game.BuildRangeComp{
-					Range:   codBuilding.HouseProduction.Radius,
-					CenterX: wx + drawW/2,
-					CenterY: wy + drawH/2,
-				})
+				state.World.Set(id, game.NewBuildRangeComp(codBuilding.HouseProduction.Radius, wx, wy, drawW, drawH))
 			}
 		}
 	}

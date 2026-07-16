@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -502,8 +503,13 @@ func (gs *GameState) ensureForestTileTreeFields() {
 		if !ok || br.Range <= 0 {
 			continue
 		}
-		minX, maxX := br.CenterX-br.Range, br.CenterX+br.Range
-		minY, maxY := br.CenterY-br.Range, br.CenterY+br.Range
+		circle, ok := buildRangeCircle(*br)
+		if !ok {
+			continue
+		}
+		bounds := circle.TileBounds()
+		minX, maxX := bounds.MinX, bounds.MaxX
+		minY, maxY := bounds.MinY, bounds.MaxY
 		if minX < 0 {
 			minX = 0
 		}
@@ -639,9 +645,11 @@ func (gs *GameState) nearestFieldBackedProducerForResource(resource string, x, y
 		if !ok {
 			continue
 		}
-		dx := float64(x - br.CenterX)
-		dy := float64(y - br.CenterY)
-		dist := dx*dx + dy*dy
+		circle, ok := buildRangeCircle(*br)
+		if !ok {
+			continue
+		}
+		dist := circle.DistanceSquared(buildingradius.Point{X: float64(x), Y: float64(y)})
 		if dist < bestDist {
 			bestDist = dist
 			best = id
@@ -959,9 +967,11 @@ func (gs *GameState) nearestFieldBackedProducerForTile(name string, x, y int) ec
 		if !ok {
 			continue
 		}
-		dx := float64(x - br.CenterX)
-		dy := float64(y - br.CenterY)
-		dist := dx*dx + dy*dy
+		circle, ok := buildRangeCircle(*br)
+		if !ok {
+			continue
+		}
+		dist := circle.DistanceSquared(buildingradius.Point{X: float64(x), Y: float64(y)})
 		if dist < bestDist {
 			bestDist = dist
 			best = id
@@ -1068,42 +1078,9 @@ func (gs *GameState) ProducerTileInRange(producerID ecs.EntityID, x, y int) bool
 }
 
 func (gs *GameState) tileWithinProducerRange(producerID ecs.EntityID, x, y int) bool {
-	br, ok := ecs.GetComponent[BuildRangeComp](gs.World, producerID)
-	if !ok || br.Range <= 0 {
-		return false
-	}
-	pos, hasPos := ecs.GetComponent[PositionComp](gs.World, producerID)
-	bc, hasBuilding := ecs.GetComponent[BuildingComp](gs.World, producerID)
-	if !hasPos || !hasBuilding {
-		dx := float64(x - br.CenterX)
-		dy := float64(y - br.CenterY)
-		effective := float64(br.Range) + radiusCornerBonus
-		return dx*dx+dy*dy <= effective*effective
-	}
-
-	minX := float64(pos.X)
-	minY := float64(pos.Y)
-	maxX := float64(pos.X + bc.Width - 1)
-	maxY := float64(pos.Y + bc.Height - 1)
-	dx := 0.0
-	mx := float64(x)
-	if mx < minX {
-		dx = minX - mx
-	} else if mx > maxX {
-		dx = mx - maxX
-	}
-	dy := 0.0
-	my := float64(y)
-	if my < minY {
-		dy = minY - my
-	} else if my > maxY {
-		dy = my - maxY
-	}
-	effective := float64(br.Range) + radiusCornerBonus
-	return dx*dx+dy*dy <= effective*effective
+	coverage, ok := gs.entityBuildRangeCoverage(producerID)
+	return ok && coverage.ContainsTile(float64(x), float64(y))
 }
-
-const radiusCornerBonus = 0.5
 
 func (gs *GameState) buildingCenterScreen(id ecs.EntityID) (float64, float64, bool) {
 	pos, ok := ecs.GetComponent[PositionComp](gs.World, id)

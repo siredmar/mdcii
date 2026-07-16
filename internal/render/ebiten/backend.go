@@ -193,6 +193,14 @@ func (b *Backend) drawBuilding(d *resolved, rs float64) {
 	op.GeoM.Translate(-(d.anchorX + float64(assetmodel.TileWidth)/2), -d.anchorY)
 	op.GeoM.Scale(rs, rs)
 	op.GeoM.Translate(d.drawX, d.drawY)
+	if d.item.TintA != 0 {
+		op.ColorScale.Scale(
+			float32(d.item.TintR)/255,
+			float32(d.item.TintG)/255,
+			float32(d.item.TintB)/255,
+			float32(d.item.TintA)/255,
+		)
+	}
 	if d.item.Shadowed {
 		op.ColorScale.Scale(shadow, shadow, shadow, 1)
 	}

@@ -5,10 +5,10 @@ package ebiten
 import (
 	"image/color"
 
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
 	"github.com/siredmar/mdcii-engine/internal/render"
+	ebitentext "github.com/siredmar/mdcii-engine/internal/render/ebiten/text"
 	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
 )
 
@@ -30,7 +30,7 @@ func (b *Backend) DrawOverlay(overlay *render.Overlay) {
 		)
 	}
 	for _, t := range overlay.Text {
-		ebitenutil.DebugPrintAt(b.target, t.Text, int(t.X), int(t.Y))
+		ebitentext.Draw(b.target, t.Text, t.X, t.Y, t.Size, color.RGBA{t.R, t.G, t.B, t.A})
 	}
 }
 

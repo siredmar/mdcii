@@ -6,9 +6,9 @@ import (
 	"image/color"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/ebitenutil"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
+	ebitentext "github.com/siredmar/mdcii-engine/internal/render/ebiten/text"
 	immediate "github.com/siredmar/mdcii-engine/internal/ui"
 )
 
@@ -34,7 +34,7 @@ func (r *Renderer) Draw(target *ebiten.Image, data immediate.DrawData) {
 		)
 	}
 	for _, text := range data.Text {
-		ebitenutil.DebugPrintAt(target, text.Text, int(text.X), int(text.Y))
+		ebitentext.Draw(target, text.Text, text.X, text.Y, text.Size, ebitenColor(text.Color))
 	}
 }
 

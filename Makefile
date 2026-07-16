@@ -31,7 +31,7 @@ assets_generator: bin
 
 .PHONY: mdcii
 mdcii: bin
-	go build -o ${BIN_DIR}/mdcii cmd/mdcii/main.go
+	go build -tags rgfw -o ${BIN_DIR}/mdcii cmd/mdcii/main.go
 
 .PHONY: check test clean
 

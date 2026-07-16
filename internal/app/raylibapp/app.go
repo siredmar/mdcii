@@ -93,10 +93,6 @@ type screenBounds struct {
 	x, y, w, h float64
 }
 
-func (b screenBounds) contains(x, y float64) bool {
-	return x >= b.x && x <= b.x+b.w && y >= b.y && y <= b.y+b.h
-}
-
 func (a *app) camera() render.Camera {
 	screenW, screenH := a.renderSize()
 	deviceScale := a.renderDeviceScale
@@ -144,30 +140,6 @@ func (a *app) viewportMouse() rl.Vector2 {
 		X: (m.X - a.imguiViewport.ImagePos.X) * float32(width) / a.imguiViewport.ImageSize.X,
 		Y: (m.Y - a.imguiViewport.ImagePos.Y) * float32(height) / a.imguiViewport.ImageSize.Y,
 	}
-}
-
-func (a *app) pointOnUI(x, y float64, cam render.Camera) bool {
-	bounds := []screenBounds{
-		minimapBounds(cam),
-	}
-	if a.showIslandResources {
-		bounds = append(bounds, a.islandResourcesBounds())
-	}
-	if a.debugOverlay {
-		bounds = append(bounds, debugOverlayBounds())
-	}
-	if a.state.SelectedShip != 0 {
-		bounds = append(bounds, selectedShipBounds(cam))
-	}
-	if a.state.SelectedBuilding != 0 {
-		bounds = append(bounds, selectedBuildingBounds(cam))
-	}
-	for _, b := range bounds {
-		if b.contains(x, y) {
-			return true
-		}
-	}
-	return false
 }
 
 func statusPanelBounds() screenBounds {

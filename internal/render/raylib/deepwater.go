@@ -68,8 +68,8 @@ func (d *deepWaterRenderer) draw(cam render.Camera) {
 	)
 }
 
-func raylibViewportOrigin(camera, zoom float64, screenSize int) float64 {
-	return camera + float64(screenSize)/2*(1-1/zoom)
+func raylibViewportOrigin(camera, _ float64, _ int) float64 {
+	return camera
 }
 
 func (d *deepWaterRenderer) unload() {

@@ -37,8 +37,8 @@ func (b *Backend) DrawOverlay(overlay *render.Overlay) {
 func (b *Backend) drawTileDiamond(d render.TileDiamond, cam render.Camera, mapW, mapH int) {
 	vx, vy := iso.RotateTile(d.TileX, d.TileY, mapW, mapH, (4-cam.Rotation)%4)
 	sx, sy := iso.TileToScreen(vx, vy, 0)
-	x := float32((sx-cam.X)*cam.Zoom + float64(cam.ScreenW)/2*(1-cam.Zoom))
-	y := float32((sy-cam.Y)*cam.Zoom + float64(cam.ScreenH)/2*(1-cam.Zoom))
+	x := float32(raylibScreen(sx, cam.X, cam.Zoom, cam.ScreenW))
+	y := float32(raylibScreen(sy, cam.Y, cam.Zoom, cam.ScreenH))
 	hw := float32(float64(cam.TileWidth) / 2 * cam.Zoom)
 	hh := float32(float64(cam.TileHeight) / 2 * cam.Zoom)
 	clr := rl.NewColor(d.R, d.G, d.B, d.A)

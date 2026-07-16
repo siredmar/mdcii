@@ -194,8 +194,8 @@ func fallbackBuildingIntersectsScreen(it *render.DrawItem, cam render.Camera) bo
 	return screenRectIntersects(screenX-radius, centerY-radius, radius*2, radius*2, cam.ScreenW, cam.ScreenH)
 }
 
-func raylibScreen(world, cam, zoom float64, screenSize int) float64 {
-	return (world-cam)*zoom + float64(screenSize)/2*(1-zoom)
+func raylibScreen(world, cam, zoom float64, _ int) float64 {
+	return (world - cam) * zoom
 }
 
 func screenRectIntersects(x, y, w, h float64, screenW, screenH int) bool {
@@ -219,7 +219,7 @@ func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
 
 	src := rl.NewRectangle(float32(d.srcX), float32(d.srcY), float32(d.srcW), float32(d.srcH))
 	dst := rl.NewRectangle(float32(screenX), float32(screenY), float32(float64(d.srcW)*zoom), float32(float64(d.srcH)*zoom))
-	tint := rl.White
+	tint := drawItemTint(rl.White, d.item)
 	if d.item.Shadowed {
 		tint = shadowColor(tint)
 	}
@@ -229,8 +229,8 @@ func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
 func (b *Backend) drawFallbackBuilding(it *render.DrawItem, cam render.Camera) {
 	zoom := cam.Zoom
 	sx, sy := iso.TileToScreen(it.TileVX, it.TileVY, 0)
-	x := float32((sx-cam.X)*zoom + float64(cam.ScreenW)/2*(1-zoom))
-	y := float32((sy-cam.Y)*zoom + float64(cam.ScreenH)/2*(1-zoom))
+	x := float32(raylibScreen(sx, cam.X, zoom, cam.ScreenW))
+	y := float32(raylibScreen(sy, cam.Y, zoom, cam.ScreenH))
 	hw := float32(float64(cam.TileWidth) / 2 * zoom)
 	hh := float32(float64(cam.TileHeight) / 2 * zoom)
 
@@ -238,6 +238,7 @@ func (b *Backend) drawFallbackBuilding(it *render.DrawItem, cam render.Camera) {
 	if it.IsTree {
 		clr = rl.NewColor(0x2E, 0x72, 0x34, 0xFF)
 	}
+	clr = drawItemTint(clr, it)
 	if it.Shadowed {
 		clr = shadowColor(clr)
 	}
@@ -265,10 +266,22 @@ func (b *Backend) drawFallbackBuilding(it *render.DrawItem, cam render.Camera) {
 	rl.DrawCircle(int32(x), int32(y+hh), radius, clr)
 }
 
+func drawItemTint(base rl.Color, item *render.DrawItem) rl.Color {
+	if item == nil || item.TintA == 0 {
+		return base
+	}
+	return rl.NewColor(
+		uint8(uint16(base.R)*uint16(item.TintR)/255),
+		uint8(uint16(base.G)*uint16(item.TintG)/255),
+		uint8(uint16(base.B)*uint16(item.TintB)/255),
+		uint8(uint16(base.A)*uint16(item.TintA)/255),
+	)
+}
+
 func (b *Backend) drawMarker(it *render.DrawItem, cam render.Camera) {
 	zoom := cam.Zoom
-	screenX := float32((it.WorldX-cam.X)*zoom + float64(cam.ScreenW)/2*(1-zoom))
-	screenY := float32((it.WorldY-cam.Y)*zoom + float64(cam.ScreenH)/2*(1-zoom))
+	screenX := float32(raylibScreen(it.WorldX, cam.X, zoom, cam.ScreenW))
+	screenY := float32(raylibScreen(it.WorldY, cam.Y, zoom, cam.ScreenH))
 	radius := float32(it.Radius * zoom)
 	if radius < float32(it.MinRadius) {
 		radius = float32(it.MinRadius)
@@ -278,8 +291,8 @@ func (b *Backend) drawMarker(it *render.DrawItem, cam render.Camera) {
 
 func (b *Backend) drawShipMarker(it *render.DrawItem, cam render.Camera) {
 	zoom := cam.Zoom
-	screenX := float32((it.WorldX-cam.X)*zoom + float64(cam.ScreenW)/2*(1-zoom))
-	screenY := float32((it.WorldY-cam.Y)*zoom + float64(cam.ScreenH)/2*(1-zoom))
+	screenX := float32(raylibScreen(it.WorldX, cam.X, zoom, cam.ScreenW))
+	screenY := float32(raylibScreen(it.WorldY, cam.Y, zoom, cam.ScreenH))
 	radius := float32(6 * zoom)
 	if radius < 4 {
 		radius = 4

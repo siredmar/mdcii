@@ -2,7 +2,12 @@
 
 package raylib
 
-import "testing"
+import (
+	"testing"
+
+	rl "github.com/gen2brain/raylib-go/raylib"
+	"github.com/siredmar/mdcii-engine/internal/render"
+)
 
 func TestRaylibViewportOriginMatchesProjection(t *testing.T) {
 	for _, test := range []struct {
@@ -21,5 +26,21 @@ func TestRaylibViewportOriginMatchesProjection(t *testing.T) {
 				t.Fatalf("viewport origin projects to %v, want 0", screen)
 			}
 		})
+	}
+}
+
+func TestRaylibScreenUsesTopLeftCameraOrigin(t *testing.T) {
+	if got := raylibScreen(140, 100, 2, 1280); got != 80 {
+		t.Fatalf("raylibScreen() = %v, want 80", got)
+	}
+}
+
+func TestDrawItemTintCombinesWithBaseColor(t *testing.T) {
+	got := drawItemTint(
+		rl.NewColor(100, 150, 200, 255),
+		&render.DrawItem{TintR: 255, TintG: 128, TintB: 64, TintA: 128},
+	)
+	if got.R != 100 || got.G != 75 || got.B != 50 || got.A != 128 {
+		t.Fatalf("drawItemTint() = %+v", got)
 	}
 }

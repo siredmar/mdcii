@@ -4,19 +4,11 @@ package raylib
 
 import (
 	"errors"
-	"time"
 
-	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
+	appcore "github.com/siredmar/mdcii-engine/internal/app"
 )
 
-type Options struct {
-	OriginalGameDir        string
-	OriginalSave           string
-	DebugInfiniteResources bool
-	Tileset                assetmodel.Tileset
-	CPUProfile             string
-	CPUProfileDelay        time.Duration
-}
+type Options = appcore.Options
 
 func Run(Options) error {
 	return errors.New("raylib renderer unavailable: rebuild with -tags raylib")

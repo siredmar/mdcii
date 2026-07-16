@@ -3,40 +3,73 @@
 package raylib
 
 import (
-	"image"
 	"testing"
 
-	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
-	"github.com/siredmar/mdcii-engine/internal/world/rotation"
+	"github.com/AllenDang/cimgui-go/imgui"
+
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
 )
 
-func TestHasDrawableAtlasIDRequiresUsableFrame(t *testing.T) {
-	pred := hasDrawableAtlasID(&atlas.TextureAtlas{
-		Images: []*image.RGBA{image.NewRGBA(image.Rect(0, 0, 4, 4))},
-		ImagesMeta: map[int]*atlas.ImageSetRotation{
-			1: nil,
-			2: {Animations: map[rotation.Rotation]*atlas.Animation{
-				rotation.DEG0: nil,
-			}},
-			3: {Animations: map[rotation.Rotation]*atlas.Animation{
-				rotation.DEG0: {Images: []atlas.Image{{Metadata: atlas.Metadata{PNGIndex: 1, Width: 4, Height: 4}}}},
-			}},
-			4: {Animations: map[rotation.Rotation]*atlas.Animation{
-				rotation.DEG0: {Images: []atlas.Image{{Metadata: atlas.Metadata{PNGIndex: 0, Width: 0, Height: 4}}}},
-			}},
-			5: {Animations: map[rotation.Rotation]*atlas.Animation{
-				rotation.DEG0: {Images: []atlas.Image{{Metadata: atlas.Metadata{PNGIndex: 0, Width: 4, Height: 4}}}},
-			}},
-		},
-	})
-
-	for _, id := range []int{0, 1, 2, 3, 4} {
-		if pred(id) {
-			t.Fatalf("atlas id %d reported drawable", id)
-		}
+func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
+	native := nativeInput{
+		mouseX: 350, mouseY: 175,
+		wheelY: 1, dragX: 12, dragY: -8, dragging: true,
+		primaryPressed: true,
+		panLeft:        true, panDown: true,
+		rotateLeft: true, toggleDebug: true,
+		resetCamera: true, minimapClicked: true, minimapX: 0.25, minimapY: 0.75,
+		fps: 60,
 	}
-	if !pred(5) {
-		t.Fatalf("valid atlas id reported not drawable")
+	native.buildKeys[0] = true
+	input := translateInput(native, imguiview.State{
+		ImagePos:  imgui.Vec2{X: 100, Y: 50},
+		ImageSize: imgui.Vec2{X: 500, Y: 250},
+		Hovered:   true,
+	}, 1000, 500)
+
+	if input.CursorX != 500 || input.CursorY != 250 {
+		t.Fatalf("cursor = (%v,%v), want (500,250)", input.CursorX, input.CursorY)
+	}
+	if input.CursorOnUI {
+		t.Fatal("hovered game viewport reported as UI")
+	}
+	if input.PanX != -1 || input.PanY != 1 || input.DragX != 24 || input.DragY != -16 {
+		t.Fatalf("pan/drag = (%v,%v)/(%v,%v)", input.PanX, input.PanY, input.DragX, input.DragY)
+	}
+	if !input.PrimaryPressed || !input.RotateLeft || !input.ToggleDebug || input.FPS != 60 {
+		t.Fatalf("button mapping incomplete: %+v", input)
+	}
+	if !input.SelectBuild || input.BuildType != core.House {
+		t.Fatalf("build mapping = %v/%v, want house", input.SelectBuild, input.BuildType)
+	}
+	if !input.ResetCamera || !input.MinimapClicked || input.MinimapX != 0.25 || input.MinimapY != 0.75 {
+		t.Fatalf("shell action mapping incomplete: %+v", input)
+	}
+}
+
+func TestTranslateInputKeepsRaylibHotkeyOrder(t *testing.T) {
+	native := nativeInput{}
+	native.buildKeys[5] = true
+	input := translateInput(native, imguiview.State{}, 100, 100)
+	if !input.SelectRoad || input.SelectBuild {
+		t.Fatalf("road key mapping = build:%v road:%v", input.SelectBuild, input.SelectRoad)
+	}
+	if !input.CursorOnUI {
+		t.Fatal("non-hovered viewport should capture input as UI")
+	}
+
+	native.buildKeys[8] = true
+	input = translateInput(native, imguiview.State{}, 100, 100)
+	if input.SelectRoad || !input.SelectBuild || input.BuildType != core.FisherHut {
+		t.Fatalf("later fisher key should win: %+v", input)
+	}
+}
+
+func TestTranslateInputCapturesShellControls(t *testing.T) {
+	input := translateInput(nativeInput{}, imguiview.State{Hovered: true, ControlsHovered: true}, 100, 100)
+	if !input.CursorOnUI {
+		t.Fatal("shell controls did not capture pointer")
 	}
 }
 

@@ -1,10 +1,10 @@
 // Package render defines a backend-neutral description of one rendered frame
-// (a Scene of DrawItems) plus the Renderer interface that consumes it. It
+// as a Scene of DrawItems. It
 // imports only core game/geometry packages — never a specific graphics backend
 // (ebiten, raylib) — so the same Scene can be drawn by any backend.
 //
 // The scene builder (BuildScene) adapts this repo's internal/ecs world into a
-// Scene; concrete backends (e.g. internal/render/ebitenbackend) resolve each
+// Scene; concrete backends (e.g. internal/render/ebiten) resolve each
 // DrawItem to a real texture and draw it. Core game logic is never modified:
 // coupling flows one way, builder -> core.
 package render
@@ -81,9 +81,6 @@ type Scene struct {
 	Camera Camera
 }
 
-// Renderer is a pluggable graphics backend. A backend owns its target surface
-// and texture resolution; it draws a Scene each frame.
-type Renderer interface {
-	// DrawScene renders every item in the scene to the current target.
-	DrawScene(scene *Scene)
-}
+// RadiusShadowScale is the brightness multiplier applied outside an active
+// influence radius.
+const RadiusShadowScale = 0.55

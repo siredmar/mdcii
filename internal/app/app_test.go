@@ -1,0 +1,284 @@
+package app
+
+import (
+	"math"
+	"os"
+	"testing"
+
+	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game"
+	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
+	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	world "github.com/siredmar/mdcii-engine/internal/world"
+)
+
+func TestUpdateConsumesRendererNeutralInput(t *testing.T) {
+	application := testApp(30, 30)
+	start := application.Camera()
+
+	application.Update(0.1, Input{
+		WheelY: 1, PanX: 1, PanY: -1, RotateRight: true,
+		SelectBuild: true, BuildType: core.House,
+	})
+
+	if application.Zoom() != 1.1 {
+		t.Fatalf("zoom = %v, want 1.1", application.Zoom())
+	}
+	if application.state.Rotation != 1 {
+		t.Fatalf("view rotation = %d, want 1", application.state.Rotation)
+	}
+	if application.state.Mode != game.ModeBuild || application.state.SelectedBuildingType != core.House {
+		t.Fatalf("mode/type = %v/%v, want build/house", application.state.Mode, application.state.SelectedBuildingType)
+	}
+	if application.camX <= start.X || application.camY >= start.Y {
+		t.Fatalf("camera did not consume pan input: before=(%v,%v) after=(%v,%v)", start.X, start.Y, application.camX, application.camY)
+	}
+}
+
+func TestUpdateBuildsAtCursorAndHonorsUICapture(t *testing.T) {
+	application := testApp(30, 30)
+	application.Update(0, Input{SelectBuild: true, BuildType: core.House})
+	cursorX, cursorY := application.screenPointForTile(12, 12)
+
+	application.Update(0, Input{CursorX: cursorX, CursorY: cursorY, PrimaryPressed: true, CursorOnUI: true})
+	if _, found := application.state.GetBuildingAtTile(12, 12); found {
+		t.Fatal("click captured by UI placed a building")
+	}
+	if application.terrainRevision != 0 {
+		t.Fatalf("captured click changed terrain revision to %d", application.terrainRevision)
+	}
+
+	application.Update(0, Input{CursorX: cursorX, CursorY: cursorY, PrimaryPressed: true})
+	if _, found := application.state.GetBuildingAtTile(12, 12); !found {
+		t.Fatal("world click did not place building")
+	}
+	if application.terrainRevision != 1 {
+		t.Fatalf("world edit terrain revision = %d, want 1", application.terrainRevision)
+	}
+}
+
+func TestDragUsesPhysicalRenderPixelsAtHiDPI(t *testing.T) {
+	application := testApp(30, 30)
+	application.Resize(1920, 1080, 2)
+	before := application.camX
+	application.Update(0, Input{DragX: 20})
+	if got, want := application.camX, before-10; !near(got, want) {
+		t.Fatalf("HiDPI drag camera X = %v, want %v", got, want)
+	}
+}
+
+func TestResizePreservesVisibleWorldCenter(t *testing.T) {
+	application := testApp(30, 30)
+	before := application.Camera()
+	centerX := before.X + float64(before.ScreenW)/2/before.Zoom
+	centerY := before.Y + float64(before.ScreenH)/2/before.Zoom
+
+	application.Resize(1920, 1080, 1.5)
+	after := application.Camera()
+	gotX := after.X + float64(after.ScreenW)/2/after.Zoom
+	gotY := after.Y + float64(after.ScreenH)/2/after.Zoom
+
+	if !near(gotX, centerX) || !near(gotY, centerY) {
+		t.Fatalf("visible center changed: before=(%v,%v) after=(%v,%v)", centerX, centerY, gotX, gotY)
+	}
+	if after.Zoom != 1.5 || after.ScreenW != 1920 || after.ScreenH != 1080 {
+		t.Fatalf("camera after resize = %+v", after)
+	}
+}
+
+func TestBuildFrameAndRendererAbstraction(t *testing.T) {
+	application := testApp(20, 20)
+	var captured Frame
+	renderer := rendererFunc(func(frame Frame) error {
+		captured = frame
+		return nil
+	})
+
+	if err := application.Render(renderer); err != nil {
+		t.Fatalf("Render: %v", err)
+	}
+	if captured.Camera != application.Camera() {
+		t.Fatalf("frame camera = %+v, want %+v", captured.Camera, application.Camera())
+	}
+	if captured.Scene == nil || captured.Overlay == nil {
+		t.Fatalf("frame missing scene or overlay: %+v", captured)
+	}
+	if captured.Scene.Camera != captured.Camera || captured.Overlay.Camera != captured.Camera {
+		t.Fatal("frame products do not share the same camera")
+	}
+	if len(captured.ImmediateUI.Rects) == 0 || len(captured.ImmediateUI.Text) == 0 {
+		t.Fatal("frame missing immediate status UI")
+	}
+	if !captured.DrawTerrain {
+		t.Fatal("generated world should request terrain drawing")
+	}
+	if captured.Map != application.state.Map || captured.TerrainRevision != application.terrainRevision {
+		t.Fatal("frame did not carry terrain state")
+	}
+}
+
+func TestFrameScalesScreenSpaceUIForPhysicalTarget(t *testing.T) {
+	application := testApp(20, 20)
+	application.Resize(2000, 1000, 2)
+	application.Update(0, Input{FPS: 60})
+	frame := application.BuildFrame()
+	if len(frame.Overlay.Text) == 0 {
+		t.Fatal("frame has no overlay text")
+	}
+	fps := frame.Overlay.Text[0]
+	if fps.X != 1856 || fps.Y != 956 || fps.Size != 24 {
+		t.Fatalf("scaled FPS overlay = %+v", fps)
+	}
+	if len(frame.ImmediateUI.Rects) == 0 || frame.ImmediateUI.Rects[0].Rect.W != 620 {
+		t.Fatalf("scaled immediate UI = %+v", frame.ImmediateUI)
+	}
+}
+
+func TestBuildPreviewCarriesValidAndInvalidGhostTint(t *testing.T) {
+	application := testApp(30, 30)
+	application.Update(0, Input{SelectBuild: true, BuildType: core.House})
+	cursorX, cursorY := application.screenPointForTile(12, 12)
+	application.input = Input{CursorX: cursorX, CursorY: cursorY}
+	valid, ok := application.buildPreviewItem(application.Camera())
+	if !ok || valid.TintR != 0xFF || valid.TintG != 0xFF || valid.TintA != 0xB3 {
+		t.Fatalf("valid preview tint = %+v ok=%v", valid, ok)
+	}
+	application.state.PlaceBuilding(core.House, 12, 12)
+	invalid, ok := application.buildPreviewItem(application.Camera())
+	if !ok || invalid.TintR != 0xFF || invalid.TintG != 0x60 || invalid.TintB != 0x60 || invalid.TintA != 0xB3 {
+		t.Fatalf("invalid preview tint = %+v ok=%v", invalid, ok)
+	}
+}
+
+func TestResetAndMinimapWarpUseSharedCamera(t *testing.T) {
+	application := testApp(40, 40)
+	application.camX, application.camY = 1234, 5678
+	application.ResetCamera()
+	center := application.Camera()
+
+	viewX, viewY := iso.RotateTile(20, 20, 40, 40, 0)
+	wantX, wantY := iso.TileToScreen(viewX, viewY, 0)
+	wantY += float64(center.TileHeight) / 2
+	gotX := center.X + float64(center.ScreenW)/2/center.Zoom
+	gotY := center.Y + float64(center.ScreenH)/2/center.Zoom
+	if !near(gotX, wantX) || !near(gotY, wantY) {
+		t.Fatalf("reset center=(%v,%v), want=(%v,%v)", gotX, gotY, wantX, wantY)
+	}
+
+	application.WarpToMinimap(0, 0)
+	warped := application.Camera()
+	if near(warped.X, center.X) && near(warped.Y, center.Y) {
+		t.Fatal("minimap warp did not move camera")
+	}
+}
+
+func TestPointerCapturedUsesNeutralStatusPanel(t *testing.T) {
+	application := testApp(30, 30)
+	if !application.PointerCaptured(16, 16) {
+		t.Fatal("status panel did not capture pointer")
+	}
+	if application.PointerCaptured(500, 500) {
+		t.Fatal("world pointer was captured outside neutral UI")
+	}
+}
+
+func TestOriginalSaveBuildsRendererNeutralFrame(t *testing.T) {
+	gameDir := os.Getenv("MDCII_TEST_ANNO_DIR")
+	save := os.Getenv("MDCII_TEST_GAM")
+	if gameDir == "" || save == "" {
+		t.Skip("set MDCII_TEST_ANNO_DIR and MDCII_TEST_GAM for original-save integration")
+	}
+	application, err := New(Options{OriginalGameDir: gameDir, OriginalSave: save})
+	if err != nil {
+		t.Fatalf("load original save: %v", err)
+	}
+	application.Update(1.0/60.0, Input{CursorX: 640, CursorY: 360, FPS: 60})
+	frame := application.BuildFrame()
+	if frame.Scene == nil || len(frame.Scene.Items) == 0 {
+		t.Fatal("shared frame has no scene items")
+	}
+	if frame.Overlay == nil || frame.Camera.ScreenW <= 0 || frame.Camera.ScreenH <= 0 {
+		t.Fatalf("incomplete shared frame: %+v", frame.Camera)
+	}
+}
+
+func TestDebugOverlayFindsImportedFarmAndFieldByFootprint(t *testing.T) {
+	application := testApp(12, 12)
+	state := application.state
+	state.SetFieldConfig(game.FieldConfig{FarmType: core.Farm, FarmCODID: 3000, FieldCODID: 3100, Resource: "TobaccoPlant", MaxStage: 5, GrowthDuration: 2, HarvestDuration: 1})
+	farmID := state.World.Spawn(
+		game.PositionComp{X: 4, Y: 4},
+		game.BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		game.BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
+		game.OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
+		game.BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+	)
+	fieldID := state.World.Spawn(
+		game.PositionComp{X: 7, Y: 5},
+		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		game.BuildingVisualComp{AtlasID: 4100, AnimationFrame: 3},
+		game.OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
+	)
+	state.EnsureFieldBackedTiles()
+
+	gotFarm, ok := application.debugProducerAtTile(5, 5)
+	if !ok || gotFarm != farmID {
+		t.Fatalf("debug farm at footprint = %d ok=%v, want %d", gotFarm, ok, farmID)
+	}
+	gotField, ok := application.debugFieldAtTile(7, 5)
+	if !ok || gotField != fieldID {
+		t.Fatalf("debug field at tile = %d ok=%v, want %d", gotField, ok, fieldID)
+	}
+	field, _ := ecs.GetComponent[game.FieldComp](state.World, gotField)
+	if field.Resource != "SugarCane" || field.Stage != 3 {
+		t.Fatalf("debug field state = %+v, want SugarCane stage 3", *field)
+	}
+}
+
+func TestDebugOverlayFindsRawGrowthVisualWithoutProducer(t *testing.T) {
+	application := testApp(8, 8)
+	state := application.state
+	treeID := state.World.Spawn(
+		game.PositionComp{X: 3, Y: 3},
+		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		game.BuildingVisualComp{AtlasID: 700, AnimationFrame: 2},
+		game.OriginalBuildingComp{CODID: 700, Kind: "Forrest"},
+	)
+
+	got, ok := application.debugGrowthAtTile(3, 3)
+	if !ok || got != treeID {
+		t.Fatalf("debug raw growth at tile = %d ok=%v, want %d", got, ok, treeID)
+	}
+	lines := application.debugFieldLines(got)
+	if len(lines) < 2 || lines[1] != "kind=Forrest visual-only frame=2" {
+		t.Fatalf("debug raw growth lines = %#v, want visual frame line", lines)
+	}
+}
+
+type rendererFunc func(Frame) error
+
+func (function rendererFunc) Render(frame Frame) error { return function(frame) }
+
+func testApp(width, height int) *App {
+	gameMap := &world.GameMap{Width: width, Height: height, Seed: 1}
+	gameMap.Tiles = make([][]world.TileType, height)
+	for y := range gameMap.Tiles {
+		gameMap.Tiles[y] = make([]world.TileType, width)
+		for x := range gameMap.Tiles[y] {
+			gameMap.Tiles[y][x] = world.TileGrass
+		}
+	}
+	state := game.NewGameState(gameMap)
+	return newApp(state, nil, originalsave.BuildMenuTypes{}, Options{})
+}
+
+func (a *App) screenPointForTile(tileX, tileY int) (float64, float64) {
+	viewX, viewY := iso.RotateTile(tileX, tileY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
+	worldX, worldY := iso.TileToScreen(viewX, viewY, 0)
+	worldY += float64(a.Camera().TileHeight) / 2
+	camera := a.Camera()
+	return (worldX - camera.X) * camera.Zoom, (worldY - camera.Y) * camera.Zoom
+}
+
+func near(left, right float64) bool { return math.Abs(left-right) < 1e-9 }

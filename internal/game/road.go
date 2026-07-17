@@ -3,6 +3,7 @@ package game
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	roadpath "github.com/siredmar/mdcii-engine/internal/game/road/path"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -65,55 +66,9 @@ func (gs *GameState) HasRoad(x, y int) bool {
 // FindPath uses BFS to find a path on road tiles from start to end.
 // Returns nil if no path exists.
 func (gs *GameState) FindPath(from, to mapgen.TileCoord) []mapgen.TileCoord {
-	if from == to {
-		return []mapgen.TileCoord{from}
-	}
-
-	type node struct {
-		pos  mapgen.TileCoord
-		prev int
-	}
-
-	visited := make(map[mapgen.TileCoord]bool)
-	queue := []node{{pos: from, prev: -1}}
-	visited[from] = true
-
-	dirs := [4]mapgen.TileCoord{
-		{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0},
-	}
-
-	for i := 0; i < len(queue); i++ {
-		cur := queue[i]
-		for _, d := range dirs {
-			next := mapgen.TileCoord{X: cur.pos.X + d.X, Y: cur.pos.Y + d.Y}
-			if visited[next] {
-				continue
-			}
-			if !gs.Map.InBounds(next.X, next.Y) {
-				continue
-			}
-			if !gs.HasRoad(next.X, next.Y) && next != to {
-				continue
-			}
-			visited[next] = true
-			queue = append(queue, node{pos: next, prev: i})
-			if next == to {
-				var path []mapgen.TileCoord
-				for idx := len(queue) - 1; idx >= 0; idx = queue[idx].prev {
-					path = append(path, queue[idx].pos)
-					if queue[idx].prev < 0 {
-						break
-					}
-				}
-				for l, r := 0, len(path)-1; l < r; l, r = l+1, r-1 {
-					path[l], path[r] = path[r], path[l]
-				}
-				return path
-			}
-		}
-	}
-
-	return nil
+	return roadpath.Shortest(from, to, func(tile mapgen.TileCoord) bool {
+		return gs.Map.InBounds(tile.X, tile.Y) && (tile == to || gs.HasRoad(tile.X, tile.Y))
+	})
 }
 
 // roadEntityAt returns the entity ID of a road at (x, y) or 0 if none.
@@ -308,68 +263,17 @@ func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []m
 	if len(targets) == 0 {
 		return nil
 	}
-	targetSet := make(map[mapgen.TileCoord]bool, len(targets))
-	for _, t := range targets {
-		targetSet[t] = true
+	passable := func(tile mapgen.TileCoord) bool {
+		return gs.Map.InBounds(tile.X, tile.Y) && gs.HasRoad(tile.X, tile.Y)
 	}
-
-	visited := make(map[mapgen.TileCoord]bool)
-	queue := make([]roadPathNode, 0, len(origins))
-	for _, o := range origins {
-		if visited[o] {
-			continue
-		}
-		visited[o] = true
-		queue = append(queue, roadPathNode{pos: o, prev: -1})
-	}
-
-	// An origin road tile may already be a target (buildings adjacent, sharing
-	// a road tile between their edges).
-	for i, n := range queue {
-		if targetSet[n.pos] {
-			return reconstructPath(queue, i)
-		}
-	}
-
-	dirs := [4]mapgen.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
-	for i := 0; i < len(queue); i++ {
-		cur := queue[i]
-		for _, d := range dirs {
-			next := mapgen.TileCoord{X: cur.pos.X + d.X, Y: cur.pos.Y + d.Y}
-			if visited[next] {
-				continue
-			}
-			if !gs.Map.InBounds(next.X, next.Y) || !gs.HasRoad(next.X, next.Y) {
-				continue
-			}
-			visited[next] = true
-			queue = append(queue, roadPathNode{pos: next, prev: i})
-			if targetSet[next] {
-				return reconstructPath(queue, len(queue)-1)
+	var shortest []mapgen.TileCoord
+	for _, origin := range origins {
+		for _, target := range targets {
+			candidate := roadpath.Shortest(origin, target, passable)
+			if candidate != nil && (shortest == nil || len(candidate) < len(shortest)) {
+				shortest = candidate
 			}
 		}
 	}
-	return nil
-}
-
-// roadPathNode is a BFS queue entry for FindRoadPathBetweenBuildings.
-type roadPathNode struct {
-	pos  mapgen.TileCoord
-	prev int
-}
-
-// reconstructPath walks prev pointers back to the seed and returns the path in
-// forward order.
-func reconstructPath(queue []roadPathNode, end int) []mapgen.TileCoord {
-	var path []mapgen.TileCoord
-	for idx := end; idx >= 0; idx = queue[idx].prev {
-		path = append(path, queue[idx].pos)
-		if queue[idx].prev < 0 {
-			break
-		}
-	}
-	for l, r := 0, len(path)-1; l < r; l, r = l+1, r-1 {
-		path[l], path[r] = path[r], path[l]
-	}
-	return path
+	return shortest
 }

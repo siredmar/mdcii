@@ -29,6 +29,35 @@ func TestFindPathStraightLine(t *testing.T) {
 	}
 }
 
+func TestFindPathPreservesDeterministicCardinalOrder(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	for _, tile := range []mapgen.TileCoord{
+		{X: 1, Y: 1},
+		{X: 2, Y: 1},
+		{X: 1, Y: 2},
+		{X: 2, Y: 2},
+	} {
+		gs.PlaceRoad(tile.X, tile.Y)
+	}
+
+	want := []mapgen.TileCoord{
+		{X: 1, Y: 1},
+		{X: 2, Y: 1},
+		{X: 2, Y: 2},
+	}
+	for iteration := 0; iteration < 10; iteration++ {
+		path := gs.FindPath(mapgen.TileCoord{X: 1, Y: 1}, mapgen.TileCoord{X: 2, Y: 2})
+		if len(path) != len(want) {
+			t.Fatalf("iteration %d path = %v, want %v", iteration, path, want)
+		}
+		for index := range want {
+			if path[index] != want[index] {
+				t.Fatalf("iteration %d path = %v, want cardinal-order equivalent %v", iteration, path, want)
+			}
+		}
+	}
+}
+
 func TestFindPathLShaped(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	// Horizontal run then vertical run forming an L.

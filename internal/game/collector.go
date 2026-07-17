@@ -3,6 +3,7 @@ package game
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
+	roadpath "github.com/siredmar/mdcii-engine/internal/game/road/path"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -138,25 +139,15 @@ func (gs *GameState) hubReachableRoadTiles(hubID ecs.EntityID) map[mapgen.TileCo
 		return set
 	}
 
-	set := make(map[mapgen.TileCoord]bool)
-	queue := make([]mapgen.TileCoord, 0)
-	for _, o := range gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(hubID)) {
-		if !set[o] {
-			set[o] = true
-			queue = append(queue, o)
-		}
-	}
-	dirs := [4]mapgen.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
-	for i := 0; i < len(queue); i++ {
-		cur := queue[i]
-		for _, d := range dirs {
-			n := mapgen.TileCoord{X: cur.X + d.X, Y: cur.Y + d.Y}
-			if set[n] || !gs.Map.InBounds(n.X, n.Y) || !gs.HasRoad(n.X, n.Y) {
-				continue
-			}
-			set[n] = true
-			queue = append(queue, n)
-		}
+	reachable := roadpath.Reachable(
+		gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(hubID)),
+		func(tile mapgen.TileCoord) bool {
+			return gs.Map.InBounds(tile.X, tile.Y) && gs.HasRoad(tile.X, tile.Y)
+		},
+	)
+	set := make(map[mapgen.TileCoord]bool, len(reachable))
+	for tile := range reachable {
+		set[tile] = true
 	}
 	gs.hubReach[hubID] = set
 	return set

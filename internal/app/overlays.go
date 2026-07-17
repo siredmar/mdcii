@@ -365,7 +365,7 @@ func (a *App) debugRawGrowthLines(id ecs.EntityID) []string {
 }
 
 func (a *App) debugWorkerLines(producer ecs.EntityID) []string {
-	for _, id := range a.state.World.Query("game.FieldWorkerComp") {
+	for _, id := range ecs.Query1[game.FieldWorkerComp](a.state.World) {
 		worker, ok := ecs.GetComponent[game.FieldWorkerComp](a.state.World, id)
 		if !ok || worker.FarmID != producer {
 			continue

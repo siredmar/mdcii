@@ -13,7 +13,7 @@ type System struct{}
 func New() *System { return &System{} }
 
 func (*System) Update(state *game.GameState, deltaSeconds float64) {
-	ids := state.World.Query("game.ShipComp", "game.WorldPosComp")
+	ids := ecs.Query2[game.ShipComp, game.WorldPosComp](state.World)
 	for _, id := range ids {
 		ship, ok := ecs.GetComponent[game.ShipComp](state.World, id)
 		if !ok || !ship.Moving {

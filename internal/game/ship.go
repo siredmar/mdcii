@@ -13,7 +13,7 @@ import (
 
 // EnsureStartingShip creates one starter ship if the state has none.
 func (gs *GameState) EnsureStartingShip() ecs.EntityID {
-	ids := gs.World.Query("game.ShipComp", "game.WorldPosComp")
+	ids := ecs.Query2[ShipComp, WorldPosComp](gs.World)
 	if len(ids) > 0 {
 		return ids[0]
 	}
@@ -66,7 +66,7 @@ func (gs *GameState) GetShipAtTile(tx, ty int) (ecs.EntityID, bool) {
 	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
 	sx, sy := projection.Project(tx, ty, gs.Rotation)
 
-	shipIDs := gs.World.Query("game.ShipComp", "game.WorldPosComp")
+	shipIDs := ecs.Query2[ShipComp, WorldPosComp](gs.World)
 	for _, id := range shipIDs {
 		wp, ok := ecs.GetComponent[WorldPosComp](gs.World, id)
 		if !ok {

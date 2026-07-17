@@ -18,7 +18,7 @@ import (
 func (a *App) Status() gameui.StatusPanel {
 	tx, ty, _, _ := a.cursorMapTile()
 	population := 0
-	for _, id := range a.state.World.Query("game.SettlementComp") {
+	for _, id := range ecs.Query1[game.SettlementComp](a.state.World) {
 		if settlement, ok := ecs.GetComponent[game.SettlementComp](a.state.World, id); ok {
 			population += settlement.Population
 		}

@@ -13,7 +13,7 @@ import (
 	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/game/shipping"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/testsupport"
 	"github.com/siredmar/mdcii-engine/internal/world/rotation"
 )
@@ -51,7 +51,7 @@ func TestViewTileToMapTileInvertsRotateTile(t *testing.T) {
 	for rot := 0; rot < 4; rot++ {
 		for my := 0; my < mapH; my++ {
 			for mx := 0; mx < mapW; mx++ {
-				vx, vy := iso.RotateTile(mx, my, mapW, mapH, rot)
+				vx, vy := isometric.RotateTile(mx, my, mapW, mapH, rot)
 				gotX, gotY := ViewTileToMapTile(vx, vy, mapW, mapH, rot)
 				if gotX != mx || gotY != my {
 					t.Fatalf("rotation %d ViewTileToMapTile(%d,%d) = (%d,%d), want (%d,%d)", rot, vx, vy, gotX, gotY, mx, my)
@@ -260,7 +260,7 @@ func loadLastgame(tb testingTB) *benchViewport {
 	if err != nil {
 		tb.Fatalf("load original savegame: %v", err)
 	}
-	cx, cy := iso.TileToScreen(state.Map.Width/2, state.Map.Height/2, 0)
+	cx, cy := viewportTestProjection().Project(state.Map.Width/2, state.Map.Height/2, 0)
 	return &benchViewport{
 		state: state,
 		camX:  cx - float64(benchScreenW)/2,
@@ -347,7 +347,7 @@ func resolvesVisibleAtlasFrame(v *benchViewport, atlasObj *atlaspkg.TextureAtlas
 			vis.AnimationFrame = current.AnimationFrame
 		}
 	}
-	sx, sy := iso.TileToScreen(vx, vy, 0)
+	sx, sy := viewportTestProjection().Project(vx, vy, 0)
 	drawX := (sx - v.camX) * v.zoom
 	drawY := (sy - v.camY) * v.zoom
 	drawY += float64(vis.DrawOffsetY) * v.zoom
@@ -400,7 +400,7 @@ func visibleAtlasSheet(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, entry 
 			vis.AnimationFrame = current.AnimationFrame
 		}
 	}
-	sx, sy := iso.TileToScreen(vx, vy, 0)
+	sx, sy := viewportTestProjection().Project(vx, vy, 0)
 	drawX := (sx - v.camX) * v.zoom
 	drawY := (sy - v.camY) * v.zoom
 	drawY += float64(vis.DrawOffsetY) * v.zoom
@@ -436,7 +436,7 @@ func resolveVisibleLastgameTerrainTiles(v *benchViewport, margin float64) (int, 
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
 			candidates++
-			sx, sy := iso.TileToScreen(vx, vy, 0)
+			sx, sy := viewportTestProjection().Project(vx, vy, 0)
 			drawX := (sx - v.camX) * v.zoom
 			drawY := (sy - v.camY) * v.zoom
 			if drawX < -float64(assetmodel.TileWidth)*v.zoom || drawX > float64(benchScreenW)+float64(assetmodel.TileWidth)*v.zoom {
@@ -486,7 +486,7 @@ func terrainChunkScreenBounds(minVX, maxVX, minVY, maxVY int) (float64, float64,
 	maxSX, maxSY := -1e30, -1e30
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
-			sx, sy := iso.TileToScreen(vx, vy, 0)
+			sx, sy := viewportTestProjection().Project(vx, vy, 0)
 			minSX = min(minSX, sx-float64(assetmodel.TileWidth)/2)
 			minSY = min(minSY, sy)
 			maxSX = max(maxSX, sx+float64(assetmodel.TileWidth)/2)
@@ -494,4 +494,8 @@ func terrainChunkScreenBounds(minVX, maxVX, minVY, maxVY int) (float64, float64,
 		}
 	}
 	return minSX, minSY, maxSX, maxSY
+}
+
+func viewportTestProjection() isometric.Projection {
+	return isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
 }

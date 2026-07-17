@@ -5,9 +5,10 @@ package raylib
 import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	screenplan "github.com/siredmar/mdcii-engine/internal/render/plan/screen"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -79,6 +80,7 @@ func drawTerrainTile(t mapgen.TileType, topX, topY, zoom float64, tileWidth, til
 func (b *Backend) DrawTerrain(m *mapgen.GameMap, cam render.Camera) {
 	rot := cam.Rotation
 	zoom := cam.Zoom
+	projection := isometric.Projection{TileWidth: float64(cam.TileWidth), TileHeight: float64(cam.TileHeight)}
 	viewW, viewH := renderplan.RotatedMapSize(m.Width, m.Height, (4-rot)%4)
 	minVX, maxVX, minVY, maxVY := renderplan.VisibleViewTileRangeWithMargin(
 		cam.X, cam.Y, zoom, viewW, viewH, cam.ScreenW, cam.ScreenH, renderplan.TerrainCullMargin)
@@ -86,9 +88,8 @@ func (b *Backend) DrawTerrain(m *mapgen.GameMap, cam render.Camera) {
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
 			mx, my := renderplan.ViewTileToMapTile(vx, vy, m.Width, m.Height, (4-rot)%4)
-			sx, sy := iso.TileToScreen(vx, vy, 0)
-			topX := raylibScreen(sx, cam.X, zoom, cam.ScreenW)
-			topY := raylibScreen(sy, cam.Y, zoom, cam.ScreenH)
+			sx, sy := projection.Project(vx, vy, 0)
+			topX, topY := screenplan.WorldToScreen(cam, sx, sy)
 			drawTerrainTile(m.GetTile(mx, my), topX, topY, zoom, cam.TileWidth, cam.TileHeight)
 		}
 	}

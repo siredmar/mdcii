@@ -9,7 +9,7 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/render"
 	ebitentext "github.com/siredmar/mdcii-engine/internal/render/ebiten/text"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	screenplan "github.com/siredmar/mdcii-engine/internal/render/plan/screen"
 )
 
 // DrawOverlay renders backend-neutral debug/helper overlay primitives.
@@ -35,18 +35,13 @@ func (b *Backend) DrawOverlay(overlay *render.Overlay) {
 }
 
 func (b *Backend) drawOverlayTileDiamond(d render.TileDiamond, cam render.Camera, mapW, mapH int) {
-	vx, vy := iso.RotateTile(d.TileX, d.TileY, mapW, mapH, (4-cam.Rotation)%4)
-	sx, sy := iso.TileToScreen(vx, vy, 0)
-	drawX := float32((sx - cam.X) * cam.Zoom)
-	drawY := float32((sy - cam.Y) * cam.Zoom)
-	hw := float32(float64(cam.TileWidth) / 2 * cam.Zoom)
-	hh := float32(float64(cam.TileHeight) / 2 * cam.Zoom)
+	points := screenplan.TileDiamond(d.TileX, d.TileY, mapW, mapH, cam)
 
 	var p vector.Path
-	p.MoveTo(drawX, drawY)
-	p.LineTo(drawX+hw, drawY+hh)
-	p.LineTo(drawX, drawY+2*hh)
-	p.LineTo(drawX-hw, drawY+hh)
+	p.MoveTo(float32(points[0].X), float32(points[0].Y))
+	p.LineTo(float32(points[1].X), float32(points[1].Y))
+	p.LineTo(float32(points[2].X), float32(points[2].Y))
+	p.LineTo(float32(points[3].X), float32(points[3].Y))
 	p.Close()
 	op := &vector.DrawPathOptions{}
 	op.ColorScale.ScaleWithColor(color.RGBA{d.R, d.G, d.B, d.A})

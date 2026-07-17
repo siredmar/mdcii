@@ -9,8 +9,8 @@ import (
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/render"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -35,7 +35,7 @@ func filledMap(w, h int, fill mapgen.TileType) *mapgen.GameMap {
 func testCamera(gs *game.GameState) render.Camera {
 	// Center the view on the map center (mirrors the real app), so placed
 	// buildings near the center fall inside the visible tile range.
-	cx, cy := iso.TileToScreen(gs.Map.Width/2, gs.Map.Height/2, 0)
+	cx, cy := buildTestProjection().Project(gs.Map.Width/2, gs.Map.Height/2, 0)
 	return render.Camera{
 		X:          cx - 1280.0/2,
 		Y:          cy - 720.0/2,
@@ -117,7 +117,7 @@ func TestBuildSceneGoldenSnapshot(t *testing.T) {
 	if roadID == 0 {
 		t.Fatal("road not placed")
 	}
-	shipX, shipY := iso.TileToScreen(22, 18, 0)
+	shipX, shipY := buildTestProjection().Project(22, 18, 0)
 	shipID := gs.CreateShip(shipX, shipY)
 	gs.SelectedShip = shipID
 
@@ -130,6 +130,10 @@ func TestBuildSceneGoldenSnapshot(t *testing.T) {
 	if !bytes.Equal(actual, expected) {
 		t.Fatalf("golden scene mismatch\nwant:\n%s\ngot:\n%s", expected, actual)
 	}
+}
+
+func buildTestProjection() isometric.Projection {
+	return isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
 }
 
 type sceneSnapshot struct {

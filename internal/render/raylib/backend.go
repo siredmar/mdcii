@@ -15,7 +15,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	screenplan "github.com/siredmar/mdcii-engine/internal/render/plan/screen"
 	"github.com/siredmar/mdcii-engine/internal/world/rotation"
 )
 
@@ -158,8 +158,8 @@ func (b *Backend) resolveBuilding(it *render.DrawItem, cam render.Camera) (resol
 	if m.Width <= 0 || m.Height <= 0 {
 		return resolved{}, false
 	}
-	screenX, screenY := buildingScreenAnchor(it, float64(m.PivotX), float64(m.PivotY), cam)
-	if !screenRectIntersects(screenX, screenY, float64(m.Width)*cam.Zoom, float64(m.Height)*cam.Zoom, cam.ScreenW, cam.ScreenH) {
+	screenX, screenY := screenplan.BuildingAnchor(*it, float64(m.PivotX), float64(m.PivotY), cam)
+	if !screenplan.RectVisible(screenX, screenY, float64(m.Width)*cam.Zoom, float64(m.Height)*cam.Zoom, cam.ScreenW, cam.ScreenH) {
 		return resolved{}, false
 	}
 	return resolved{
@@ -170,36 +170,23 @@ func (b *Backend) resolveBuilding(it *render.DrawItem, cam render.Camera) (resol
 	}, true
 }
 
-func buildingScreenAnchor(it *render.DrawItem, pivX, pivY float64, cam render.Camera) (float64, float64) {
-	sx, sy := iso.TileToScreen(it.TileVX, it.TileVY, 0)
-	worldX := sx - (pivX + float64(cam.TileWidth)/2)
-	worldY := sy - pivY + it.DrawOffsetY
-	return raylibScreen(worldX, cam.X, cam.Zoom, cam.ScreenW), raylibScreen(worldY, cam.Y, cam.Zoom, cam.ScreenH)
-}
-
 func fallbackBuildingIntersectsScreen(it *render.DrawItem, cam render.Camera) bool {
-	sx, sy := iso.TileToScreen(it.TileVX, it.TileVY, 0)
-	screenX := raylibScreen(sx, cam.X, cam.Zoom, cam.ScreenW)
-	screenY := raylibScreen(sy, cam.Y, cam.Zoom, cam.ScreenH)
+	screenX, screenY := fallbackBuildingAnchor(it, cam)
 	if it.IsRoad {
 		hw := float64(cam.TileWidth) / 2 * cam.Zoom
 		h := float64(cam.TileHeight) * cam.Zoom
-		return screenRectIntersects(screenX-hw, screenY, hw*2, h, cam.ScreenW, cam.ScreenH)
+		return screenplan.RectVisible(screenX-hw, screenY, hw*2, h, cam.ScreenW, cam.ScreenH)
 	}
 	radius := 9.0 * cam.Zoom
 	if radius < 5 {
 		radius = 5
 	}
 	centerY := screenY + float64(cam.TileHeight)/2*cam.Zoom
-	return screenRectIntersects(screenX-radius, centerY-radius, radius*2, radius*2, cam.ScreenW, cam.ScreenH)
+	return screenplan.RectVisible(screenX-radius, centerY-radius, radius*2, radius*2, cam.ScreenW, cam.ScreenH)
 }
 
-func raylibScreen(world, cam, zoom float64, _ int) float64 {
-	return (world - cam) * zoom
-}
-
-func screenRectIntersects(x, y, w, h float64, screenW, screenH int) bool {
-	return x+w >= 0 && y+h >= 0 && x <= float64(screenW) && y <= float64(screenH)
+func fallbackBuildingAnchor(item *render.DrawItem, camera render.Camera) (float64, float64) {
+	return screenplan.BuildingAnchor(*item, -float64(camera.TileWidth)/2, item.DrawOffsetY, camera)
 }
 
 func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
@@ -215,7 +202,7 @@ func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
 		return
 	}
 	zoom := cam.Zoom
-	screenX, screenY := buildingScreenAnchor(d.item, d.pivX, d.pivY, cam)
+	screenX, screenY := screenplan.BuildingAnchor(*d.item, d.pivX, d.pivY, cam)
 
 	src := rl.NewRectangle(float32(d.srcX), float32(d.srcY), float32(d.srcW), float32(d.srcH))
 	dst := rl.NewRectangle(float32(screenX), float32(screenY), float32(float64(d.srcW)*zoom), float32(float64(d.srcH)*zoom))
@@ -228,9 +215,8 @@ func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
 
 func (b *Backend) drawFallbackBuilding(it *render.DrawItem, cam render.Camera) {
 	zoom := cam.Zoom
-	sx, sy := iso.TileToScreen(it.TileVX, it.TileVY, 0)
-	x := float32(raylibScreen(sx, cam.X, zoom, cam.ScreenW))
-	y := float32(raylibScreen(sy, cam.Y, zoom, cam.ScreenH))
+	screenX, screenY := fallbackBuildingAnchor(it, cam)
+	x, y := float32(screenX), float32(screenY)
 	hw := float32(float64(cam.TileWidth) / 2 * zoom)
 	hh := float32(float64(cam.TileHeight) / 2 * zoom)
 
@@ -270,18 +256,16 @@ func drawItemTint(base rl.Color, item *render.DrawItem) rl.Color {
 	if item == nil || item.TintA == 0 {
 		return base
 	}
-	return rl.NewColor(
-		uint8(uint16(base.R)*uint16(item.TintR)/255),
-		uint8(uint16(base.G)*uint16(item.TintG)/255),
-		uint8(uint16(base.B)*uint16(item.TintB)/255),
-		uint8(uint16(base.A)*uint16(item.TintA)/255),
-	)
+	return raylibRGBA(screenplan.MultiplyRGBA(
+		screenplan.RGBA{R: base.R, G: base.G, B: base.B, A: base.A},
+		screenplan.RGBA{R: item.TintR, G: item.TintG, B: item.TintB, A: item.TintA},
+	))
 }
 
 func (b *Backend) drawMarker(it *render.DrawItem, cam render.Camera) {
 	zoom := cam.Zoom
-	screenX := float32(raylibScreen(it.WorldX, cam.X, zoom, cam.ScreenW))
-	screenY := float32(raylibScreen(it.WorldY, cam.Y, zoom, cam.ScreenH))
+	x, y := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
+	screenX, screenY := float32(x), float32(y)
 	radius := float32(it.Radius * zoom)
 	if radius < float32(it.MinRadius) {
 		radius = float32(it.MinRadius)
@@ -291,8 +275,8 @@ func (b *Backend) drawMarker(it *render.DrawItem, cam render.Camera) {
 
 func (b *Backend) drawShipMarker(it *render.DrawItem, cam render.Camera) {
 	zoom := cam.Zoom
-	screenX := float32(raylibScreen(it.WorldX, cam.X, zoom, cam.ScreenW))
-	screenY := float32(raylibScreen(it.WorldY, cam.Y, zoom, cam.ScreenH))
+	x, y := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
+	screenX, screenY := float32(x), float32(y)
 	radius := float32(6 * zoom)
 	if radius < 4 {
 		radius = 4
@@ -307,11 +291,12 @@ func (b *Backend) drawShipMarker(it *render.DrawItem, cam render.Camera) {
 }
 
 func shadowColor(c rl.Color) rl.Color {
-	scale := render.RadiusShadowScale
-	return rl.NewColor(
-		uint8(float64(c.R)*scale),
-		uint8(float64(c.G)*scale),
-		uint8(float64(c.B)*scale),
-		c.A,
-	)
+	return raylibRGBA(screenplan.ShadeRGBA(
+		screenplan.RGBA{R: c.R, G: c.G, B: c.B, A: c.A},
+		render.RadiusShadowScale,
+	))
+}
+
+func raylibRGBA(value screenplan.RGBA) rl.Color {
+	return rl.NewColor(value.R, value.G, value.B, value.A)
 }

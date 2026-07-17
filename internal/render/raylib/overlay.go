@@ -6,7 +6,7 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	"github.com/siredmar/mdcii-engine/internal/render"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	screenplan "github.com/siredmar/mdcii-engine/internal/render/plan/screen"
 )
 
 // DrawOverlay renders backend-neutral debug/helper overlay primitives. Drawing
@@ -35,24 +35,19 @@ func (b *Backend) DrawOverlay(overlay *render.Overlay) {
 }
 
 func (b *Backend) drawTileDiamond(d render.TileDiamond, cam render.Camera, mapW, mapH int) {
-	vx, vy := iso.RotateTile(d.TileX, d.TileY, mapW, mapH, (4-cam.Rotation)%4)
-	sx, sy := iso.TileToScreen(vx, vy, 0)
-	x := float32(raylibScreen(sx, cam.X, cam.Zoom, cam.ScreenW))
-	y := float32(raylibScreen(sy, cam.Y, cam.Zoom, cam.ScreenH))
-	hw := float32(float64(cam.TileWidth) / 2 * cam.Zoom)
-	hh := float32(float64(cam.TileHeight) / 2 * cam.Zoom)
+	points := screenplan.TileDiamond(d.TileX, d.TileY, mapW, mapH, cam)
 	clr := rl.NewColor(d.R, d.G, d.B, d.A)
 
 	rl.DrawTriangle(
-		rl.NewVector2(x, y),
-		rl.NewVector2(x+hw, y+hh),
-		rl.NewVector2(x-hw, y+hh),
+		rl.NewVector2(float32(points[0].X), float32(points[0].Y)),
+		rl.NewVector2(float32(points[1].X), float32(points[1].Y)),
+		rl.NewVector2(float32(points[3].X), float32(points[3].Y)),
 		clr,
 	)
 	rl.DrawTriangle(
-		rl.NewVector2(x, y+2*hh),
-		rl.NewVector2(x-hw, y+hh),
-		rl.NewVector2(x+hw, y+hh),
+		rl.NewVector2(float32(points[2].X), float32(points[2].Y)),
+		rl.NewVector2(float32(points[3].X), float32(points[3].Y)),
+		rl.NewVector2(float32(points[1].X), float32(points[1].Y)),
 		clr,
 	)
 }

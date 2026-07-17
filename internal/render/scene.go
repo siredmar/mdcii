@@ -35,8 +35,8 @@ type DrawItem struct {
 	Layer int
 
 	// --- ItemBuilding ---
-	// View-space tile coordinates (already rotated); screen origin is
-	// TileToScreen(TileVX, TileVY).
+	// View-space tile coordinates (already rotated); screen origin comes from
+	// an isometric Projection.Project call.
 	TileVX, TileVY int
 	DrawOffsetY    float64 // extra world-space vertical offset (visual)
 	AtlasID        int     // BuildingVisualComp.AtlasID

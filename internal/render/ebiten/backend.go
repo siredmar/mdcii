@@ -12,13 +12,12 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
 
-	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
 	gfx "github.com/siredmar/mdcii-engine/internal/asset/ebiten/sprite"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	screenplan "github.com/siredmar/mdcii-engine/internal/render/plan/screen"
 	"github.com/siredmar/mdcii-engine/internal/world/rotation"
 )
 
@@ -47,14 +46,12 @@ func (b *Backend) DrawDeepWater(cam render.Camera) {
 // terrain renderer's tileImages source).
 func (b *Backend) Tile(name string) *ebiten.Image { return b.atlas.Tiles[name] }
 
-// resolved is an item paired with its resolved sprite + anchor, ready to draw.
+// resolved is an item paired with its resolved sprite and screen anchor.
 type resolved struct {
-	item    *render.DrawItem
-	img     *ebiten.Image
-	anchorX float64
-	anchorY float64
-	drawX   float64
-	drawY   float64
+	item  *render.DrawItem
+	img   *ebiten.Image
+	drawX float64
+	drawY float64
 }
 
 // DrawScene sorts the scene's items by (depth, layer) and draws them.
@@ -101,15 +98,6 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 
 func (b *Backend) resolveBuilding(it *render.DrawItem, cam Camera) (resolved, bool) {
 	rs := cam.Zoom
-	sx, sy := iso.TileToScreen(it.TileVX, it.TileVY, 0)
-	drawX := (sx - cam.X) * rs
-	drawY := (sy - cam.Y) * rs
-	if it.HasVisual {
-		drawY += it.DrawOffsetY * rs
-	}
-	if !renderplan.AnchorNearScreen(drawX, drawY, rs, cam.ScreenW, cam.ScreenH) {
-		return resolved{}, false
-	}
 
 	var img *ebiten.Image
 	anchorX, anchorY := 0.0, 0.0
@@ -143,10 +131,11 @@ func (b *Backend) resolveBuilding(it *render.DrawItem, cam Camera) (resolved, bo
 			anchorY = b.atlas.FootprintY[core.BuildingType(it.BuildingType)]
 		}
 	}
-	if !renderplan.SpriteIntersectsScreen(drawX, drawY, anchorX, anchorY, img.Bounds().Dx(), img.Bounds().Dy(), rs, cam.ScreenW, cam.ScreenH) {
+	drawX, drawY := screenplan.BuildingAnchor(*it, anchorX, anchorY, cam)
+	if !screenplan.RectVisible(drawX, drawY, float64(img.Bounds().Dx())*rs, float64(img.Bounds().Dy())*rs, cam.ScreenW, cam.ScreenH) {
 		return resolved{}, false
 	}
-	return resolved{item: it, img: img, anchorX: anchorX, anchorY: anchorY, drawX: drawX, drawY: drawY}, true
+	return resolved{item: it, img: img, drawX: drawX, drawY: drawY}, true
 }
 
 // AtlasBuildingImage resolves an animation-atlas sprite to an image + pivot for
@@ -190,19 +179,14 @@ func (b *Backend) atlasBuildingFrame(it *render.DrawItem) (*ebiten.Image, float6
 
 func (b *Backend) drawBuilding(d *resolved, rs float64) {
 	op := &ebiten.DrawImageOptions{}
-	op.GeoM.Translate(-(d.anchorX + float64(assetmodel.TileWidth)/2), -d.anchorY)
 	op.GeoM.Scale(rs, rs)
 	op.GeoM.Translate(d.drawX, d.drawY)
-	if d.item.TintA != 0 {
-		op.ColorScale.Scale(
-			float32(d.item.TintR)/255,
-			float32(d.item.TintG)/255,
-			float32(d.item.TintB)/255,
-			float32(d.item.TintA)/255,
-		)
-	}
+	clr := drawItemRGBA(screenplan.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, d.item)
 	if d.item.Shadowed {
-		op.ColorScale.Scale(shadow, shadow, shadow, 1)
+		clr = screenplan.ShadeRGBA(clr, shadow)
+	}
+	if clr != (screenplan.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}) {
+		scaleWithRGBA(&op.ColorScale, clr)
 	}
 	b.target.DrawImage(d.img, op)
 }
@@ -213,8 +197,7 @@ func (b *Backend) drawShip(it *render.DrawItem, cam Camera, rs float64) {
 		return
 	}
 	iw, ih := img.Bounds().Dx(), img.Bounds().Dy()
-	drawX := (it.WorldX - cam.X) * rs
-	drawY := (it.WorldY - cam.Y) * rs
+	drawX, drawY := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(-float64(iw)/2, -float64(ih)/2)
 	op.GeoM.Scale(rs, rs)
@@ -222,20 +205,40 @@ func (b *Backend) drawShip(it *render.DrawItem, cam Camera, rs float64) {
 	if it.Selected {
 		op.ColorScale.Scale(1.3, 1.3, 1.3, 1)
 	} else if it.Shadowed {
-		op.ColorScale.Scale(shadow, shadow, shadow, 1)
+		scaleWithRGBA(&op.ColorScale, screenplan.ShadeRGBA(
+			screenplan.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff},
+			shadow,
+		))
 	}
 	b.target.DrawImage(img, op)
 }
 
 func (b *Backend) drawMarker(it *render.DrawItem, cam Camera, rs float64) {
-	drawX := (it.WorldX - cam.X) * rs
-	drawY := (it.WorldY - cam.Y) * rs
+	drawX, drawY := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
 	radius := float32(it.Radius * rs)
 	if radius < float32(it.MinRadius) {
 		radius = float32(it.MinRadius)
 	}
 	clr := color.RGBA{R: it.MR, G: it.MG, B: it.MB, A: it.MA}
 	vector.DrawFilledCircle(b.target, float32(drawX), float32(drawY), radius, clr, true)
+}
+
+func drawItemRGBA(base screenplan.RGBA, item *render.DrawItem) screenplan.RGBA {
+	if item == nil || item.TintA == 0 {
+		return base
+	}
+	return screenplan.MultiplyRGBA(base, screenplan.RGBA{
+		R: item.TintR, G: item.TintG, B: item.TintB, A: item.TintA,
+	})
+}
+
+func scaleWithRGBA(scale *ebiten.ColorScale, value screenplan.RGBA) {
+	scale.Scale(
+		float32(value.R)/0xff,
+		float32(value.G)/0xff,
+		float32(value.B)/0xff,
+		float32(value.A)/0xff,
+	)
 }
 
 // Camera aliases render.Camera for local brevity.

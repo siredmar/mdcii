@@ -7,6 +7,7 @@ import (
 
 	rl "github.com/gen2brain/raylib-go/raylib"
 	"github.com/siredmar/mdcii-engine/internal/render"
+	screenplan "github.com/siredmar/mdcii-engine/internal/render/plan/screen"
 )
 
 func TestRaylibViewportOriginMatchesProjection(t *testing.T) {
@@ -22,16 +23,11 @@ func TestRaylibViewportOriginMatchesProjection(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			origin := raylibViewportOrigin(test.camera, test.zoom, test.screenSize)
-			if screen := raylibScreen(origin, test.camera, test.zoom, test.screenSize); screen != 0 {
-				t.Fatalf("viewport origin projects to %v, want 0", screen)
+			camera := render.Camera{X: test.camera, Zoom: test.zoom, ScreenW: test.screenSize}
+			if screenX, _ := screenplan.WorldToScreen(camera, origin, 0); screenX != 0 {
+				t.Fatalf("viewport origin projects to %v, want 0", screenX)
 			}
 		})
-	}
-}
-
-func TestRaylibScreenUsesTopLeftCameraOrigin(t *testing.T) {
-	if got := raylibScreen(140, 100, 2, 1280); got != 80 {
-		t.Fatalf("raylibScreen() = %v, want 80", got)
 	}
 }
 

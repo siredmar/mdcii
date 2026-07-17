@@ -8,9 +8,10 @@ import (
 	"github.com/hajimehoshi/ebiten/v2"
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	screenplan "github.com/siredmar/mdcii-engine/internal/render/plan/screen"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -63,11 +64,10 @@ func (t *TerrainRenderer) Draw(target *ebiten.Image, cam render.Camera) {
 			if chunk.img == nil {
 				continue
 			}
-			drawX := (chunk.minSX - cam.X) * rs
-			drawY := (chunk.minSY - cam.Y) * rs
+			drawX, drawY := screenplan.WorldToScreen(cam, chunk.minSX, chunk.minSY)
 			w := (chunk.maxSX - chunk.minSX) * rs
 			h := (chunk.maxSY - chunk.minSY) * rs
-			if drawX+w < 0 || drawY+h < 0 || drawX > float64(cam.ScreenW) || drawY > float64(cam.ScreenH) {
+			if !screenplan.RectVisible(drawX, drawY, w, h, cam.ScreenW, cam.ScreenH) {
 				continue
 			}
 			op := &ebiten.DrawImageOptions{}
@@ -95,11 +95,12 @@ func (t *TerrainRenderer) chunk(rot, minVX, minVY int) terrainChunk {
 }
 
 func (t *TerrainRenderer) buildChunk(rot, minVX, maxVX, minVY, maxVY int) terrainChunk {
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
 	minSX, minSY := math.Inf(1), math.Inf(1)
 	maxSX, maxSY := math.Inf(-1), math.Inf(-1)
 	for vy := minVY; vy <= maxVY; vy++ {
 		for vx := minVX; vx <= maxVX; vx++ {
-			sx, sy := iso.TileToScreen(vx, vy, 0)
+			sx, sy := projection.Project(vx, vy, 0)
 			minSX = math.Min(minSX, sx-float64(assetmodel.TileWidth)/2)
 			minSY = math.Min(minSY, sy)
 			maxSX = math.Max(maxSX, sx+float64(assetmodel.TileWidth)/2)
@@ -115,7 +116,7 @@ func (t *TerrainRenderer) buildChunk(rot, minVX, maxVX, minVY, maxVY int) terrai
 			if tileImg == nil {
 				continue
 			}
-			sx, sy := iso.TileToScreen(vx, vy, 0)
+			sx, sy := projection.Project(vx, vy, 0)
 			op := &ebiten.DrawImageOptions{}
 			bw := tileImg.Bounds().Dx()
 			bh := tileImg.Bounds().Dy()

@@ -16,105 +16,112 @@ import (
 
 // UpdateProduction updates all producer buildings, increasing stock over time.
 func (gs *GameState) UpdateProduction(dt float64) {
-	ids := ecs.Query1Unsorted[ProducerComp](gs.World)
-	for _, id := range ids {
-		p, ok := ecs.GetComponent[ProducerComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		if p.Stock < p.MaxStock {
-			gs.World.Set(id, BuildingAnimationComp{})
-		} else {
-			gs.World.Remove(id, "game.BuildingAnimationComp")
-		}
-		p.Stock += p.Rate * dt
-		if p.Stock > p.MaxStock {
-			p.Stock = p.MaxStock
-		}
-		if p.Stock >= p.MaxStock {
-			gs.World.Remove(id, "game.BuildingAnimationComp")
-		}
-		ecs.SetComponent(gs.World, id, *p)
+	for _, id := range ecs.Query1Unsorted[ProducerComp](gs.World) {
+		gs.UpdateLegacyProducer(id, dt)
 	}
 	gs.UpdateOriginalProduction(dt)
 }
 
+// UpdateLegacyProducer advances one legacy ProducerComp entity.
+func (gs *GameState) UpdateLegacyProducer(id ecs.EntityID, dt float64) {
+	producer, ok := ecs.GetComponent[ProducerComp](gs.World, id)
+	if !ok {
+		return
+	}
+	if producer.Stock < producer.MaxStock {
+		gs.World.Set(id, BuildingAnimationComp{})
+	} else {
+		gs.World.Remove(id, "game.BuildingAnimationComp")
+	}
+	producer.Stock += producer.Rate * dt
+	if producer.Stock > producer.MaxStock {
+		producer.Stock = producer.MaxStock
+	}
+	if producer.Stock >= producer.MaxStock {
+		gs.World.Remove(id, "game.BuildingAnimationComp")
+	}
+	ecs.SetComponent(gs.World, id, *producer)
+}
+
 // UpdateOriginalProduction advances decoded haeuser.cod producers.
 func (gs *GameState) UpdateOriginalProduction(dt float64) {
-	ids := ecs.Query2Unsorted[OriginalProductionComp, BuildingResourceComp](gs.World)
-	for _, id := range ids {
-		if gs.IsFieldBackedProducer(id) {
-			continue
-		}
-		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		islandRes, islandResID, _ := gs.originalProductionIslandResources(id)
+	for _, id := range ecs.Query2Unsorted[OriginalProductionComp, BuildingResourceComp](gs.World) {
+		gs.UpdateOriginalProducer(id, dt)
+	}
+}
 
-		// Inputs are delivered into res.Inbox and output collected from
-		// res.Outbox by carts. Only in debug mode do we let island stock cover
-		// inputs directly, so production never hard-stalls before transport is
-		// wired up.
-		fallback := gs.DebugInfiniteResources
+// UpdateOriginalProducer advances one decoded haeuser.cod producer entity.
+func (gs *GameState) UpdateOriginalProducer(id ecs.EntityID, dt float64) {
+	if gs.IsFieldBackedProducer(id) {
+		return
+	}
+	production, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	if !ok {
+		return
+	}
+	resources, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
+	if !ok {
+		return
+	}
+	islandResources, islandResourcesID, _ := gs.originalProductionIslandResources(id)
+
+	// Inputs are delivered into resources.Inbox and output collected from
+	// resources.Outbox by carts. Only in debug mode do we let island stock cover
+	// inputs directly, so production never hard-stalls before transport is wired.
+	fallback := gs.DebugInfiniteResources
+	if fallback {
+		debugReplenishOriginalProduction(production, resources, true)
+	}
+
+	canProduce := originalCanProduce(production, resources, islandResources, fallback)
+	production.Active = canProduce
+	gs.setOriginalProductionAnimation(id, production, canProduce)
+	if !canProduce || production.Interval <= 0 {
+		production.Elapsed = 0
+		gs.syncOriginalProductionAnimationFrame(id, production, resources)
+		ecs.SetComponent(gs.World, id, *production)
+		ecs.SetComponent(gs.World, id, *resources)
+		if islandResources != nil && islandResourcesID != 0 {
+			ecs.SetComponent(gs.World, islandResourcesID, *islandResources)
+		}
+		return
+	}
+
+	production.Elapsed += dt
+	for production.Elapsed >= production.Interval {
 		if fallback {
-			debugReplenishOriginalProduction(prod, res, true)
+			debugReplenishOriginalProduction(production, resources, true)
 		}
-
-		canProduce := originalCanProduce(prod, res, islandRes, fallback)
-		prod.Active = canProduce
-		gs.setOriginalProductionAnimation(id, prod, canProduce)
-		if !canProduce || prod.Interval <= 0 {
-			prod.Elapsed = 0
-			gs.syncOriginalProductionAnimationFrame(id, prod, res)
-			ecs.SetComponent(gs.World, id, *prod)
-			ecs.SetComponent(gs.World, id, *res)
-			if islandRes != nil && islandResID != 0 {
-				ecs.SetComponent(gs.World, islandResID, *islandRes)
-			}
-			continue
+		if !originalCanProduce(production, resources, islandResources, fallback) {
+			break
 		}
-
-		prod.Elapsed += dt
-		for prod.Elapsed >= prod.Interval {
-			if fallback {
-				debugReplenishOriginalProduction(prod, res, true)
-			}
-			if !originalCanProduce(prod, res, islandRes, fallback) {
-				break
-			}
-			prod.Elapsed -= prod.Interval
-			consumeOriginalInputs(prod, res, islandRes, fallback)
-			consumeOriginalDeposit(prod)
-			if res.Outbox == nil {
-				res.Outbox = make(map[string]float64)
-			}
-			res.Outbox[prod.Produces] += prod.ProduceAmount
-			if res.Capacity > 0 && res.Outbox[prod.Produces] > res.Capacity {
-				res.Outbox[prod.Produces] = res.Capacity
-			}
-			if prod.AnimationMode == AnimationOnProduce {
-				gs.syncOriginalProductionAnimationFrame(id, prod, res)
-			}
+		production.Elapsed -= production.Interval
+		consumeOriginalInputs(production, resources, islandResources, fallback)
+		consumeOriginalDeposit(production)
+		if resources.Outbox == nil {
+			resources.Outbox = make(map[string]float64)
 		}
-		if fallback {
-			debugReplenishOriginalProduction(prod, res, false)
+		resources.Outbox[production.Produces] += production.ProduceAmount
+		if resources.Capacity > 0 && resources.Outbox[production.Produces] > resources.Capacity {
+			resources.Outbox[production.Produces] = resources.Capacity
 		}
-		prod.Active = originalCanProduce(prod, res, islandRes, fallback)
-		if !prod.Active {
-			prod.Elapsed = 0
+		if production.AnimationMode == AnimationOnProduce {
+			gs.syncOriginalProductionAnimationFrame(id, production, resources)
 		}
-		gs.setOriginalProductionAnimation(id, prod, prod.Active)
-		gs.syncOriginalProductionAnimationFrame(id, prod, res)
-		ecs.SetComponent(gs.World, id, *prod)
-		ecs.SetComponent(gs.World, id, *res)
-		if islandRes != nil && islandResID != 0 {
-			ecs.SetComponent(gs.World, islandResID, *islandRes)
-		}
+	}
+	if fallback {
+		debugReplenishOriginalProduction(production, resources, false)
+	}
+	production.Active = originalCanProduce(production, resources, islandResources, fallback)
+	if !production.Active {
+		production.Elapsed = 0
+	}
+	gs.setOriginalProductionAnimation(id, production, production.Active)
+	gs.syncOriginalProductionAnimationFrame(id, production, resources)
+	ecs.SetComponent(gs.World, id, *production)
+	ecs.SetComponent(gs.World, id, *resources)
+	if islandResources != nil && islandResourcesID != 0 {
+		ecs.SetComponent(gs.World, islandResourcesID, *islandResources)
 	}
 }
 
@@ -388,11 +395,16 @@ func (gs *GameState) invalidateBuildingAnimationTimers() {
 const defaultBuildingAnimationFrameDuration = 0.085
 
 func (gs *GameState) UpdateFields(dt float64) {
+	gs.PrepareFields()
+	gs.AdvanceFieldGrowth(dt)
+	gs.DispatchFieldWorkers()
+	gs.AdvanceFieldWorkers(dt)
+}
+
+// PrepareFields normalizes field-backed tiles and refreshes their target index.
+func (gs *GameState) PrepareFields() {
 	gs.EnsureFieldBackedTiles()
 	gs.EnsureFieldTargetIndex()
-	gs.updateFieldGrowth(dt)
-	gs.dispatchFieldWorkers()
-	gs.updateFieldWorkers(dt)
 }
 
 func (gs *GameState) EnsureFieldBackedTiles() {
@@ -550,6 +562,7 @@ func (gs *GameState) ensureForestTileTreeFields() {
 					BuildingVisualComp{AnimationFrame: 0},
 					IslandComp{IslandID: islandID},
 				)
+				gs.indexBuildingOccupancy(treeID)
 				gs.attachReadyTreeField(treeID, woodcutterID)
 			}
 		}
@@ -705,7 +718,8 @@ func (gs *GameState) producerOutputResource(id ecs.EntityID) string {
 	return gs.producerTargetResource(id)
 }
 
-func (gs *GameState) updateFieldGrowth(dt float64) {
+// AdvanceFieldGrowth advances the growth phase for active fields.
+func (gs *GameState) AdvanceFieldGrowth(dt float64) {
 	gs.ensureGrowingFieldIndex()
 	active := gs.growingFields[:0]
 	for _, id := range gs.growingFields {
@@ -777,7 +791,8 @@ func (gs *GameState) enqueueReadyField(producerID, fieldID ecs.EntityID) {
 	ecs.SetComponent(gs.World, producerID, *queue)
 }
 
-func (gs *GameState) dispatchFieldWorkers() {
+// DispatchFieldWorkers assigns idle field-backed producers their next ready tile.
+func (gs *GameState) DispatchFieldWorkers() {
 	busy := make(map[ecs.EntityID]bool)
 	for _, wid := range ecs.Query1[FieldWorkerComp](gs.World) {
 		worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
@@ -984,7 +999,8 @@ func (gs *GameState) nearestFieldBackedProducerForTile(name string, x, y int) ec
 	return best
 }
 
-func (gs *GameState) updateFieldWorkers(dt float64) {
+// AdvanceFieldWorkers advances worker travel, harvesting, and return phases.
+func (gs *GameState) AdvanceFieldWorkers(dt float64) {
 	for _, wid := range ecs.Query2[FieldWorkerComp, WorldPosComp](gs.World) {
 		worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
 		if !ok {

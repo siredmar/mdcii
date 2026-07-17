@@ -15,7 +15,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/world/rotation"
 )
 
@@ -54,6 +54,7 @@ func writePlacementDebugScreenshot(path string) error {
 
 	const cellW = 320
 	const cellH = 240
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
 	img := image.NewRGBA(image.Rect(0, 0, cellW*4, cellH*len(debugPlacementBuildings)))
 	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{0xee, 0xee, 0xee, 0xff}), image.Point{}, draw.Src)
 
@@ -65,7 +66,7 @@ func writePlacementDebugScreenshot(path string) error {
 			w, h := game.RotatedFootprint(def.Width, def.Height, rot)
 			for dy := 0; dy < h; dy++ {
 				for dx := 0; dx < w; dx++ {
-					sx, sy := iso.TileToScreen(dx, dy, 0)
+					sx, sy := projection.Project(dx, dy, 0)
 					drawDebugDiamond(img, origin.X+int(sx), origin.Y+int(sy), color.RGBA{0x00, 0xff, 0x00, 0x70})
 				}
 			}
@@ -76,7 +77,7 @@ func writePlacementDebugScreenshot(path string) error {
 			}
 			def := core.BuildingDefs[entry.Type]
 			offX, offY := layout.AnchorTileOffset(def.Width, def.Height, rot)
-			anchorSX, anchorSY := iso.TileToScreen(offX, offY, 0)
+			anchorSX, anchorSY := projection.Project(offX, offY, 0)
 			dst := image.Point{
 				X: origin.X + int(anchorSX) - meta.PivotX - assetmodel.TileWidth/2,
 				Y: origin.Y + int(anchorSY) - meta.PivotY,

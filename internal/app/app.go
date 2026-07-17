@@ -18,9 +18,9 @@ import (
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/game/production"
 	"github.com/siredmar/mdcii-engine/internal/game/shipping"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderbuild "github.com/siredmar/mdcii-engine/internal/render/build"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
 	immediate "github.com/siredmar/mdcii-engine/internal/ui"
 	gameui "github.com/siredmar/mdcii-engine/internal/ui/game"
 	world "github.com/siredmar/mdcii-engine/internal/world"
@@ -96,6 +96,7 @@ type App struct {
 	state      *game.GameState
 	systems    *game.Schedule
 	builder    *renderbuild.SceneBuilder
+	projection isometric.Projection
 	atlas      *atlas.TextureAtlas
 	minimap    *minimapimage.Image
 	buildTypes originalsave.BuildMenuTypes
@@ -179,6 +180,7 @@ func newApp(state *game.GameState, atlasObj *atlas.TextureAtlas, buildTypes orig
 		state:       state,
 		systems:     game.NewSchedule(production.New(), buildinganimation.New(), logistics.New(), shipping.New()),
 		builder:     renderbuild.NewSceneBuilder(state),
+		projection:  isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)},
 		atlas:       atlasObj,
 		minimap:     minimapimage.New(state.Map),
 		buildTypes:  buildTypes,
@@ -252,7 +254,7 @@ func (a *App) Resize(width, height int, deviceScale float64) {
 func (a *App) Camera() render.Camera {
 	return render.Camera{
 		X: a.camX, Y: a.camY, Zoom: a.zoom * a.deviceScale,
-		Rotation: a.state.Rotation, TileWidth: assetmodel.TileWidth, TileHeight: assetmodel.TileHeight,
+		Rotation: a.state.Rotation, TileWidth: int(a.projection.TileWidth), TileHeight: int(a.projection.TileHeight),
 		ScreenW: a.screenW, ScreenH: a.screenH,
 	}
 }
@@ -267,9 +269,9 @@ func (a *App) WarpToMinimap(x, y float32) {
 }
 
 func (a *App) centerCameraOnMapTile(tileX, tileY int) {
-	viewX, viewY := iso.RotateTile(tileX, tileY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
-	worldX, worldY := iso.TileToScreen(viewX, viewY, 0)
-	worldY += float64(assetmodel.TileHeight) / 2
+	viewX, viewY := isometric.RotateTile(tileX, tileY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
+	worldX, worldY := a.projection.Project(viewX, viewY, 0)
+	worldY += a.projection.TileHeight / 2
 	cam := a.Camera()
 	a.camX = worldX - float64(cam.ScreenW)/2/cam.Zoom
 	a.camY = worldY - float64(cam.ScreenH)/2/cam.Zoom

@@ -7,6 +7,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/game/storage/ledger"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -17,7 +18,8 @@ func (gs *GameState) EnsureStartingShip() ecs.EntityID {
 		return ids[0]
 	}
 	shipX, shipY := FindStartingWater(gs.Map)
-	sx, sy := projectTile(shipX, shipY, 0)
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
+	sx, sy := projection.Project(shipX, shipY, 0)
 	return gs.CreateShip(sx, sy)
 }
 
@@ -47,7 +49,8 @@ func (gs *GameState) MoveShip(id ecs.EntityID, targetX, targetY float64) {
 		return
 	}
 
-	tx, ty := unprojectTile(targetX, targetY, gs.Rotation)
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
+	tx, ty := projection.Unproject(targetX, targetY, gs.Rotation)
 	if gs.Map.InBounds(tx, ty) && !gs.Map.IsWater(tx, ty) {
 		return
 	}
@@ -60,7 +63,8 @@ func (gs *GameState) MoveShip(id ecs.EntityID, targetX, targetY float64) {
 
 // GetShipAtTile returns the entity ID of a ship near the given tile, if any.
 func (gs *GameState) GetShipAtTile(tx, ty int) (ecs.EntityID, bool) {
-	sx, sy := projectTile(tx, ty, gs.Rotation)
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
+	sx, sy := projection.Project(tx, ty, gs.Rotation)
 
 	shipIDs := gs.World.Query("game.ShipComp", "game.WorldPosComp")
 	for _, id := range shipIDs {
@@ -122,7 +126,8 @@ func (gs *GameState) CanBuildHarbor(shipID ecs.EntityID, tx, ty int) bool {
 	if !ok {
 		return false
 	}
-	shipTX, shipTY := unprojectTile(wp.X, wp.Y, gs.Rotation)
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
+	shipTX, shipTY := projection.Unproject(wp.X, wp.Y, gs.Rotation)
 
 	dx := shipTX - tx
 	dy := shipTY - ty

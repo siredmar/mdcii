@@ -9,9 +9,9 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/game"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
 	gameui "github.com/siredmar/mdcii-engine/internal/ui/game"
 )
 
@@ -177,7 +177,7 @@ func (a *App) buildPreviewItem(camera render.Camera) (render.DrawItem, bool) {
 	if hasVisual {
 		offsetX, offsetY = layout.AnchorTileOffset(definition.Width, definition.Height, a.state.BuildRotation)
 	}
-	viewX, viewY := iso.RotateTile(tx+offsetX, ty+offsetY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
+	viewX, viewY := isometric.RotateTile(tx+offsetX, ty+offsetY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
 	tintR, tintG, tintB := uint8(0xFF), uint8(0xFF), uint8(0xFF)
 	if !canPlace {
 		tintG, tintB = 0x60, 0x60
@@ -258,7 +258,7 @@ func (a *App) WorldPointShadowed(worldX, worldY float64) bool {
 	if !ok {
 		return false
 	}
-	viewX, viewY := iso.ScreenToTile(worldX, worldY, 0)
+	viewX, viewY := a.projection.Unproject(worldX, worldY, 0)
 	mapX, mapY := renderplan.ViewTileToMapTile(viewX, viewY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
 	return !coverage.ContainsTile(float64(mapX), float64(mapY))
 }

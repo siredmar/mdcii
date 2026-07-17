@@ -3,9 +3,11 @@ package game
 import (
 	"math"
 
+	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -307,10 +309,11 @@ func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedO
 
 func BuildingDrawDepth(pos PositionComp, bc BuildingComp, mapW, mapH, viewRotation int) float64 {
 	depth := math.Inf(-1)
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
 	for dy := 0; dy < bc.Height; dy++ {
 		for dx := 0; dx < bc.Width; dx++ {
-			vx, vy := rotateTile(pos.X+dx, pos.Y+dy, mapW, mapH, (4-viewRotation)%4)
-			_, sy := projectTile(vx, vy, 0)
+			vx, vy := isometric.RotateTile(pos.X+dx, pos.Y+dy, mapW, mapH, (4-viewRotation)%4)
+			_, sy := projection.Project(vx, vy, 0)
 			if sy > depth {
 				depth = sy
 			}

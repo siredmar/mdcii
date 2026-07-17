@@ -4,9 +4,12 @@ import (
 	"math"
 	"strings"
 
+	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/game/movement"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -1093,22 +1096,19 @@ func (gs *GameState) buildingCenterScreen(id ecs.EntityID) (float64, float64, bo
 	}
 	tx := pos.X + bc.Width/2
 	ty := pos.Y + bc.Height/2
-	x, y := projectTile(tx, ty, gs.Rotation)
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
+	x, y := projection.Project(tx, ty, gs.Rotation)
 	return x, y, true
 }
 
 func moveWorldPosToward(pos *WorldPosComp, tx, ty, step float64) bool {
-	dx := tx - pos.X
-	dy := ty - pos.Y
-	dist := math.Hypot(dx, dy)
-	if dist <= step || dist == 0 {
-		pos.X = tx
-		pos.Y = ty
-		return true
-	}
-	pos.X += dx / dist * step
-	pos.Y += dy / dist * step
-	return false
+	next, arrived := movement.AdvanceToward(
+		movement.Point{X: pos.X, Y: pos.Y},
+		movement.Point{X: tx, Y: ty},
+		step,
+	)
+	pos.X, pos.Y = next.X, next.Y
+	return arrived
 }
 
 // cartMaxLoad is the maximum tonnage a single cart carries in one run. Each
@@ -1431,14 +1431,19 @@ func (gs *GameState) cartMoveAlongPath(cartID ecs.EntityID, cart *CartComp, dt f
 	}
 
 	cur := cart.Path[cart.PathIdx]
-	sx, sy := projectTile(cur.X, cur.Y, gs.Rotation)
+	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
+	sx, sy := projection.Project(cur.X, cur.Y, gs.Rotation)
 
 	if cart.PathIdx < len(cart.Path)-1 {
 		next := cart.Path[cart.PathIdx+1]
-		nx, ny := projectTile(next.X, next.Y, gs.Rotation)
-		t := cart.Progress
-		sx = sx + (nx-sx)*t
-		sy = sy + (ny-sy)*t
+		nx, ny := projection.Project(next.X, next.Y, gs.Rotation)
+		segmentDistance := math.Hypot(nx-sx, ny-sy)
+		position, _ := movement.AdvanceToward(
+			movement.Point{X: sx, Y: sy},
+			movement.Point{X: nx, Y: ny},
+			segmentDistance*cart.Progress,
+		)
+		sx, sy = position.X, position.Y
 	}
 
 	wp, ok := ecs.GetComponent[WorldPosComp](gs.World, cartID)

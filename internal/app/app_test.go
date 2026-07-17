@@ -9,7 +9,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/game"
 	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	world "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -157,8 +157,8 @@ func TestResetAndMinimapWarpUseSharedCamera(t *testing.T) {
 	application.ResetCamera()
 	center := application.Camera()
 
-	viewX, viewY := iso.RotateTile(20, 20, 40, 40, 0)
-	wantX, wantY := iso.TileToScreen(viewX, viewY, 0)
+	viewX, viewY := isometric.RotateTile(20, 20, 40, 40, 0)
+	wantX, wantY := application.projection.Project(viewX, viewY, 0)
 	wantY += float64(center.TileHeight) / 2
 	gotX := center.X + float64(center.ScreenW)/2/center.Zoom
 	gotY := center.Y + float64(center.ScreenH)/2/center.Zoom
@@ -274,8 +274,8 @@ func testApp(width, height int) *App {
 }
 
 func (a *App) screenPointForTile(tileX, tileY int) (float64, float64) {
-	viewX, viewY := iso.RotateTile(tileX, tileY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
-	worldX, worldY := iso.TileToScreen(viewX, viewY, 0)
+	viewX, viewY := isometric.RotateTile(tileX, tileY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
+	worldX, worldY := a.projection.Project(viewX, viewY, 0)
 	worldY += float64(a.Camera().TileHeight) / 2
 	camera := a.Camera()
 	return (worldX - camera.X) * camera.Zoom, (worldY - camera.Y) * camera.Zoom

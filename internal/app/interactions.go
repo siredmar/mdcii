@@ -4,7 +4,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 )
 
 func (a *App) handleInput(dt float64, input Input) {
@@ -91,8 +91,8 @@ func (a *App) cursorMapTile() (tx, ty int, worldX, worldY float64) {
 	cam := a.Camera()
 	worldX = a.input.CursorX/cam.Zoom + cam.X
 	worldY = a.input.CursorY/cam.Zoom + cam.Y
-	vx, vy := iso.ScreenToTile(worldX, worldY, 0)
-	tx, ty = iso.RotateTile(vx, vy, a.state.Map.Width, a.state.Map.Height, a.state.Rotation)
+	vx, vy := a.projection.Unproject(worldX, worldY, 0)
+	tx, ty = isometric.RotateTile(vx, vy, a.state.Map.Width, a.state.Map.Height, a.state.Rotation)
 	return tx, ty, worldX, worldY
 }
 

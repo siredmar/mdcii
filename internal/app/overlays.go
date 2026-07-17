@@ -7,8 +7,8 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/render"
-	iso "github.com/siredmar/mdcii-engine/internal/render/plan/isometric"
 )
 
 const (
@@ -72,8 +72,8 @@ func (a *App) appendTargetableFieldHighlights(overlay *render.Overlay) {
 func (a *App) viewportCenterTile(camera render.Camera) (int, int) {
 	worldX := camera.X + float64(camera.ScreenW)/2/camera.Zoom
 	worldY := camera.Y + float64(camera.ScreenH)/2/camera.Zoom
-	viewX, viewY := iso.ScreenToTile(worldX, worldY, 0)
-	return iso.RotateTile(viewX, viewY, a.state.Map.Width, a.state.Map.Height, a.state.Rotation)
+	viewX, viewY := a.projection.Unproject(worldX, worldY, 0)
+	return isometric.RotateTile(viewX, viewY, a.state.Map.Width, a.state.Map.Height, a.state.Rotation)
 }
 
 func (a *App) currentIslandID(camera render.Camera) int {

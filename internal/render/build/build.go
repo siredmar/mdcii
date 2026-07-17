@@ -70,7 +70,7 @@ func (b *SceneBuilder) ensureIndex() {
 	}
 	b.index = make(map[tileKey][]buildingEntry)
 	world := b.state.World
-	for _, id := range world.QueryUnsorted("game.PositionComp", "game.BuildingComp") {
+	for _, id := range ecs.Query2Unsorted[game.PositionComp, game.BuildingComp](world) {
 		pos, ok := ecs.GetComponent[game.PositionComp](world, id)
 		if !ok {
 			continue
@@ -181,7 +181,7 @@ func (b *SceneBuilder) buildingItem(entry buildingEntry, cam render.Camera, shad
 
 func (b *SceneBuilder) ships(items []render.DrawItem, shadow Shadower) []render.DrawItem {
 	world := b.state.World
-	ids := world.Query("game.ShipComp", "game.WorldPosComp")
+	ids := ecs.Query2[game.ShipComp, game.WorldPosComp](world)
 	for _, id := range ids {
 		wp, ok := ecs.GetComponent[game.WorldPosComp](world, id)
 		if !ok {
@@ -202,7 +202,7 @@ func (b *SceneBuilder) ships(items []render.DrawItem, shadow Shadower) []render.
 
 func (b *SceneBuilder) fieldWorkers(items []render.DrawItem, shadow Shadower) []render.DrawItem {
 	world := b.state.World
-	ids := world.Query("game.FieldWorkerComp", "game.WorldPosComp")
+	ids := ecs.Query2[game.FieldWorkerComp, game.WorldPosComp](world)
 	for _, id := range ids {
 		wp, ok := ecs.GetComponent[game.WorldPosComp](world, id)
 		if !ok {
@@ -231,7 +231,7 @@ func (b *SceneBuilder) fieldWorkers(items []render.DrawItem, shadow Shadower) []
 
 func (b *SceneBuilder) carts(items []render.DrawItem, shadow Shadower) []render.DrawItem {
 	world := b.state.World
-	ids := world.Query("game.CartComp", "game.WorldPosComp")
+	ids := ecs.Query2[game.CartComp, game.WorldPosComp](world)
 	for _, id := range ids {
 		cart, ok := ecs.GetComponent[game.CartComp](world, id)
 		if !ok || cart.State == game.CartIdle {

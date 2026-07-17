@@ -204,7 +204,7 @@ func (gs *GameState) DetectIslands() {
 func (gs *GameState) RebuildRoadIndex() {
 	gs.invalidateHubReach()
 	gs.roadIndex = make(map[mapgen.TileCoord]ecs.EntityID)
-	for _, id := range gs.World.Query("game.PositionComp", "game.RoadComp") {
+	for _, id := range ecs.Query2[PositionComp, RoadComp](gs.World) {
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 		if !ok {
 			continue

@@ -86,7 +86,7 @@ func (gs *GameState) roadEntityAt(x, y int) ecs.EntityID {
 		}
 		return 0
 	}
-	ids := gs.World.Query("game.PositionComp", "game.RoadComp")
+	ids := ecs.Query2[PositionComp, RoadComp](gs.World)
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 		if !ok {
@@ -210,7 +210,7 @@ func (gs *GameState) IsBuildingRoadConnected(id ecs.EntityID) bool {
 // (any entity with a PositionComp + BuildingComp that is not itself a road).
 // Called after roads or buildings change, and after load/import.
 func (gs *GameState) RefreshRoadConnections() {
-	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp") {
+	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
 		if gs.isRoadEntity(id) {
 			continue
 		}

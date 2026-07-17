@@ -50,7 +50,7 @@ func (gs *GameState) RemoveIslandCapacityProvider(islandID int) {
 // in island storage. Sorted alphabetically.
 func (gs *GameState) AllWareNames() []string {
 	set := make(map[string]struct{})
-	for _, id := range gs.World.Query("game.OriginalProductionComp") {
+	for _, id := range ecs.Query1[OriginalProductionComp](gs.World) {
 		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
 		if !ok {
 			continue
@@ -64,7 +64,7 @@ func (gs *GameState) AllWareNames() []string {
 			}
 		}
 	}
-	for _, id := range gs.World.Query("game.IslandResourceComp") {
+	for _, id := range ecs.Query1[IslandResourceComp](gs.World) {
 		res, ok := ecs.GetComponent[IslandResourceComp](gs.World, id)
 		if !ok {
 			continue
@@ -85,7 +85,7 @@ func (gs *GameState) AllWareNames() []string {
 
 // IslandResources returns the shared resource storage for an island.
 func (gs *GameState) IslandResources(islandID int) (*IslandResourceComp, ecs.EntityID, bool) {
-	for _, id := range gs.World.Query("game.IslandResourceComp") {
+	for _, id := range ecs.Query1[IslandResourceComp](gs.World) {
 		res, ok := ecs.GetComponent[IslandResourceComp](gs.World, id)
 		if ok && res.IslandID == islandID {
 			if res.Wares == nil {

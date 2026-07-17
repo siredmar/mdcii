@@ -18,7 +18,7 @@ const defaultProducerRadius = 16.0
 func (gs *GameState) ensureProducerCollectors() {
 	// Which producers already have a collector.
 	haveCollector := make(map[ecs.EntityID]bool)
-	for _, cid := range gs.World.Query("game.CartComp") {
+	for _, cid := range ecs.Query1[CartComp](gs.World) {
 		c, ok := ecs.GetComponent[CartComp](gs.World, cid)
 		if !ok || c.Kind != CartProducerCollector {
 			continue
@@ -31,7 +31,7 @@ func (gs *GameState) ensureProducerCollectors() {
 		haveCollector[c.OwnerID] = true
 	}
 
-	for _, id := range gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp") {
+	for _, id := range ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World) {
 		if haveCollector[id] {
 			continue
 		}
@@ -234,7 +234,7 @@ func (gs *GameState) collectorFindSourceWithClaims(cart *CartComp, claimed map[e
 // none.
 func (gs *GameState) findInputSource(ownerID ecs.EntityID, ware string, radius float64, claimed map[ecs.EntityID]bool) (ecs.EntityID, []mapgen.TileCoord) {
 	// First choice: a producing building with the ware ready in its outbox.
-	for _, sid := range gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp") {
+	for _, sid := range ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World) {
 		if sid == ownerID || claimed[sid] {
 			continue
 		}
@@ -265,7 +265,7 @@ func (gs *GameState) findInputSource(ownerID ecs.EntityID, ware string, radius f
 	if !ok || islandRes.Wares[ware] < 1.0 {
 		return 0, nil
 	}
-	for _, hid := range gs.World.Query("game.HarborComp", "game.PositionComp") {
+	for _, hid := range ecs.Query2[HarborComp, PositionComp](gs.World) {
 		if hid == ownerID || claimed[hid] {
 			continue
 		}

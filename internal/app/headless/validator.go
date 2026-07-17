@@ -38,7 +38,7 @@ func Validate(opts ValidateOptions) error {
 		return fmt.Errorf("load original savegame: %w", err)
 	}
 
-	ids := state.World.Query("game.PositionComp", "game.BuildingVisualComp")
+	ids := ecs.Query2[game.PositionComp, game.BuildingVisualComp](state.World)
 	uniqueAtlasIDs := make(map[int]struct{})
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[game.PositionComp](state.World, id)

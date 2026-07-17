@@ -1,0 +1,66 @@
+package path
+
+import (
+	"reflect"
+	"testing"
+
+	world "github.com/siredmar/mdcii-engine/internal/world"
+)
+
+func TestShortestPreservesCardinalPathOrder(t *testing.T) {
+	from := world.TileCoord{X: 1, Y: 1}
+	to := world.TileCoord{X: 2, Y: 2}
+	passable := boundedGrid(0, 0, 3, 3, nil)
+
+	want := []world.TileCoord{
+		{X: 1, Y: 1},
+		{X: 2, Y: 1},
+		{X: 2, Y: 2},
+	}
+	for iteration := 0; iteration < 10; iteration++ {
+		if got := Shortest(from, to, passable); !reflect.DeepEqual(got, want) {
+			t.Fatalf("iteration %d path = %v, want deterministic %v", iteration, got, want)
+		}
+	}
+}
+
+func TestShortestEdgeCases(t *testing.T) {
+	point := world.TileCoord{X: 3, Y: 4}
+	if got := Shortest(point, point, nil); !reflect.DeepEqual(got, []world.TileCoord{point}) {
+		t.Fatalf("same-point path = %v", got)
+	}
+	blocked := map[world.TileCoord]bool{{X: 1, Y: 0}: true}
+	if got := Shortest(world.TileCoord{}, world.TileCoord{X: 2}, boundedGrid(0, 0, 3, 1, blocked)); got != nil {
+		t.Fatalf("blocked path = %v, want nil", got)
+	}
+	if got := Shortest(world.TileCoord{}, world.TileCoord{X: 1}, nil); got != nil {
+		t.Fatalf("nil-passable path = %v, want nil", got)
+	}
+}
+
+func TestReachableCardinalComponent(t *testing.T) {
+	blocked := map[world.TileCoord]bool{
+		{X: 1, Y: 0}: true,
+		{X: 1, Y: 1}: true,
+		{X: 1, Y: 2}: true,
+	}
+	got := Reachable(
+		[]world.TileCoord{{X: 0, Y: 1}, {X: 0, Y: 1}, {X: 2, Y: 1}},
+		boundedGrid(0, 0, 3, 3, blocked),
+	)
+	want := map[world.TileCoord]struct{}{
+		{X: 0, Y: 0}: {}, {X: 0, Y: 1}: {}, {X: 0, Y: 2}: {},
+		{X: 2, Y: 0}: {}, {X: 2, Y: 1}: {}, {X: 2, Y: 2}: {},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("reachable = %v, want %v", got, want)
+	}
+}
+
+func boundedGrid(minX, minY, width, height int, blocked map[world.TileCoord]bool) Passable {
+	return func(tile world.TileCoord) bool {
+		return tile.X >= minX && tile.Y >= minY &&
+			tile.X < minX+width && tile.Y < minY+height &&
+			!blocked[tile]
+	}
+}

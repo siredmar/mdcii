@@ -6,6 +6,7 @@ import (
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/game/storage/ledger"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -191,60 +192,34 @@ func (gs *GameState) TransferWaresFromHarbor(shipID, harborID ecs.EntityID, ware
 }
 
 func storageSpace(st *StorageComp, wareType core.WareType) float64 {
-	if st.Capacity <= 0 {
-		return math.Inf(1)
+	return ledger.Space(st.Wares, storageCapacity(st), wareType)
+}
+
+func storageCapacity(st *StorageComp) float64 {
+	if st.Capacity > 0 {
+		return st.Capacity
 	}
-	space := st.Capacity - st.Wares[wareType]
-	if space < 0 {
-		return 0
-	}
-	return space
+	return math.Inf(1)
 }
 
 func mirrorStorageWare(st *StorageComp, wareType core.WareType, amount float64) {
 	if st.Wares == nil {
 		st.Wares = make(map[core.WareType]float64)
 	}
-	st.Wares[wareType] += amount
-	if st.Capacity > 0 && st.Wares[wareType] > st.Capacity {
-		st.Wares[wareType] = st.Capacity
-	}
+	ledger.Add(st.Wares, storageCapacity(st), wareType, amount)
 }
 
 func consumeStorageMirror(st *StorageComp, wareType core.WareType, amount float64) {
 	if st.Wares == nil {
 		return
 	}
-	st.Wares[wareType] -= amount
-	if st.Wares[wareType] < 0 {
-		st.Wares[wareType] = 0
-	}
+	ledger.Remove(st.Wares, wareType, amount)
 }
 
 // transferWares moves wares between two storage components.
 func transferWares(src, dst *StorageComp, wareType core.WareType, amount float64) float64 {
-	avail := src.Wares[wareType]
-	if avail <= 0 {
-		return 0
-	}
-	take := amount
-	if take > avail {
-		take = avail
-	}
-
 	if dst.Wares == nil {
 		dst.Wares = make(map[core.WareType]float64)
 	}
-	if dst.Capacity > 0 {
-		space := dst.Capacity - dst.Wares[wareType]
-		if space <= 0 {
-			return 0
-		}
-		if take > space {
-			take = space
-		}
-	}
-	src.Wares[wareType] -= take
-	dst.Wares[wareType] += take
-	return take
+	return ledger.Transfer(src.Wares, dst.Wares, storageCapacity(dst), wareType, amount)
 }

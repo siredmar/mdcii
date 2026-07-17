@@ -5,6 +5,7 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/game/storage/ledger"
 )
 
 // AddIslandCapacityProvider increases the per-resource storage capacity for an island.
@@ -111,14 +112,10 @@ func (gs *GameState) AddIslandWareName(islandID int, ware string, amount float64
 	if ware == "" {
 		return 0
 	}
-	space := res.Capacity - res.Wares[ware]
-	if space <= 0 {
+	amount = ledger.Add(res.Wares, res.Capacity, ware, amount)
+	if amount <= 0 {
 		return 0
 	}
-	if amount > space {
-		amount = space
-	}
-	res.Wares[ware] += amount
 	ecs.SetComponent(gs.World, id, *res)
 	return amount
 }
@@ -138,11 +135,10 @@ func (gs *GameState) RemoveIslandWareName(islandID int, ware string, amount floa
 	if ware == "" {
 		return 0
 	}
-	available := res.Wares[ware]
-	if amount > available {
-		amount = available
+	amount = ledger.Remove(res.Wares, ware, amount)
+	if amount <= 0 {
+		return 0
 	}
-	res.Wares[ware] -= amount
 	ecs.SetComponent(gs.World, id, *res)
 	return amount
 }

@@ -10,6 +10,7 @@ import (
 	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
+	"github.com/siredmar/mdcii-engine/internal/render"
 	world "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -148,6 +149,33 @@ func TestBuildPreviewCarriesValidAndInvalidGhostTint(t *testing.T) {
 	invalid, ok := application.buildPreviewItem(application.Camera())
 	if !ok || invalid.TintR != 0xFF || invalid.TintG != 0x60 || invalid.TintB != 0x60 || invalid.TintA != 0xB3 {
 		t.Fatalf("invalid preview tint = %+v ok=%v", invalid, ok)
+	}
+}
+
+func TestBuildPreviewFootprintTilesRemainRowMajor(t *testing.T) {
+	application := testApp(30, 30)
+	application.state.Mode = game.ModeBuild
+	application.state.SelectedBuildingType = core.Marketplace
+	application.state.BuildRotation = 1
+	cursorX, cursorY := application.screenPointForTile(10, 10)
+	application.input = Input{CursorX: cursorX, CursorY: cursorY}
+
+	overlay := &render.Overlay{}
+	application.appendEditPreview(overlay)
+
+	want := [][2]int{
+		{10, 10}, {11, 10}, {12, 10},
+		{10, 11}, {11, 11}, {12, 11},
+		{10, 12}, {11, 12}, {12, 12},
+		{10, 13}, {11, 13}, {12, 13},
+	}
+	if len(overlay.TileDiamonds) != len(want) {
+		t.Fatalf("preview tiles = %d, want %d", len(overlay.TileDiamonds), len(want))
+	}
+	for i, tile := range overlay.TileDiamonds {
+		if tile.TileX != want[i][0] || tile.TileY != want[i][1] {
+			t.Fatalf("preview tile %d = (%d,%d), want (%d,%d)", i, tile.TileX, tile.TileY, want[i][0], want[i][1])
+		}
 	}
 }
 

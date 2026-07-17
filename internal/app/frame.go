@@ -7,12 +7,14 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
 	gameui "github.com/siredmar/mdcii-engine/internal/ui/game"
+	world "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 func (a *App) Status() gameui.StatusPanel {
@@ -143,13 +145,12 @@ func (a *App) appendEditPreview(overlay *render.Overlay) {
 	r, g, b := previewColor(canPlace)
 	definition := core.BuildingDefs[a.state.SelectedBuildingType]
 	width, height := game.RotatedFootprint(definition.Width, definition.Height, a.state.BuildRotation)
-	for dy := 0; dy < height; dy++ {
-		for dx := 0; dx < width; dx++ {
-			overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
-				TileX: tx + dx, TileY: ty + dy, R: r, G: g, B: b, A: 0x80,
-			})
-		}
-	}
+	footprint.Rect{X: tx, Y: ty, Width: width, Height: height}.Tiles(func(tile world.TileCoord) bool {
+		overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
+			TileX: tile.X, TileY: tile.Y, R: r, G: g, B: b, A: 0x80,
+		})
+		return true
+	})
 	a.appendOverlayText(overlay, fmt.Sprintf("build: %s  Q/E rotate  Esc cancel", definition.Name), 16, 54)
 }
 

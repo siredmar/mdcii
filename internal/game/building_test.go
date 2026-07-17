@@ -1552,6 +1552,34 @@ func TestBuildingDrawDepthUsesFullFootprint(t *testing.T) {
 	}
 }
 
+func TestFieldOrForestTileEntityAtUsesHalfOpenFootprint(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	fieldID := gs.World.Spawn(
+		PositionComp{X: 3, Y: 5},
+		BuildingComp{Type: core.Field, Width: 2, Height: 3, Built: true},
+		FieldComp{},
+	)
+	oneByOneID := gs.World.Spawn(
+		PositionComp{X: 9, Y: 9},
+		BuildingComp{Type: core.Field, Width: 1, Height: 1, Built: true},
+		FieldComp{},
+	)
+
+	for _, tile := range []mapgen.TileCoord{{X: 3, Y: 5}, {X: 4, Y: 5}, {X: 3, Y: 7}, {X: 4, Y: 7}} {
+		if got := gs.fieldOrForestTileEntityAt(tile.X, tile.Y); got != fieldID {
+			t.Fatalf("field at %v = %d, want %d", tile, got, fieldID)
+		}
+	}
+	for _, tile := range []mapgen.TileCoord{{X: 2, Y: 5}, {X: 5, Y: 5}, {X: 3, Y: 8}} {
+		if got := gs.fieldOrForestTileEntityAt(tile.X, tile.Y); got != 0 {
+			t.Fatalf("field outside half-open footprint at %v = %d, want 0", tile, got)
+		}
+	}
+	if got := gs.fieldOrForestTileEntityAt(9, 9); got != oneByOneID {
+		t.Fatalf("1x1 field at origin = %d, want %d", got, oneByOneID)
+	}
+}
+
 func TestBuildingDrawDepthUsesRotatedViewFootprint(t *testing.T) {
 	pos := PositionComp{X: 4, Y: 4}
 

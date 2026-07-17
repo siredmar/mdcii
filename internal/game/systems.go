@@ -6,6 +6,7 @@ import (
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/game/movement"
@@ -576,7 +577,7 @@ func (gs *GameState) fieldOrForestTileEntityAt(x, y int) ecs.EntityID {
 			continue
 		}
 		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
-		if !ok || x < pos.X || x >= pos.X+bc.Width || y < pos.Y || y >= pos.Y+bc.Height {
+		if !ok || !buildingFootprint(*pos, *bc).Contains(mapgen.TileCoord{X: x, Y: y}) {
 			continue
 		}
 		if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField || gs.isTreeEntity(id) {
@@ -1111,10 +1112,9 @@ func (gs *GameState) buildingCenterScreen(id ecs.EntityID) (float64, float64, bo
 	if !ok {
 		return 0, 0, false
 	}
-	tx := pos.X + bc.Width/2
-	ty := pos.Y + bc.Height/2
+	center := footprint.Rect{X: pos.X, Y: pos.Y, Width: bc.Width, Height: bc.Height}.Center()
 	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
-	x, y := projection.Project(tx, ty, gs.Rotation)
+	x, y := projection.Project(center.X, center.Y, gs.Rotation)
 	return x, y, true
 }
 

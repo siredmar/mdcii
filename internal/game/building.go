@@ -315,15 +315,14 @@ func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedO
 func BuildingDrawDepth(pos PositionComp, bc BuildingComp, mapW, mapH, viewRotation int) float64 {
 	depth := math.Inf(-1)
 	projection := isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
-	for dy := 0; dy < bc.Height; dy++ {
-		for dx := 0; dx < bc.Width; dx++ {
-			vx, vy := isometric.RotateTile(pos.X+dx, pos.Y+dy, mapW, mapH, (4-viewRotation)%4)
-			_, sy := projection.Project(vx, vy, 0)
-			if sy > depth {
-				depth = sy
-			}
+	buildingFootprint(pos, bc).Tiles(func(tile mapgen.TileCoord) bool {
+		vx, vy := isometric.RotateTile(tile.X, tile.Y, mapW, mapH, (4-viewRotation)%4)
+		_, sy := projection.Project(vx, vy, 0)
+		if sy > depth {
+			depth = sy
 		}
-	}
+		return true
+	})
 	return depth
 }
 
@@ -616,21 +615,22 @@ func (gs *GameState) GetBuildingAtTile(x, y int) (ecs.EntityID, bool) {
 // adjacentToWater checks if any tile along the perimeter of the building footprint
 // is adjacent to a water tile.
 func (gs *GameState) adjacentToWater(x, y, w, h int) bool {
-	for dy := 0; dy < h; dy++ {
-		for dx := 0; dx < w; dx++ {
-			tx, ty := x+dx, y+dy
-			for _, d := range [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}} {
-				nx, ny := tx+d[0], ty+d[1]
-				if nx >= x && nx < x+w && ny >= y && ny < y+h {
-					continue
-				}
-				if !gs.Map.InBounds(nx, ny) || gs.Map.IsWater(nx, ny) {
-					return true
-				}
+	rect := footprint.Rect{X: x, Y: y, Width: w, Height: h}
+	adjacent := false
+	rect.Tiles(func(tile mapgen.TileCoord) bool {
+		for _, d := range [4][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}} {
+			neighbor := mapgen.TileCoord{X: tile.X + d[0], Y: tile.Y + d[1]}
+			if rect.Contains(neighbor) {
+				continue
+			}
+			if !gs.Map.InBounds(neighbor.X, neighbor.Y) || gs.Map.IsWater(neighbor.X, neighbor.Y) {
+				adjacent = true
+				return false
 			}
 		}
-	}
-	return false
+		return true
+	})
+	return adjacent
 }
 
 // maxCartsPerHub caps the carriages a single marketplace/harbor operates.

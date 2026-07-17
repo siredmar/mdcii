@@ -142,15 +142,35 @@ func (w *World) QueryUnsorted(typeNames ...string) []EntityID {
 	}
 
 	// Resolve type names to their byType index sets via the name cache. If any
-	// requested type is unknown or empty, no entity can match.
-	sets := make([]map[EntityID]bool, 0, len(typeNames))
-	smallest := 0
-	for i, name := range typeNames {
+	// requested type is unknown, no entity can match.
+	types := make([]reflect.Type, 0, len(typeNames))
+	for _, name := range typeNames {
 		t, ok := w.typeByName[name]
 		if !ok {
 			return nil // unknown type → no matches
 		}
-		set := w.byType[t]
+		types = append(types, t)
+	}
+	return w.queryTypesLocked(types...)
+}
+
+// queryTypes returns all entity IDs that have every supplied component type.
+func (w *World) queryTypes(types ...reflect.Type) []EntityID {
+	w.mu.RLock()
+	defer w.mu.RUnlock()
+	return w.queryTypesLocked(types...)
+}
+
+// queryTypesLocked performs a typed query. Callers must hold the read lock.
+func (w *World) queryTypesLocked(types ...reflect.Type) []EntityID {
+	if len(types) == 0 {
+		return nil
+	}
+
+	sets := make([]map[EntityID]bool, 0, len(types))
+	smallest := 0
+	for i, componentType := range types {
+		set := w.byType[componentType]
 		if len(set) == 0 {
 			return nil
 		}

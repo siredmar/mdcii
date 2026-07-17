@@ -1,6 +1,7 @@
 package game
 
 import (
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -924,6 +925,46 @@ func TestCartDepositUsesIslandCapacityBeyondLegacyStorage(t *testing.T) {
 	}
 	if got := storage.Wares[core.Wood]; got != 50 {
 		t.Fatalf("legacy storage wood = %.0f, want local mirror capped at 50", got)
+	}
+}
+
+func TestCartDepositCapacityPolicies(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+
+	legacyOwner := gs.World.Spawn(
+		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 0},
+	)
+	if space := gs.cartDepositSpace(legacyOwner, "Wood"); !math.IsInf(space, 1) {
+		t.Fatalf("legacy zero-capacity space = %v, want unlimited", space)
+	}
+	legacyCart := &CartComp{OwnerID: legacyOwner, Carrying: core.Wood, Amount: 80}
+	gs.cartDepositGoods(legacyCart)
+	legacyStorage, _ := ecs.GetComponent[StorageComp](gs.World, legacyOwner)
+	if got := legacyStorage.Wares[core.Wood]; got != 80 {
+		t.Fatalf("legacy zero-capacity mirror = %.0f, want 80", got)
+	}
+
+	islandOwner := gs.World.Spawn(IslandComp{IslandID: 99})
+	resourcesID := gs.World.Spawn(IslandResourceComp{
+		IslandID: 99,
+		Wares:    map[string]float64{"Wood": 4},
+		Capacity: 0,
+	})
+	if space := gs.cartDepositSpace(islandOwner, "Wood"); space != 0 {
+		t.Fatalf("island zero-capacity space = %v, want 0", space)
+	}
+
+	resources, _ := ecs.GetComponent[IslandResourceComp](gs.World, resourcesID)
+	resources.Capacity = 10
+	ecs.SetComponent(gs.World, resourcesID, *resources)
+	if space := gs.cartDepositSpace(islandOwner, "Wood"); space != 6 {
+		t.Fatalf("bounded island space = %v, want 6", space)
+	}
+
+	resources.Wares["Wood"] = 12
+	ecs.SetComponent(gs.World, resourcesID, *resources)
+	if space := gs.cartDepositSpace(islandOwner, "Wood"); space != 0 {
+		t.Fatalf("overfull island space = %v, want 0", space)
 	}
 }
 

@@ -9,13 +9,14 @@ import (
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/game/movement"
+	"github.com/siredmar/mdcii-engine/internal/game/storage/ledger"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 // UpdateProduction updates all producer buildings, increasing stock over time.
 func (gs *GameState) UpdateProduction(dt float64) {
-	ids := gs.World.QueryUnsorted("game.ProducerComp")
+	ids := ecs.Query1Unsorted[ProducerComp](gs.World)
 	for _, id := range ids {
 		p, ok := ecs.GetComponent[ProducerComp](gs.World, id)
 		if !ok {
@@ -40,7 +41,7 @@ func (gs *GameState) UpdateProduction(dt float64) {
 
 // UpdateOriginalProduction advances decoded haeuser.cod producers.
 func (gs *GameState) UpdateOriginalProduction(dt float64) {
-	ids := gs.World.QueryUnsorted("game.OriginalProductionComp", "game.BuildingResourceComp")
+	ids := ecs.Query2Unsorted[OriginalProductionComp, BuildingResourceComp](gs.World)
 	for _, id := range ids {
 		if gs.IsFieldBackedProducer(id) {
 			continue
@@ -366,7 +367,7 @@ func (gs *GameState) UpdateBuildingAnimations(dt float64) {
 
 func (gs *GameState) rebuildBuildingAnimationTimers() {
 	gs.animationTimers = gs.animationTimers[:0]
-	for _, id := range gs.World.QueryUnsorted("game.BuildingAnimationComp", "game.BuildingVisualComp") {
+	for _, id := range ecs.Query2Unsorted[BuildingAnimationComp, BuildingVisualComp](gs.World) {
 		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
 		if !ok {
 			continue
@@ -416,13 +417,13 @@ func (gs *GameState) EnsureFieldTargetIndex() {
 }
 
 func (gs *GameState) RebuildFieldTargetIndex() {
-	producers := gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp")
+	producers := ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World)
 	for _, producerID := range producers {
 		if !gs.IsFieldBackedProducer(producerID) {
 			continue
 		}
 		targets := FieldTargetComp{}
-		for _, fieldID := range gs.World.Query("game.FieldComp", "game.PositionComp") {
+		for _, fieldID := range ecs.Query2[FieldComp, PositionComp](gs.World) {
 			if gs.CanProducerHarvestField(producerID, fieldID) {
 				targets.FieldIDs = append(targets.FieldIDs, fieldID)
 			}
@@ -433,7 +434,7 @@ func (gs *GameState) RebuildFieldTargetIndex() {
 }
 
 func (gs *GameState) ensureImportedFieldBackedTiles() {
-	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp") {
+	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
 		if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField {
 			continue
 		}
@@ -498,7 +499,7 @@ func (gs *GameState) ensureForestTileTreeFields() {
 	if gs.Map == nil {
 		return
 	}
-	for _, woodcutterID := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+	for _, woodcutterID := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
 		if gs.FieldBackedProducerName(woodcutterID) != core.BuildingDefs[core.Woodcutter].Name {
 			continue
 		}
@@ -556,7 +557,7 @@ func (gs *GameState) ensureForestTileTreeFields() {
 }
 
 func (gs *GameState) fieldOrForestTileEntityAt(x, y int) ecs.EntityID {
-	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp") {
+	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 		if !ok {
 			continue
@@ -640,7 +641,7 @@ func (gs *GameState) nearestFieldBackedProducerForResource(resource string, x, y
 	}
 	var best ecs.EntityID
 	bestDist := math.MaxFloat64
-	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+	for _, id := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
 		if !gs.IsFieldBackedProducer(id) || !gs.tileWithinProducerRange(id, x, y) || gs.producerTargetResource(id) != resource {
 			continue
 		}
@@ -740,7 +741,7 @@ func (gs *GameState) ensureGrowingFieldIndex() {
 		return
 	}
 	gs.growingFields = gs.growingFields[:0]
-	for _, id := range gs.World.QueryUnsorted("game.FieldComp", "game.BuildingVisualComp") {
+	for _, id := range ecs.Query2Unsorted[FieldComp, BuildingVisualComp](gs.World) {
 		field, ok := ecs.GetComponent[FieldComp](gs.World, id)
 		if ok && !field.Harvesting && field.Stage < field.MaxStage {
 			gs.growingFields = append(gs.growingFields, id)
@@ -778,13 +779,13 @@ func (gs *GameState) enqueueReadyField(producerID, fieldID ecs.EntityID) {
 
 func (gs *GameState) dispatchFieldWorkers() {
 	busy := make(map[ecs.EntityID]bool)
-	for _, wid := range gs.World.Query("game.FieldWorkerComp") {
+	for _, wid := range ecs.Query1[FieldWorkerComp](gs.World) {
 		worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
 		if ok {
 			busy[worker.FarmID] = true
 		}
 	}
-	for _, producerID := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+	for _, producerID := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
 		if busy[producerID] || !gs.IsFieldBackedProducer(producerID) {
 			continue
 		}
@@ -882,7 +883,7 @@ func (gs *GameState) canProducerHarvestField(producerID, fieldID ecs.EntityID, f
 }
 
 func (gs *GameState) ensureReadyTreesForIdleWoodcutters(busy map[ecs.EntityID]bool) {
-	for _, woodcutterID := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+	for _, woodcutterID := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
 		if busy[woodcutterID] || gs.FieldBackedProducerName(woodcutterID) != core.BuildingDefs[core.Woodcutter].Name {
 			continue
 		}
@@ -898,7 +899,7 @@ func (gs *GameState) ensureReadyTreesForIdleWoodcutters(busy map[ecs.EntityID]bo
 }
 
 func (gs *GameState) readyTreeInProducerRange(producerID ecs.EntityID) ecs.EntityID {
-	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp") {
+	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
 		if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField {
 			continue
 		}
@@ -962,7 +963,7 @@ func originalBuildingResource(orig *OriginalBuildingComp) string {
 func (gs *GameState) nearestFieldBackedProducerForTile(name string, x, y int) ecs.EntityID {
 	var best ecs.EntityID
 	bestDist := math.MaxFloat64
-	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+	for _, id := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
 		if !gs.IsFieldBackedProducer(id) || gs.FieldBackedProducerName(id) != name || !gs.tileWithinProducerRange(id, x, y) {
 			continue
 		}
@@ -984,7 +985,7 @@ func (gs *GameState) nearestFieldBackedProducerForTile(name string, x, y int) ec
 }
 
 func (gs *GameState) updateFieldWorkers(dt float64) {
-	for _, wid := range gs.World.Query("game.FieldWorkerComp", "game.WorldPosComp") {
+	for _, wid := range ecs.Query2[FieldWorkerComp, WorldPosComp](gs.World) {
 		worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
 		if !ok {
 			continue
@@ -1121,7 +1122,7 @@ func (gs *GameState) UpdateCarts(dt float64) {
 		gs.ensureProducerCollectors()
 	}
 
-	ids := gs.World.Query("game.CartComp")
+	ids := ecs.Query1[CartComp](gs.World)
 	claimed := gs.claimedCartTargets(0)
 	for _, id := range ids {
 		cart, ok := ecs.GetComponent[CartComp](gs.World, id)
@@ -1181,7 +1182,7 @@ func (gs *GameState) UpdateCarts(dt float64) {
 // building for the same job.
 func (gs *GameState) claimedCartTargets(excludeID ecs.EntityID) map[ecs.EntityID]bool {
 	claimed := make(map[ecs.EntityID]bool)
-	for _, id := range gs.World.Query("game.CartComp") {
+	for _, id := range ecs.Query1[CartComp](gs.World) {
 		if id == excludeID {
 			continue
 		}
@@ -1206,7 +1207,7 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 		return
 	}
 
-	prodIDs := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp")
+	prodIDs := ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World)
 	for _, pid := range prodIDs {
 		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
 			continue
@@ -1233,7 +1234,7 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 		}
 	}
 
-	for _, pid := range gs.World.Query("game.BuildingResourceComp", "game.PositionComp") {
+	for _, pid := range ecs.Query2[BuildingResourceComp, PositionComp](gs.World) {
 		if claimed[pid] || !gs.IsFieldBackedProducer(pid) || !gs.hubReaches(cart.OwnerID, pid) {
 			continue
 		}
@@ -1256,7 +1257,7 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 		}
 	}
 
-	prodIDs = gs.World.Query("game.ProducerComp", "game.PositionComp")
+	prodIDs = ecs.Query2[ProducerComp, PositionComp](gs.World)
 	for _, pid := range prodIDs {
 		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
 			continue
@@ -1301,7 +1302,7 @@ func (gs *GameState) cartFindDeliveryWithClaims(cart *CartComp, claimed map[ecs.
 		return false
 	}
 
-	prodIDs := gs.World.Query("game.OriginalProductionComp", "game.BuildingResourceComp", "game.PositionComp")
+	prodIDs := ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World)
 	for _, pid := range prodIDs {
 		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
 			continue
@@ -1620,17 +1621,15 @@ func (gs *GameState) cartDepositSpace(ownerID ecs.EntityID, ware string) float64
 	}
 	ic, ok := ecs.GetComponent[IslandComp](gs.World, ownerID)
 	if !ok {
+		// Legacy owners without island storage remain unlimited.
 		return math.Inf(1)
 	}
 	res, _, ok := gs.IslandResources(ic.IslandID)
 	if !ok {
 		return 0
 	}
-	space := res.Capacity - res.Wares[ware]
-	if space < 0 {
-		return 0
-	}
-	return space
+	// Island capacity must be provisioned; zero capacity means no space.
+	return ledger.Space(res.Wares, res.Capacity, ware)
 }
 
 // cartDepositGoods deposits carried goods into the home building's storage.
@@ -1651,10 +1650,7 @@ func (gs *GameState) cartDepositGoods(cart *CartComp) {
 		if st.Wares == nil {
 			st.Wares = make(map[core.WareType]float64)
 		}
-		st.Wares[storageWare] += deposited
-		if st.Capacity > 0 && st.Wares[storageWare] > st.Capacity {
-			st.Wares[storageWare] = st.Capacity
-		}
+		ledger.Add(st.Wares, storageCapacity(st), storageWare, deposited)
 		ecs.SetComponent(gs.World, cart.OwnerID, *st)
 	}
 

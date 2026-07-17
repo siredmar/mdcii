@@ -219,6 +219,7 @@ func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
 	)
+	gs.RebuildBuildingOccupancy()
 	if !gs.CanPlaceBuilding(core.Woodcutter, 4, 4) {
 		t.Fatal("woodcutter should be placeable over a tree")
 	}
@@ -261,8 +262,41 @@ func TestGetBuildingAtTileReturnsUniqueEntityForFullFootprint(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		NonBlockingComp{},
 	)
+	gs.RebuildBuildingOccupancy()
 	if got, found := gs.GetBuildingAtTile(0, 0); found {
 		t.Fatalf("non-blocking visual %d selected as building %d", visualID, got)
+	}
+
+	gs.DeleteBuilding(id)
+	for dy := 0; dy < bc.Height; dy++ {
+		for dx := 0; dx < bc.Width; dx++ {
+			if got, found := gs.GetBuildingAtTile(2+dx, 3+dy); found {
+				t.Fatalf("deleted building remains at footprint tile %d,%d as %d", 2+dx, 3+dy, got)
+			}
+		}
+	}
+}
+
+func TestRebuildBuildingOccupancyIndexesDirectSpawnsWithStableOverlap(t *testing.T) {
+	gs := NewGameStateWithOptions(testMap(4, 4, mapgen.TileGrass), GameStateOptions{SpawnForestTrees: false})
+	nonBlockingID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+		NonBlockingComp{},
+	)
+	firstBlockingID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+	)
+	secondBlockingID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+	)
+
+	gs.RebuildBuildingOccupancy()
+	got, found := gs.GetBuildingAtTile(1, 1)
+	if !found || got != firstBlockingID {
+		t.Fatalf("overlap lookup = %d found=%v, want lowest blocking entity %d (non-blocking %d excluded, later blocking %d)", got, found, firstBlockingID, nonBlockingID, secondBlockingID)
 	}
 }
 

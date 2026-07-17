@@ -3,8 +3,10 @@ package app
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
+	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 func (a *App) handleInput(dt float64, input Input) {
@@ -188,7 +190,7 @@ func (a *App) handleDebugOverlayWorldClick() {
 }
 
 func (a *App) debugFieldAtTile(tx, ty int) (ecs.EntityID, bool) {
-	for _, id := range a.state.World.Query("game.FieldComp", "game.PositionComp") {
+	for _, id := range ecs.Query2[game.FieldComp, game.PositionComp](a.state.World) {
 		if a.debugEntityCoversTile(id, tx, ty) {
 			return id, true
 		}
@@ -197,7 +199,7 @@ func (a *App) debugFieldAtTile(tx, ty int) (ecs.EntityID, bool) {
 }
 
 func (a *App) debugGrowthAtTile(tx, ty int) (ecs.EntityID, bool) {
-	for _, id := range a.state.World.Query("game.PositionComp", "game.BuildingComp") {
+	for _, id := range ecs.Query2[game.PositionComp, game.BuildingComp](a.state.World) {
 		if a.state.IsGrowthTile(id) && a.debugEntityCoversTile(id, tx, ty) {
 			return id, true
 		}
@@ -206,7 +208,7 @@ func (a *App) debugGrowthAtTile(tx, ty int) (ecs.EntityID, bool) {
 }
 
 func (a *App) debugProducerForField(fieldID ecs.EntityID) (ecs.EntityID, bool) {
-	for _, id := range a.state.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+	for _, id := range ecs.Query3[game.PositionComp, game.BuildingComp, game.BuildRangeComp](a.state.World) {
 		for _, targetID := range a.state.FieldTargetsForProducer(id) {
 			if targetID == fieldID {
 				return id, true
@@ -217,7 +219,7 @@ func (a *App) debugProducerForField(fieldID ecs.EntityID) (ecs.EntityID, bool) {
 }
 
 func (a *App) debugProducerAtTile(tx, ty int) (ecs.EntityID, bool) {
-	for _, id := range a.state.World.Query("game.PositionComp", "game.BuildingComp") {
+	for _, id := range ecs.Query2[game.PositionComp, game.BuildingComp](a.state.World) {
 		if a.state.IsFieldBackedProducer(id) && a.debugEntityCoversTile(id, tx, ty) {
 			return id, true
 		}
@@ -234,7 +236,7 @@ func (a *App) debugEntityCoversTile(id ecs.EntityID, tx, ty int) bool {
 	if building, ok := ecs.GetComponent[game.BuildingComp](a.state.World, id); ok {
 		width, height = building.Width, building.Height
 	}
-	return tx >= position.X && tx < position.X+width && ty >= position.Y && ty < position.Y+height
+	return footprint.Rect{X: position.X, Y: position.Y, Width: width, Height: height}.Contains(mapgen.TileCoord{X: tx, Y: ty})
 }
 
 func clamp(value, minimum, maximum float64) float64 {

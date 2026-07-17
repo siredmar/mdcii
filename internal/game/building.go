@@ -5,6 +5,8 @@ import (
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
+	"github.com/siredmar/mdcii-engine/internal/game/building/occupancy"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
@@ -23,17 +25,20 @@ func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 	}
 	def := core.BuildingDefs[btype]
 	width, height := RotatedFootprint(def.Width, def.Height, gs.BuildRotation)
-
-	for dy := 0; dy < height; dy++ {
-		for dx := 0; dx < width; dx++ {
-			tx, ty := x+dx, y+dy
-			if !gs.Map.InBounds(tx, ty) || !gs.Map.IsLand(tx, ty) {
-				return false
-			}
-			if occupant := gs.buildingAt(tx, ty); occupant != 0 && !gs.canReplaceOccupantForBuild(occupant, btype) {
-				return false
-			}
+	placeable := true
+	footprint.Rect{X: x, Y: y, Width: width, Height: height}.Tiles(func(tile mapgen.TileCoord) bool {
+		if !gs.Map.InBounds(tile.X, tile.Y) || !gs.Map.IsLand(tile.X, tile.Y) {
+			placeable = false
+			return false
 		}
+		if occupant := gs.buildingAt(tile.X, tile.Y); occupant != 0 && !gs.canReplaceOccupantForBuild(occupant, btype) {
+			placeable = false
+			return false
+		}
+		return true
+	})
+	if !placeable {
+		return false
 	}
 
 	if btype == core.Harbor {
@@ -64,19 +69,18 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	}
 
 	// Remove any trees under the footprint.
-	for dy := 0; dy < height; dy++ {
-		for dx := 0; dx < width; dx++ {
-			tx, ty := x+dx, y+dy
-			if tid := gs.buildingAt(tx, ty); tid != 0 {
-				bc, ok := ecs.GetComponent[BuildingComp](gs.World, tid)
-				if ok && bc.Type == core.Tree {
-					gs.World.Despawn(tid)
-					gs.Map.SetTile(tx, ty, mapgen.TileGrass)
-					gs.InvalidateFieldTargets()
-				}
+	footprint.Rect{X: x, Y: y, Width: width, Height: height}.Tiles(func(tile mapgen.TileCoord) bool {
+		if tid := gs.buildingAt(tile.X, tile.Y); tid != 0 {
+			bc, ok := ecs.GetComponent[BuildingComp](gs.World, tid)
+			if ok && bc.Type == core.Tree {
+				gs.removeBuildingOccupancy(tid)
+				gs.World.Despawn(tid)
+				gs.Map.SetTile(tile.X, tile.Y, mapgen.TileGrass)
+				gs.InvalidateFieldTargets()
 			}
 		}
-	}
+		return true
+	})
 
 	id := gs.World.Spawn(
 		PositionComp{X: x, Y: y},
@@ -89,6 +93,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		},
 		IslandComp{IslandID: islandID},
 	)
+	gs.indexBuildingOccupancy(id)
 	if atlasID, ok := gs.AtlasBuildingIDForType(btype); ok {
 		gs.World.Set(id, BuildingVisualComp{AtlasID: atlasID})
 	}
@@ -344,7 +349,7 @@ func (gs *GameState) producerForCultivationAt(ownerType core.BuildingType, x, y 
 	}
 	var best ecs.EntityID
 	bestDist := math.Inf(1)
-	for _, id := range gs.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildRangeComp") {
+	for _, id := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
 		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
 		if !ok || bc.Type != ownerType {
 			continue
@@ -399,6 +404,7 @@ func (gs *GameState) PlaceField(x, y int) ecs.EntityID {
 		},
 		IslandComp{IslandID: islandID},
 	)
+	gs.indexBuildingOccupancy(id)
 	gs.trackGrowingField(id)
 	gs.InvalidateFieldTargets()
 	return id
@@ -428,6 +434,7 @@ func (gs *GameState) PlaceCultivatedTree(x, y int) ecs.EntityID {
 		},
 		IslandComp{IslandID: islandID},
 	)
+	gs.indexBuildingOccupancy(id)
 	gs.trackGrowingField(id)
 	gs.InvalidateFieldTargets()
 	return id
@@ -477,15 +484,15 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 			if height <= 0 {
 				height = 1
 			}
-			for dy := 0; dy < height; dy++ {
-				for dx := 0; dx < width; dx++ {
-					gs.Map.SetTile(pos.X+dx, pos.Y+dy, mapgen.TileGrass)
-				}
-			}
+			footprint.Rect{X: pos.X, Y: pos.Y, Width: width, Height: height}.Tiles(func(tile mapgen.TileCoord) bool {
+				gs.Map.SetTile(tile.X, tile.Y, mapgen.TileGrass)
+				return true
+			})
 		}
 		gs.fieldBackedTilesNormalized = false
 	}
 
+	gs.removeBuildingOccupancy(id)
 	gs.World.Despawn(id)
 }
 
@@ -544,26 +551,60 @@ func buildingProvidesPopulation(bc *BuildingComp, id ecs.EntityID, world *ecs.Wo
 	return orig.ProductionKind == "Residence"
 }
 
-// buildingAt returns the entity ID of a building occupying tile (x, y), or 0 if none.
-func (gs *GameState) buildingAt(x, y int) ecs.EntityID {
-	ids := gs.World.Query("game.PositionComp", "game.BuildingComp")
-	for _, id := range ids {
-		if _, nonBlocking := ecs.GetComponent[NonBlockingComp](gs.World, id); nonBlocking {
-			continue
-		}
-		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		if x >= pos.X && x < pos.X+bc.Width && y >= pos.Y && y < pos.Y+bc.Height {
-			return id
-		}
+func buildingFootprint(position PositionComp, building BuildingComp) footprint.Rect {
+	return footprint.Rect{
+		X:      position.X,
+		Y:      position.Y,
+		Width:  building.Width,
+		Height: building.Height,
 	}
-	return 0
+}
+
+// indexBuildingOccupancy adds or refreshes a building in the derived tile
+// index. Non-blocking imported visuals intentionally remain selectable by
+// entity queries but do not prevent construction.
+func (gs *GameState) indexBuildingOccupancy(id ecs.EntityID) {
+	if gs.buildingOccupancy == nil {
+		gs.buildingOccupancy = occupancy.New()
+	}
+	gs.buildingOccupancy.Remove(id)
+	if _, nonBlocking := ecs.GetComponent[NonBlockingComp](gs.World, id); nonBlocking {
+		return
+	}
+	position, hasPosition := ecs.GetComponent[PositionComp](gs.World, id)
+	building, hasBuilding := ecs.GetComponent[BuildingComp](gs.World, id)
+	if !hasPosition || !hasBuilding {
+		return
+	}
+	gs.buildingOccupancy.Add(id, buildingFootprint(*position, *building))
+}
+
+func (gs *GameState) removeBuildingOccupancy(id ecs.EntityID) {
+	if gs.buildingOccupancy != nil {
+		gs.buildingOccupancy.Remove(id)
+	}
+}
+
+// RebuildBuildingOccupancy reconstructs the derived tile index after entities
+// have been loaded or imported directly into the ECS world.
+func (gs *GameState) RebuildBuildingOccupancy() {
+	if gs.buildingOccupancy == nil {
+		gs.buildingOccupancy = occupancy.New()
+	} else {
+		gs.buildingOccupancy.Reset()
+	}
+	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
+		gs.indexBuildingOccupancy(id)
+	}
+}
+
+// buildingAt returns the lowest entity ID of a blocking building occupying
+// tile (x, y), or 0 if none.
+func (gs *GameState) buildingAt(x, y int) ecs.EntityID {
+	if gs.buildingOccupancy == nil {
+		gs.RebuildBuildingOccupancy()
+	}
+	return gs.buildingOccupancy.At(mapgen.TileCoord{X: x, Y: y})
 }
 
 // GetBuildingAtTile returns the building occupying tile (x, y), if any.
@@ -622,7 +663,7 @@ func (gs *GameState) spawnCarts(ownerID ecs.EntityID, n, x, y int) []ecs.EntityI
 
 // addPopulation adjusts the population for the settlement on the given island.
 func (gs *GameState) addPopulation(islandID, delta int) {
-	ids := gs.World.Query("game.SettlementComp")
+	ids := ecs.Query1[SettlementComp](gs.World)
 	for _, id := range ids {
 		sc, ok := ecs.GetComponent[SettlementComp](gs.World, id)
 		if !ok {

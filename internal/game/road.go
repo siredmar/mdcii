@@ -33,6 +33,7 @@ func (gs *GameState) PlaceRoad(x, y int) ecs.EntityID {
 			Built:  true,
 		},
 	)
+	gs.indexBuildingOccupancy(id)
 
 	if gs.roadIndex != nil {
 		gs.roadIndex[mapgen.TileCoord{X: x, Y: y}] = id
@@ -49,6 +50,7 @@ func (gs *GameState) DeleteRoad(x, y int) {
 	if id == 0 {
 		return
 	}
+	gs.removeBuildingOccupancy(id)
 	gs.World.Despawn(id)
 	if gs.roadIndex != nil {
 		delete(gs.roadIndex, mapgen.TileCoord{X: x, Y: y})

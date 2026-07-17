@@ -263,6 +263,29 @@ func TestLoadGameRebuildsRoadIndex(t *testing.T) {
 	}
 }
 
+func TestLoadGameRebuildsBuildingOccupancy(t *testing.T) {
+	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	id := gs.PlaceBuilding(core.House, 2, 2)
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for y := 2; y < 4; y++ {
+		for x := 2; x < 4; x++ {
+			got, found := loaded.GetBuildingAtTile(x, y)
+			if !found || got != id {
+				t.Fatalf("loaded building at %d,%d = %d found=%v, want %d", x, y, got, found, id)
+			}
+		}
+	}
+}
+
 func TestSaveLoadPreservesMapTiles(t *testing.T) {
 	m := testMap(3, 2, mapgen.TileWater)
 	m.SetTile(0, 0, mapgen.TileGrass)

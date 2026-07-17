@@ -324,8 +324,9 @@ func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Bu
 		spawnIslandVisuals(state, island, buildingCatalog)
 	}
 	importKontor2Stock(state, parser)
-	// Roads are spawned directly during island import, so populate the tile
-	// index that HasRoad/FindPath rely on, then compute building connectivity.
+	// Buildings and roads are spawned directly during island import, so
+	// repopulate their derived indexes before computing road connectivity.
+	state.RebuildBuildingOccupancy()
 	state.RebuildRoadIndex()
 	state.RefreshRoadConnections()
 	return state

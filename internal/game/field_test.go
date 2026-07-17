@@ -827,6 +827,7 @@ func TestFieldTargetIndexDoesNotRegisterRealBuildingOnForestTile(t *testing.T) {
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 	)
+	gs.RebuildBuildingOccupancy()
 	gs.fieldBackedTilesNormalized = false
 	gs.InvalidateFieldTargets()
 

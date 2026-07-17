@@ -2,6 +2,7 @@ package game
 
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building/occupancy"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -50,6 +51,11 @@ type GameState struct {
 	// per neighbor). Maintained in PlaceRoad/DeleteRoad and rebuilt after a
 	// load or import via RebuildRoadIndex.
 	roadIndex map[mapgen.TileCoord]ecs.EntityID
+
+	// buildingOccupancy maps every tile in a blocking building's footprint to
+	// the entities occupying it. It is maintained by building mutation paths
+	// and rebuilt after loading or importing entities directly.
+	buildingOccupancy *occupancy.Index
 
 	// animationTimers is a compact index of continuously animated visuals. The
 	// component query is rebuilt only after world mutations, not every frame.
@@ -111,6 +117,7 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 		FieldConfig:             DefaultFieldConfig(),
 		Islands:                 make(map[int]*IslandInfo),
 		roadIndex:               make(map[mapgen.TileCoord]ecs.EntityID),
+		buildingOccupancy:       occupancy.New(),
 		fieldTargetIndexDirty:   true,
 		animationTimersDirty:    true,
 		producerCollectorsDirty: true,
@@ -141,6 +148,7 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 			}
 		}
 	}
+	gs.RebuildBuildingOccupancy()
 
 	return gs
 }

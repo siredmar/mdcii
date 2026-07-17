@@ -109,8 +109,9 @@ func LoadGameWithGenerator(filename string, generator MapGenerator) (*GameState,
 		}
 	}
 
-	// Roads were spawned directly (not via PlaceRoad), so repopulate the index
-	// that HasRoad/FindPath rely on, then recompute building road-connectivity.
+	// Entities were spawned directly rather than through placement methods, so
+	// repopulate their derived indexes before computing road connectivity.
+	gs.RebuildBuildingOccupancy()
 	gs.RebuildRoadIndex()
 	gs.RefreshRoadConnections()
 

@@ -1132,38 +1132,32 @@ func moveWorldPosToward(pos *WorldPosComp, tx, ty, step float64) bool {
 // cart hauls one ware type (tracked via Carrying/CarryingWare) up to this cap.
 const cartMaxLoad = 10.0
 
-// UpdateCarts moves carts along roads between producers and their home buildings.
-func (gs *GameState) UpdateCarts(dt float64) {
+// PrepareCartUpdates creates or removes producer-owned collectors before cart
+// iteration. Call it before querying CartComp entities for an update tick.
+func (gs *GameState) PrepareCartUpdates() {
 	if gs.producerCollectorsDirty {
 		gs.ensureProducerCollectors()
 	}
+}
 
-	ids := ecs.Query1[CartComp](gs.World)
-	claimed := gs.claimedCartTargets(0)
-	for _, id := range ids {
-		cart, ok := ecs.GetComponent[CartComp](gs.World, id)
-		if !ok {
-			continue
-		}
+// UpdateCart advances one cart and reports its active target, when any. The
+// caller owns query ordering and adds reported targets to claimedTargets before
+// advancing the next cart.
+func (gs *GameState) UpdateCart(id ecs.EntityID, dt float64, claimedTargets map[ecs.EntityID]bool) (ecs.EntityID, bool) {
+	cart, ok := ecs.GetComponent[CartComp](gs.World, id)
+	if !ok {
+		return 0, false
+	}
 
-		if cart.Kind == CartProducerCollector {
-			gs.updateProducerCollectorWithClaims(id, cart, dt, claimed)
-			if cart.State != CartIdle && cart.TargetID != 0 {
-				claimed[cart.TargetID] = true
-			}
-			ecs.SetComponent(gs.World, id, *cart)
-			continue
-		}
-
+	if cart.Kind == CartProducerCollector {
+		gs.updateProducerCollectorWithClaims(id, cart, dt, claimedTargets)
+	} else {
 		switch cart.State {
 		case CartIdle:
 			// Prefer delivering a needed input to a starved, road-connected
 			// producer; otherwise collect finished goods.
-			if !gs.cartFindDeliveryWithClaims(cart, claimed) {
-				gs.cartFindProducerWithClaims(cart, claimed)
-			}
-			if cart.State != CartIdle && cart.TargetID != 0 {
-				claimed[cart.TargetID] = true
+			if !gs.cartFindDeliveryWithClaims(cart, claimedTargets) {
+				gs.cartFindProducerWithClaims(cart, claimedTargets)
 			}
 		case CartGoingToProducer:
 			gs.cartMoveAlongPath(id, cart, dt)
@@ -1189,7 +1183,27 @@ func (gs *GameState) UpdateCarts(dt float64) {
 				cart.State = CartIdle
 			}
 		}
-		ecs.SetComponent(gs.World, id, *cart)
+	}
+
+	ecs.SetComponent(gs.World, id, *cart)
+	if cart.State != CartIdle && cart.TargetID != 0 {
+		return cart.TargetID, true
+	}
+	return 0, false
+}
+
+// UpdateCarts moves carts along roads between producers and their home buildings.
+// It remains as a compatibility entry point; logistics.System owns this
+// orchestration in the application update pipeline.
+func (gs *GameState) UpdateCarts(dt float64) {
+	gs.PrepareCartUpdates()
+
+	ids := ecs.Query1[CartComp](gs.World)
+	claimed := gs.claimedCartTargets(0)
+	for _, id := range ids {
+		if targetID, active := gs.UpdateCart(id, dt, claimed); active {
+			claimed[targetID] = true
+		}
 	}
 }
 

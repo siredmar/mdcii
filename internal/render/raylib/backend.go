@@ -8,8 +8,6 @@
 package raylib
 
 import (
-	"sort"
-
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
@@ -26,7 +24,7 @@ type Backend struct {
 	atlas     *atlas.TextureAtlas
 	deepWater *deepWaterRenderer
 	textures  []rl.Texture2D
-	drawables []resolved
+	drawables []renderplan.Entry[resolved]
 	uploaded  bool
 }
 
@@ -73,57 +71,59 @@ func (b *Backend) DrawDeepWater(cam render.Camera) {
 }
 
 type resolved struct {
-	item     *render.DrawItem
 	fallback bool
 	sheet    int
 	srcX     int
 	srcY     int
 	srcW     int
 	srcH     int
-	pivX     float64
-	pivY     float64
+	drawX    float64
+	drawY    float64
+	radius   float64
 }
 
 // DrawScene resolves and draws every item. rl.BeginDrawing/ClearBackground must
 // already be active (owned by the loop). Screen position math mirrors the
 // engine raylib path: relative to camera, scaled by zoom, centered.
 func (b *Backend) DrawScene(scene *render.Scene) {
+	if scene == nil {
+		return
+	}
 	b.EnsureTextures()
 	cam := scene.Camera
-
-	// Resolve building sprites; keep ships/markers as-is.
-	drawables := b.drawables[:0]
-	for i := range scene.Items {
-		it := &scene.Items[i]
-		switch it.Kind {
-		case render.ItemBuilding:
-			if r, ok := b.resolveBuilding(it, cam); ok {
-				drawables = append(drawables, r)
-			}
-		case render.ItemMarker, render.ItemShip:
-			drawables = append(drawables, resolved{item: it})
-		}
-	}
-	b.drawables = drawables
-	sort.SliceStable(drawables, func(i, j int) bool {
-		return renderplan.DrawBefore(
-			drawables[i].item.Depth, drawables[i].item.Layer,
-			drawables[j].item.Depth, drawables[j].item.Layer)
-	})
+	drawables := b.planScene(scene)
 
 	for i := range drawables {
 		d := &drawables[i]
-		switch d.item.Kind {
+		switch d.Item.Kind {
 		case render.ItemBuilding:
 			b.drawBuilding(d, cam)
 		case render.ItemMarker:
-			b.drawMarker(d.item, cam)
+			b.drawMarker(d)
 		case render.ItemShip:
 			// Ships have no atlas sprite in this repo's raw atlas (the ebiten
 			// backend synthesizes them programmatically). Draw a marker so the
 			// ship is still visible in the raylib view.
-			b.drawShipMarker(d.item, cam)
+			b.drawShipMarker(d)
 		}
+	}
+}
+
+func (b *Backend) planScene(scene *render.Scene) []renderplan.Entry[resolved] {
+	b.drawables = renderplan.BuildScene(b.drawables, scene, b.resolveDrawable)
+	return b.drawables
+}
+
+func (b *Backend) resolveDrawable(it *render.DrawItem, cam render.Camera) (resolved, bool) {
+	switch it.Kind {
+	case render.ItemBuilding:
+		return b.resolveBuilding(it, cam)
+	case render.ItemMarker:
+		return resolveMarker(it, cam)
+	case render.ItemShip:
+		return resolveShipMarker(it, cam)
+	default:
+		return resolved{}, false
 	}
 }
 
@@ -134,10 +134,11 @@ func (b *Backend) DrawScene(scene *render.Scene) {
 func (b *Backend) resolveBuilding(it *render.DrawItem, cam render.Camera) (resolved, bool) {
 	if !it.HasVisual || b.atlas == nil {
 		if it.IsRoad || it.IsTree {
-			if !fallbackBuildingIntersectsScreen(it, cam) {
+			screenX, screenY := fallbackBuildingAnchor(it, cam)
+			if !fallbackBuildingIntersectsScreen(it, cam, screenX, screenY) {
 				return resolved{}, false
 			}
-			return resolved{item: it, fallback: true}, true
+			return resolved{fallback: true, drawX: screenX, drawY: screenY}, true
 		}
 		return resolved{}, false
 	}
@@ -163,15 +164,13 @@ func (b *Backend) resolveBuilding(it *render.DrawItem, cam render.Camera) (resol
 		return resolved{}, false
 	}
 	return resolved{
-		item:  it,
 		sheet: m.PNGIndex,
 		srcX:  m.X, srcY: m.Y, srcW: m.Width, srcH: m.Height,
-		pivX: float64(m.PivotX), pivY: float64(m.PivotY),
+		drawX: screenX, drawY: screenY,
 	}, true
 }
 
-func fallbackBuildingIntersectsScreen(it *render.DrawItem, cam render.Camera) bool {
-	screenX, screenY := fallbackBuildingAnchor(it, cam)
+func fallbackBuildingIntersectsScreen(it *render.DrawItem, cam render.Camera, screenX, screenY float64) bool {
 	if it.IsRoad {
 		hw := float64(cam.TileWidth) / 2 * cam.Zoom
 		h := float64(cam.TileHeight) * cam.Zoom
@@ -185,13 +184,48 @@ func fallbackBuildingIntersectsScreen(it *render.DrawItem, cam render.Camera) bo
 	return screenplan.RectVisible(screenX-radius, centerY-radius, radius*2, radius*2, cam.ScreenW, cam.ScreenH)
 }
 
+func resolveMarker(it *render.DrawItem, cam render.Camera) (resolved, bool) {
+	screenX, screenY := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
+	radius := markerRadius(it, cam.Zoom)
+	if !screenplan.RectVisible(screenX-radius, screenY-radius, radius*2, radius*2, cam.ScreenW, cam.ScreenH) {
+		return resolved{}, false
+	}
+	return resolved{drawX: screenX, drawY: screenY, radius: radius}, true
+}
+
+func resolveShipMarker(it *render.DrawItem, cam render.Camera) (resolved, bool) {
+	screenX, screenY := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
+	radius := shipMarkerRadius(cam.Zoom)
+	if !screenplan.RectVisible(screenX-radius, screenY-radius, radius*2, radius*2, cam.ScreenW, cam.ScreenH) {
+		return resolved{}, false
+	}
+	return resolved{drawX: screenX, drawY: screenY, radius: radius}, true
+}
+
+func markerRadius(it *render.DrawItem, zoom float64) float64 {
+	radius := it.Radius * zoom
+	if radius < it.MinRadius {
+		return it.MinRadius
+	}
+	return radius
+}
+
+func shipMarkerRadius(zoom float64) float64 {
+	radius := 6 * zoom
+	if radius < 4 {
+		return 4
+	}
+	return radius
+}
+
 func fallbackBuildingAnchor(item *render.DrawItem, camera render.Camera) (float64, float64) {
 	return screenplan.BuildingAnchor(*item, -float64(camera.TileWidth)/2, item.DrawOffsetY, camera)
 }
 
-func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
+func (b *Backend) drawBuilding(entry *renderplan.Entry[resolved], cam render.Camera) {
+	d := &entry.Drawable
 	if d.fallback {
-		b.drawFallbackBuilding(d.item, cam)
+		b.drawFallbackBuilding(entry.Item, d, cam)
 		return
 	}
 	if d.sheet < 0 || d.sheet >= len(b.textures) {
@@ -202,21 +236,16 @@ func (b *Backend) drawBuilding(d *resolved, cam render.Camera) {
 		return
 	}
 	zoom := cam.Zoom
-	screenX, screenY := screenplan.BuildingAnchor(*d.item, d.pivX, d.pivY, cam)
 
 	src := rl.NewRectangle(float32(d.srcX), float32(d.srcY), float32(d.srcW), float32(d.srcH))
-	dst := rl.NewRectangle(float32(screenX), float32(screenY), float32(float64(d.srcW)*zoom), float32(float64(d.srcH)*zoom))
-	tint := drawItemTint(rl.White, d.item)
-	if d.item.Shadowed {
-		tint = shadowColor(tint)
-	}
+	dst := rl.NewRectangle(float32(d.drawX), float32(d.drawY), float32(float64(d.srcW)*zoom), float32(float64(d.srcH)*zoom))
+	tint := drawItemTint(rl.White, entry.Item)
 	rl.DrawTexturePro(tex, src, dst, rl.Vector2Zero(), 0, tint)
 }
 
-func (b *Backend) drawFallbackBuilding(it *render.DrawItem, cam render.Camera) {
+func (b *Backend) drawFallbackBuilding(it *render.DrawItem, d *resolved, cam render.Camera) {
 	zoom := cam.Zoom
-	screenX, screenY := fallbackBuildingAnchor(it, cam)
-	x, y := float32(screenX), float32(screenY)
+	x, y := float32(d.drawX), float32(d.drawY)
 	hw := float32(float64(cam.TileWidth) / 2 * zoom)
 	hh := float32(float64(cam.TileHeight) / 2 * zoom)
 
@@ -225,9 +254,6 @@ func (b *Backend) drawFallbackBuilding(it *render.DrawItem, cam render.Camera) {
 		clr = rl.NewColor(0x2E, 0x72, 0x34, 0xFF)
 	}
 	clr = drawItemTint(clr, it)
-	if it.Shadowed {
-		clr = shadowColor(clr)
-	}
 
 	if it.IsRoad {
 		rl.DrawTriangle(
@@ -253,41 +279,31 @@ func (b *Backend) drawFallbackBuilding(it *render.DrawItem, cam render.Camera) {
 }
 
 func drawItemTint(base rl.Color, item *render.DrawItem) rl.Color {
-	if item == nil || item.TintA == 0 {
+	if item == nil {
 		return base
 	}
-	return raylibRGBA(screenplan.MultiplyRGBA(
+	return raylibRGBA(screenplan.DrawItemRGBA(
 		screenplan.RGBA{R: base.R, G: base.G, B: base.B, A: base.A},
-		screenplan.RGBA{R: item.TintR, G: item.TintG, B: item.TintB, A: item.TintA},
+		*item,
 	))
 }
 
-func (b *Backend) drawMarker(it *render.DrawItem, cam render.Camera) {
-	zoom := cam.Zoom
-	x, y := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
-	screenX, screenY := float32(x), float32(y)
-	radius := float32(it.Radius * zoom)
-	if radius < float32(it.MinRadius) {
-		radius = float32(it.MinRadius)
-	}
-	rl.DrawCircle(int32(screenX), int32(screenY), radius, rl.NewColor(it.MR, it.MG, it.MB, it.MA))
+func (b *Backend) drawMarker(entry *renderplan.Entry[resolved]) {
+	d := &entry.Drawable
+	it := entry.Item
+	rl.DrawCircle(int32(d.drawX), int32(d.drawY), float32(d.radius), rl.NewColor(it.MR, it.MG, it.MB, it.MA))
 }
 
-func (b *Backend) drawShipMarker(it *render.DrawItem, cam render.Camera) {
-	zoom := cam.Zoom
-	x, y := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
-	screenX, screenY := float32(x), float32(y)
-	radius := float32(6 * zoom)
-	if radius < 4 {
-		radius = 4
-	}
+func (b *Backend) drawShipMarker(entry *renderplan.Entry[resolved]) {
+	d := &entry.Drawable
+	it := entry.Item
 	clr := rl.NewColor(0xF0, 0xF0, 0xF0, 0xFF)
 	if it.Selected {
 		clr = rl.NewColor(0xFF, 0xFF, 0x60, 0xFF)
 	} else if it.Shadowed {
 		clr = shadowColor(clr)
 	}
-	rl.DrawCircle(int32(screenX), int32(screenY), radius, clr)
+	rl.DrawCircle(int32(d.drawX), int32(d.drawY), float32(d.radius), clr)
 }
 
 func shadowColor(c rl.Color) rl.Color {

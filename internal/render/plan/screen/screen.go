@@ -75,6 +75,20 @@ func ShadeRGBA(value RGBA, scale float64) RGBA {
 	}
 }
 
+// DrawItemRGBA applies a draw item's optional tint followed by its shadow.
+func DrawItemRGBA(base RGBA, item render.DrawItem) RGBA {
+	value := base
+	if item.TintA != 0 {
+		value = MultiplyRGBA(value, RGBA{
+			R: item.TintR, G: item.TintG, B: item.TintB, A: item.TintA,
+		})
+	}
+	if item.Shadowed {
+		value = ShadeRGBA(value, render.RadiusShadowScale)
+	}
+	return value
+}
+
 func scaledChannel(value uint8, scale float64) uint8 {
 	scaled := float64(value) * scale
 	if math.IsNaN(scaled) || scaled <= 0 {

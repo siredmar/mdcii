@@ -87,3 +87,17 @@ func TestShadeRGBAPreservesAlphaAndClamps(t *testing.T) {
 		t.Fatalf("negative-scale color = %+v", got)
 	}
 }
+
+func TestDrawItemRGBAAppliesTintBeforeShadow(t *testing.T) {
+	got := DrawItemRGBA(
+		RGBA{R: 255, G: 255, B: 255, A: 255},
+		render.DrawItem{
+			TintR: 128, TintG: 200, TintB: 64, TintA: 192,
+			Shadowed: true,
+		},
+	)
+	want := RGBA{R: 70, G: 110, B: 35, A: 192}
+	if got != want {
+		t.Fatalf("draw item color = %+v, want %+v", got, want)
+	}
+}

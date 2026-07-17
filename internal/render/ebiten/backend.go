@@ -7,7 +7,6 @@ package ebiten
 
 import (
 	"image/color"
-	"sort"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -26,7 +25,7 @@ type Backend struct {
 	atlas     *gfx.SpriteAtlas
 	deepWater *deepWaterRenderer
 	target    *ebiten.Image
-	drawables []resolved
+	drawables []renderplan.Entry[resolved]
 }
 
 // New returns an ebiten backend bound to the resolved and raw sprite atlases.
@@ -46,53 +45,50 @@ func (b *Backend) DrawDeepWater(cam render.Camera) {
 // terrain renderer's tileImages source).
 func (b *Backend) Tile(name string) *ebiten.Image { return b.atlas.Tiles[name] }
 
-// resolved is an item paired with its resolved sprite and screen anchor.
+// resolved is the concrete Ebiten data needed to draw a planned scene item.
 type resolved struct {
-	item  *render.DrawItem
 	img   *ebiten.Image
 	drawX float64
 	drawY float64
 }
 
-// DrawScene sorts the scene's items by (depth, layer) and draws them.
+// DrawScene draws the shared, stably ordered scene plan.
 func (b *Backend) DrawScene(scene *render.Scene) {
-	if b.target == nil {
+	if b.target == nil || scene == nil {
 		return
 	}
 	cam := scene.Camera
 	rs := cam.Zoom
-
-	// Resolve + cull first so the sort only touches drawable items.
-	drawables := b.drawables[:0]
-	for i := range scene.Items {
-		it := &scene.Items[i]
-		switch it.Kind {
-		case render.ItemBuilding:
-			if r, ok := b.resolveBuilding(it, cam); ok {
-				drawables = append(drawables, r)
-			}
-		case render.ItemShip, render.ItemMarker:
-			drawables = append(drawables, resolved{item: it})
-		}
-	}
-	b.drawables = drawables
-
-	sort.SliceStable(drawables, func(i, j int) bool {
-		return renderplan.DrawBefore(
-			drawables[i].item.Depth, drawables[i].item.Layer,
-			drawables[j].item.Depth, drawables[j].item.Layer)
-	})
+	drawables := b.planScene(scene)
 
 	for i := range drawables {
 		d := &drawables[i]
-		switch d.item.Kind {
+		switch d.Item.Kind {
 		case render.ItemBuilding:
 			b.drawBuilding(d, rs)
 		case render.ItemShip:
-			b.drawShip(d.item, cam, rs)
+			b.drawShip(d, rs)
 		case render.ItemMarker:
-			b.drawMarker(d.item, cam, rs)
+			b.drawMarker(d, rs)
 		}
+	}
+}
+
+func (b *Backend) planScene(scene *render.Scene) []renderplan.Entry[resolved] {
+	b.drawables = renderplan.BuildScene(b.drawables, scene, b.resolveDrawable)
+	return b.drawables
+}
+
+func (b *Backend) resolveDrawable(it *render.DrawItem, cam render.Camera) (resolved, bool) {
+	switch it.Kind {
+	case render.ItemBuilding:
+		return b.resolveBuilding(it, cam)
+	case render.ItemShip:
+		return b.resolveShip(it, cam)
+	case render.ItemMarker:
+		return resolveMarker(it, cam)
+	default:
+		return resolved{}, false
 	}
 }
 
@@ -135,7 +131,38 @@ func (b *Backend) resolveBuilding(it *render.DrawItem, cam Camera) (resolved, bo
 	if !screenplan.RectVisible(drawX, drawY, float64(img.Bounds().Dx())*rs, float64(img.Bounds().Dy())*rs, cam.ScreenW, cam.ScreenH) {
 		return resolved{}, false
 	}
-	return resolved{item: it, img: img, drawX: drawX, drawY: drawY}, true
+	return resolved{img: img, drawX: drawX, drawY: drawY}, true
+}
+
+func (b *Backend) resolveShip(it *render.DrawItem, cam render.Camera) (resolved, bool) {
+	img := b.atlas.Ship[cam.Rotation]
+	if img == nil {
+		return resolved{}, false
+	}
+	centerX, centerY := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
+	width := float64(img.Bounds().Dx()) * cam.Zoom
+	height := float64(img.Bounds().Dy()) * cam.Zoom
+	if !screenplan.RectVisible(centerX-width/2, centerY-height/2, width, height, cam.ScreenW, cam.ScreenH) {
+		return resolved{}, false
+	}
+	return resolved{img: img, drawX: centerX, drawY: centerY}, true
+}
+
+func resolveMarker(it *render.DrawItem, cam render.Camera) (resolved, bool) {
+	centerX, centerY := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
+	radius := markerRadius(it, cam.Zoom)
+	if !screenplan.RectVisible(centerX-radius, centerY-radius, radius*2, radius*2, cam.ScreenW, cam.ScreenH) {
+		return resolved{}, false
+	}
+	return resolved{drawX: centerX, drawY: centerY}, true
+}
+
+func markerRadius(it *render.DrawItem, zoom float64) float64 {
+	radius := it.Radius * zoom
+	if radius < it.MinRadius {
+		return it.MinRadius
+	}
+	return radius
 }
 
 // AtlasBuildingImage resolves an animation-atlas sprite to an image + pivot for
@@ -177,31 +204,27 @@ func (b *Backend) atlasBuildingFrame(it *render.DrawItem) (*ebiten.Image, float6
 	return anim.Frames[frame], float64(meta.PivotX), float64(meta.PivotY), true
 }
 
-func (b *Backend) drawBuilding(d *resolved, rs float64) {
+func (b *Backend) drawBuilding(entry *renderplan.Entry[resolved], rs float64) {
+	d := &entry.Drawable
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Scale(rs, rs)
 	op.GeoM.Translate(d.drawX, d.drawY)
-	clr := drawItemRGBA(screenplan.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, d.item)
-	if d.item.Shadowed {
-		clr = screenplan.ShadeRGBA(clr, shadow)
-	}
+	clr := drawItemRGBA(screenplan.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}, entry.Item)
 	if clr != (screenplan.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}) {
 		scaleWithRGBA(&op.ColorScale, clr)
 	}
 	b.target.DrawImage(d.img, op)
 }
 
-func (b *Backend) drawShip(it *render.DrawItem, cam Camera, rs float64) {
-	img := b.atlas.Ship[cam.Rotation]
-	if img == nil {
-		return
-	}
+func (b *Backend) drawShip(entry *renderplan.Entry[resolved], rs float64) {
+	d := &entry.Drawable
+	it := entry.Item
+	img := d.img
 	iw, ih := img.Bounds().Dx(), img.Bounds().Dy()
-	drawX, drawY := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
 	op := &ebiten.DrawImageOptions{}
 	op.GeoM.Translate(-float64(iw)/2, -float64(ih)/2)
 	op.GeoM.Scale(rs, rs)
-	op.GeoM.Translate(drawX, drawY)
+	op.GeoM.Translate(d.drawX, d.drawY)
 	if it.Selected {
 		op.ColorScale.Scale(1.3, 1.3, 1.3, 1)
 	} else if it.Shadowed {
@@ -213,23 +236,19 @@ func (b *Backend) drawShip(it *render.DrawItem, cam Camera, rs float64) {
 	b.target.DrawImage(img, op)
 }
 
-func (b *Backend) drawMarker(it *render.DrawItem, cam Camera, rs float64) {
-	drawX, drawY := screenplan.WorldToScreen(cam, it.WorldX, it.WorldY)
-	radius := float32(it.Radius * rs)
-	if radius < float32(it.MinRadius) {
-		radius = float32(it.MinRadius)
-	}
+func (b *Backend) drawMarker(entry *renderplan.Entry[resolved], rs float64) {
+	d := &entry.Drawable
+	it := entry.Item
+	radius := float32(markerRadius(it, rs))
 	clr := color.RGBA{R: it.MR, G: it.MG, B: it.MB, A: it.MA}
-	vector.DrawFilledCircle(b.target, float32(drawX), float32(drawY), radius, clr, true)
+	vector.DrawFilledCircle(b.target, float32(d.drawX), float32(d.drawY), radius, clr, true)
 }
 
 func drawItemRGBA(base screenplan.RGBA, item *render.DrawItem) screenplan.RGBA {
-	if item == nil || item.TintA == 0 {
+	if item == nil {
 		return base
 	}
-	return screenplan.MultiplyRGBA(base, screenplan.RGBA{
-		R: item.TintR, G: item.TintG, B: item.TintB, A: item.TintA,
-	})
+	return screenplan.DrawItemRGBA(base, *item)
 }
 
 func scaleWithRGBA(scale *ebiten.ColorScale, value screenplan.RGBA) {

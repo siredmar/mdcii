@@ -14,6 +14,7 @@ import (
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/game/shipping"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
+	screenplan "github.com/siredmar/mdcii-engine/internal/render/plan/screen"
 	"github.com/siredmar/mdcii-engine/internal/testsupport"
 	"github.com/siredmar/mdcii-engine/internal/world/rotation"
 )
@@ -68,41 +69,6 @@ func TestVisibleViewTileRangeClampsToMap(t *testing.T) {
 	}
 	if minX > maxX || minY > maxY {
 		t.Fatalf("range = (%d,%d,%d,%d), want non-empty", minX, maxX, minY, maxY)
-	}
-}
-
-func TestSpriteIntersectsScreen(t *testing.T) {
-	tests := []struct {
-		name  string
-		drawX float64
-		drawY float64
-		want  bool
-	}{
-		{name: "center", drawX: benchScreenW / 2, drawY: benchScreenH / 2, want: true},
-		{name: "just left but overlapping", drawX: 8, drawY: 100, want: true},
-		{name: "off left", drawX: -200, drawY: 100, want: false},
-		{name: "off bottom", drawX: 100, drawY: benchScreenH + 200, want: false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := SpriteIntersectsScreen(tt.drawX, tt.drawY, 32, 64, 96, 128, 1, benchScreenW, benchScreenH)
-			if got != tt.want {
-				t.Fatalf("SpriteIntersectsScreen() = %v, want %v", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestAnchorNearScreen(t *testing.T) {
-	if !AnchorNearScreen(-SpriteCullMargin, benchScreenH/2, 1, benchScreenW, benchScreenH) {
-		t.Fatal("anchor at cull margin should be visible")
-	}
-	if AnchorNearScreen(-(SpriteCullMargin + 1), benchScreenH/2, 1, benchScreenW, benchScreenH) {
-		t.Fatal("anchor beyond cull margin should be hidden")
-	}
-	if !AnchorNearScreen(benchScreenW+SpriteCullMargin/2, benchScreenH+SpriteCullMargin/2, 1, benchScreenW, benchScreenH) {
-		t.Fatal("anchor inside positive cull margin should be visible")
 	}
 }
 
@@ -351,9 +317,6 @@ func resolvesVisibleAtlasFrame(v *benchViewport, atlasObj *atlaspkg.TextureAtlas
 	drawX := (sx - v.camX) * v.zoom
 	drawY := (sy - v.camY) * v.zoom
 	drawY += float64(vis.DrawOffsetY) * v.zoom
-	if !AnchorNearScreen(drawX, drawY, v.zoom, benchScreenW, benchScreenH) {
-		return false
-	}
 
 	atlasImage, ok := atlasObj.ImagesMeta[vis.AtlasID]
 	if !ok {
@@ -366,7 +329,9 @@ func resolvesVisibleAtlasFrame(v *benchViewport, atlasObj *atlaspkg.TextureAtlas
 	}
 	frame := anim.Images[vis.AnimationFrame%len(anim.Images)]
 	meta := frame.Metadata
-	return SpriteIntersectsScreen(drawX, drawY, float64(meta.PivotX), float64(meta.PivotY), meta.Width, meta.Height, v.zoom, benchScreenW, benchScreenH)
+	left := drawX - (float64(meta.PivotX)+float64(assetmodel.TileWidth)/2)*v.zoom
+	top := drawY - float64(meta.PivotY)*v.zoom
+	return screenplan.RectVisible(left, top, float64(meta.Width)*v.zoom, float64(meta.Height)*v.zoom, benchScreenW, benchScreenH)
 }
 
 func countVisibleLastgameAtlasSheets(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, margin float64) int {
@@ -404,9 +369,6 @@ func visibleAtlasSheet(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, entry 
 	drawX := (sx - v.camX) * v.zoom
 	drawY := (sy - v.camY) * v.zoom
 	drawY += float64(vis.DrawOffsetY) * v.zoom
-	if !AnchorNearScreen(drawX, drawY, v.zoom, benchScreenW, benchScreenH) {
-		return 0, false
-	}
 
 	atlasImage, ok := atlasObj.ImagesMeta[vis.AtlasID]
 	if !ok {
@@ -419,7 +381,9 @@ func visibleAtlasSheet(v *benchViewport, atlasObj *atlaspkg.TextureAtlas, entry 
 	}
 	frame := anim.Images[vis.AnimationFrame%len(anim.Images)]
 	meta := frame.Metadata
-	if !SpriteIntersectsScreen(drawX, drawY, float64(meta.PivotX), float64(meta.PivotY), meta.Width, meta.Height, v.zoom, benchScreenW, benchScreenH) {
+	left := drawX - (float64(meta.PivotX)+float64(assetmodel.TileWidth)/2)*v.zoom
+	top := drawY - float64(meta.PivotY)*v.zoom
+	if !screenplan.RectVisible(left, top, float64(meta.Width)*v.zoom, float64(meta.Height)*v.zoom, benchScreenW, benchScreenH) {
 		return 0, false
 	}
 	return meta.PNGIndex, true

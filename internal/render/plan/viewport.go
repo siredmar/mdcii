@@ -81,17 +81,3 @@ func ViewTileToMapTile(vx, vy, mapW, mapH, rotation int) (int, int) {
 		return vx, vy
 	}
 }
-
-func AnchorNearScreen(drawX, drawY, zoom float64, screenW, screenH int) bool {
-	margin := SpriteCullMargin * zoom
-	return drawX >= -margin && drawX <= float64(screenW)+margin &&
-		drawY >= -margin && drawY <= float64(screenH)+margin
-}
-
-func SpriteIntersectsScreen(drawX, drawY, anchorX, anchorY float64, imgW, imgH int, zoom float64, screenW, screenH int) bool {
-	left := drawX - (anchorX+float64(assetmodel.TileWidth)/2)*zoom
-	top := drawY - anchorY*zoom
-	right := left + float64(imgW)*zoom
-	bottom := top + float64(imgH)*zoom
-	return right >= 0 && bottom >= 0 && left <= float64(screenW) && top <= float64(screenH)
-}

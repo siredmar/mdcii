@@ -30,3 +30,23 @@ func TestSystemMovesShipToTarget(t *testing.T) {
 		t.Fatalf("ship = %#v, %v; want stopped, true", ship, ok)
 	}
 }
+
+func TestSystemPreservesNearTargetArrivalThreshold(t *testing.T) {
+	state := game.NewGameState(&world.Map{
+		Width:  1,
+		Height: 1,
+		Tiles:  [][]world.TileType{{world.TileWater}},
+	})
+	id := state.World.Spawn(
+		game.ShipComp{Speed: 0, TargetX: 0.5, TargetY: 0.5, Moving: true},
+		game.WorldPosComp{},
+	)
+
+	New().Update(state, 0)
+
+	position, _ := ecs.GetComponent[game.WorldPosComp](state.World, id)
+	ship, _ := ecs.GetComponent[game.ShipComp](state.World, id)
+	if position.X != 0.5 || position.Y != 0.5 || ship.Moving {
+		t.Fatalf("position/ship = %#v/%#v; want near target snapped and stopped", position, ship)
+	}
+}

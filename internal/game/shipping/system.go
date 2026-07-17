@@ -5,6 +5,7 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	"github.com/siredmar/mdcii-engine/internal/game/movement"
 )
 
 type System struct{}
@@ -24,18 +25,19 @@ func (*System) Update(state *game.GameState, deltaSeconds float64) {
 			continue
 		}
 
-		deltaX := ship.TargetX - position.X
-		deltaY := ship.TargetY - position.Y
-		distance := math.Sqrt(deltaX*deltaX + deltaY*deltaY)
-		movement := ship.Speed * deltaSeconds
-
-		if distance < 1 || movement >= distance {
-			position.X = ship.TargetX
-			position.Y = ship.TargetY
+		step := ship.Speed * deltaSeconds
+		if distance := math.Hypot(ship.TargetX-position.X, ship.TargetY-position.Y); distance < 1 {
+			step = distance
+		}
+		next, arrived := movement.AdvanceToward(
+			movement.Point{X: position.X, Y: position.Y},
+			movement.Point{X: ship.TargetX, Y: ship.TargetY},
+			step,
+		)
+		position.X = next.X
+		position.Y = next.Y
+		if arrived {
 			ship.Moving = false
-		} else {
-			position.X += deltaX / distance * movement
-			position.Y += deltaY / distance * movement
 		}
 
 		ecs.SetComponent(state.World, id, *position)

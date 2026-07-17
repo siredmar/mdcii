@@ -2,6 +2,7 @@ package game
 
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	roadpath "github.com/siredmar/mdcii-engine/internal/game/road/path"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
@@ -165,11 +166,10 @@ func (gs *GameState) buildingFootprint(id ecs.EntityID) []mapgen.TileCoord {
 		h = 1
 	}
 	tiles := make([]mapgen.TileCoord, 0, w*h)
-	for dy := 0; dy < h; dy++ {
-		for dx := 0; dx < w; dx++ {
-			tiles = append(tiles, mapgen.TileCoord{X: pos.X + dx, Y: pos.Y + dy})
-		}
-	}
+	footprint.Rect{X: pos.X, Y: pos.Y, Width: w, Height: h}.Tiles(func(tile mapgen.TileCoord) bool {
+		tiles = append(tiles, tile)
+		return true
+	})
 	return tiles
 }
 
@@ -250,10 +250,9 @@ func (gs *GameState) isRoadEntity(id ecs.EntityID) bool {
 }
 
 // FindRoadPathBetweenBuildings finds the shortest road path connecting two
-// buildings. It performs a single BFS seeded from every road tile adjacent to
-// the origin footprint, terminating at the first road tile adjacent to the
-// target footprint — so a building with multiple road-touching edges naturally
-// yields the shortest route. Returns nil when either building lacks a road
+// buildings. It performs one traversal seeded in footprint order from every
+// road tile adjacent to the origin and terminates at the first road tile
+// adjacent to the target. Returns nil when either building lacks a road
 // connection or no connecting road exists.
 func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []mapgen.TileCoord {
 	origins := gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(fromID))
@@ -268,14 +267,5 @@ func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []m
 	passable := func(tile mapgen.TileCoord) bool {
 		return gs.Map.InBounds(tile.X, tile.Y) && gs.HasRoad(tile.X, tile.Y)
 	}
-	var shortest []mapgen.TileCoord
-	for _, origin := range origins {
-		for _, target := range targets {
-			candidate := roadpath.Shortest(origin, target, passable)
-			if candidate != nil && (shortest == nil || len(candidate) < len(shortest)) {
-				shortest = candidate
-			}
-		}
-	}
-	return shortest
+	return roadpath.ShortestBetween(origins, targets, passable)
 }

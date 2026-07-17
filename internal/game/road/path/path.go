@@ -22,15 +22,43 @@ type node struct {
 // endpoints. Equal-length paths are resolved deterministically in north, east,
 // south, west exploration order.
 func Shortest(from, to world.TileCoord, passable Passable) []world.TileCoord {
-	if from == to {
-		return []world.TileCoord{from}
+	return ShortestBetween([]world.TileCoord{from}, []world.TileCoord{to}, passable)
+}
+
+// ShortestBetween returns the shortest cardinal path from any start to any
+// target in one traversal. Starts seed the queue in caller order; duplicate
+// starts and targets are ignored. Equal-length paths are resolved first by
+// seed order, then by north, east, south, west exploration order.
+//
+// Starts are accepted without consulting passable, matching Shortest's
+// historical behavior. Every tile entered after a start must be passable.
+func ShortestBetween(starts, targets []world.TileCoord, passable Passable) []world.TileCoord {
+	if len(starts) == 0 || len(targets) == 0 {
+		return nil
+	}
+	targetSet := make(map[world.TileCoord]struct{}, len(targets))
+	for _, target := range targets {
+		targetSet[target] = struct{}{}
+	}
+
+	visited := make(map[world.TileCoord]struct{}, len(starts))
+	queue := make([]node, 0, len(starts))
+	for _, start := range starts {
+		if _, seen := visited[start]; seen {
+			continue
+		}
+		visited[start] = struct{}{}
+		queue = append(queue, node{position: start, previous: -1})
+	}
+	for index := range queue {
+		if _, reached := targetSet[queue[index].position]; reached {
+			return reconstruct(queue, index)
+		}
 	}
 	if passable == nil {
 		return nil
 	}
 
-	visited := map[world.TileCoord]struct{}{from: {}}
-	queue := []node{{position: from, previous: -1}}
 	for index := 0; index < len(queue); index++ {
 		current := queue[index]
 		for _, direction := range cardinalDirections {
@@ -43,7 +71,7 @@ func Shortest(from, to world.TileCoord, passable Passable) []world.TileCoord {
 			}
 			visited[next] = struct{}{}
 			queue = append(queue, node{position: next, previous: index})
-			if next == to {
+			if _, reached := targetSet[next]; reached {
 				return reconstruct(queue, len(queue)-1)
 			}
 		}

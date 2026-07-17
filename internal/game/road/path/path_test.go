@@ -38,6 +38,83 @@ func TestShortestEdgeCases(t *testing.T) {
 	}
 }
 
+func TestShortestBetweenPreservesSeedAndCardinalTieOrder(t *testing.T) {
+	starts := []world.TileCoord{
+		{X: 0, Y: 1},
+		{X: 4, Y: 1},
+		{X: 0, Y: 1}, // duplicate must not alter seed order
+	}
+	targets := []world.TileCoord{
+		{X: 2, Y: 2},
+		{X: 2, Y: 0},
+		{X: 2, Y: 2}, // duplicate must not alter target membership
+	}
+	want := []world.TileCoord{
+		{X: 0, Y: 1},
+		{X: 0, Y: 0},
+		{X: 1, Y: 0},
+		{X: 2, Y: 0},
+	}
+
+	for iteration := 0; iteration < 10; iteration++ {
+		got := ShortestBetween(starts, targets, boundedGrid(0, 0, 5, 3, nil))
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("iteration %d path = %v, want seed/cardinal-order path %v", iteration, got, want)
+		}
+	}
+}
+
+func TestShortestBetweenNavigatesObstaclesWithDuplicateEndpoints(t *testing.T) {
+	blocked := map[world.TileCoord]bool{
+		{X: 1, Y: 1}: true,
+		{X: 2, Y: 1}: true,
+		{X: 3, Y: 1}: true,
+	}
+	want := []world.TileCoord{
+		{X: 0, Y: 1},
+		{X: 0, Y: 0},
+		{X: 1, Y: 0},
+		{X: 2, Y: 0},
+		{X: 3, Y: 0},
+		{X: 4, Y: 0},
+		{X: 4, Y: 1},
+	}
+	got := ShortestBetween(
+		[]world.TileCoord{{X: 0, Y: 1}, {X: 0, Y: 1}},
+		[]world.TileCoord{{X: 4, Y: 1}, {X: 4, Y: 1}},
+		boundedGrid(0, 0, 5, 3, blocked),
+	)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("obstacle path = %v, want %v", got, want)
+	}
+}
+
+func TestShortestBetweenNoPathAndEmptyInputs(t *testing.T) {
+	blocked := map[world.TileCoord]bool{
+		{X: 1, Y: 0}: true,
+		{X: 1, Y: 1}: true,
+		{X: 1, Y: 2}: true,
+	}
+	passable := boundedGrid(0, 0, 3, 3, blocked)
+	if got := ShortestBetween(
+		[]world.TileCoord{{X: 0, Y: 1}},
+		[]world.TileCoord{{X: 2, Y: 1}},
+		passable,
+	); got != nil {
+		t.Fatalf("disconnected path = %v, want nil", got)
+	}
+	if got := ShortestBetween(nil, []world.TileCoord{{X: 0, Y: 0}}, passable); got != nil {
+		t.Fatalf("empty-start path = %v, want nil", got)
+	}
+	if got := ShortestBetween([]world.TileCoord{{X: 0, Y: 0}}, nil, passable); got != nil {
+		t.Fatalf("empty-target path = %v, want nil", got)
+	}
+	point := world.TileCoord{X: 7, Y: 9}
+	if got := ShortestBetween([]world.TileCoord{point}, []world.TileCoord{point}, nil); !reflect.DeepEqual(got, []world.TileCoord{point}) {
+		t.Fatalf("seed-target path = %v, want [%v]", got, point)
+	}
+}
+
 func TestReachableCardinalComponent(t *testing.T) {
 	blocked := map[world.TileCoord]bool{
 		{X: 1, Y: 0}: true,

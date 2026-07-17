@@ -1,12 +1,56 @@
 package game
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
+
+func TestBuildingFootprintUsesRectWithSingleTileFallback(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	tests := []struct {
+		name       string
+		components []any
+		want       []mapgen.TileCoord
+	}{
+		{
+			name:       "missing building component",
+			components: []any{PositionComp{X: 2, Y: 3}},
+			want:       []mapgen.TileCoord{{X: 2, Y: 3}},
+		},
+		{
+			name: "non-positive building dimensions",
+			components: []any{
+				PositionComp{X: 4, Y: 5},
+				BuildingComp{Type: core.House, Width: 0, Height: -2, Built: true},
+			},
+			want: []mapgen.TileCoord{{X: 4, Y: 5}},
+		},
+		{
+			name: "row-major rectangle",
+			components: []any{
+				PositionComp{X: 1, Y: 2},
+				BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
+			},
+			want: []mapgen.TileCoord{
+				{X: 1, Y: 2}, {X: 2, Y: 2},
+				{X: 1, Y: 3}, {X: 2, Y: 3},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			id := gs.World.Spawn(test.components...)
+			if got := gs.buildingFootprint(id); !reflect.DeepEqual(got, test.want) {
+				t.Fatalf("buildingFootprint() = %v, want %v", got, test.want)
+			}
+		})
+	}
+}
 
 func TestFindPathStraightLine(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
@@ -210,6 +254,35 @@ func TestFindRoadPathBetweenBuildingsChoosesShortestEdge(t *testing.T) {
 	}
 	if path[0] != (mapgen.TileCoord{X: 3, Y: 5}) || path[len(path)-1] != (mapgen.TileCoord{X: 9, Y: 5}) {
 		t.Fatalf("path endpoints = %v..%v, want (3,5)..(9,5)", path[0], path[len(path)-1])
+	}
+}
+
+func TestFindRoadPathBetweenBuildingsPreservesFootprintSeedOrderOnTies(t *testing.T) {
+	gs := NewGameState(testMap(8, 5, mapgen.TileGrass))
+	originID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 2},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+	)
+	targetID := gs.World.Spawn(
+		PositionComp{X: 6, Y: 2},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+	)
+	for x := 1; x <= 6; x++ {
+		gs.PlaceRoad(x, 1)
+		gs.PlaceRoad(x, 3)
+	}
+
+	want := []mapgen.TileCoord{
+		{X: 1, Y: 1},
+		{X: 2, Y: 1},
+		{X: 3, Y: 1},
+		{X: 4, Y: 1},
+		{X: 5, Y: 1},
+		{X: 6, Y: 1},
+	}
+	got := gs.FindRoadPathBetweenBuildings(originID, targetID)
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("equal-length building path = %v, want first footprint seed path %v", got, want)
 	}
 }
 

@@ -79,15 +79,24 @@ These IDs are the only values passed by menu actions. Localized names never iden
         Amount int
     }
 
+    type MenuPosition struct {
+        X int
+        Y int
+    }
+
     type Building struct {
-        ID        BuildingID
-        Placement PlacementRef
-        Graphic   GraphicRef
-        Costs     []MaterialCost
+        ID           BuildingID
+        MenuPosition MenuPosition
+        Placement    PlacementRef
+        Graphic      GraphicRef
+        Costs        []MaterialCost
     }
 
     type Category struct {
-        ID CategoryID
+        ID        CategoryID
+        Width     int
+        Height    int
+        Buildings []Building
     }
 
 GraphicRef.AtlasID matches the existing renderer contract. Frame defaults to zero. If menu icons later differ from world build graphics, replace Graphic with a small Graphics struct containing Menu, Preview, and World references without changing BuildingID.
@@ -155,7 +164,7 @@ Public lookup API:
     func (c *Catalog) Buildings(id CategoryID) []BuildingID
     func (c *Catalog) Validate(hasAtlasID func(int) bool) error
 
-Construction builds indexes once and rejects duplicate IDs, missing placement types, invalid graphics, empty categories, and buildings registered in more than one category.
+Construction builds indexes once and rejects duplicate IDs, missing placement types, invalid graphics, empty categories, non-positive grid dimensions, out-of-bounds menu positions, overlapping menu positions, and buildings registered in more than one category.
 
 ## Complete Building Definitions
 
@@ -401,7 +410,8 @@ The view model also supplies:
 - ordered category views for the persistent 4-by-2 category/action grid;
 - the selected category ID;
 - an optional anchored building-palette view;
-- the selected palette page when a category has more buildings than fit;
+- the selected category's grid width and height;
+- each visible building's stable X/Y position within that grid;
 - the anchor row/rectangle needed to place the palette above the clicked category row;
 - demolition state for the fixed upper-right action cell, plus cancel/close state outside the grid.
 
@@ -425,11 +435,11 @@ This removes numeric shortcut arrays and localized-name switches. Keyboard short
 | Normal sidebar | Main Build | Enter build context; show the persistent 4-by-2 category grid; no palette yet |
 | Build context, no palette | Category | Keep category grid visible; open its building palette above the clicked row |
 | Palette open | Building | Keep palette and category grid visible; select BuildingID; enter its placement mode |
-| Building placed | Placement succeeds | Stay in build mode, retain selected category, palette, page, and building selection |
+| Building placed | Placement succeeds | Stay in build mode; retain selected category, palette, and building selection |
 | Palette open | Another building | Replace selection through the same ID lookup |
 | Palette open | Another category | Re-anchor and replace the palette with the new category; clear current placement |
 | Build context | Demolish | Close palette; clear building selection; enter delete mode; highlight demolition |
-| Palette open | Right-click | Keep build context, category, palette, page, and selected building unchanged for repeated placement |
+| Palette open | Right-click | Keep build context, category, palette, and selected building unchanged for repeated placement |
 | Build context, no palette | Right-click | Stay in build context; no category change |
 | Palette open | Escape | Clear selection and collapse the palette; category/action grid remains visible |
 | Build context, no palette | Escape | Leave build context; restore normal sidebar; clear build/delete mode |
@@ -442,20 +452,20 @@ All buildings are visible/buildable in version one. The state machine still cons
 
 - Keep the existing main Build command button.
 - Normal sidebar: retain the current main command grid.
-- Build context: keep all content inside the existing right sidebar; do not create a centered window or full-screen overlay.
+- Build context: attach all build-menu content to the existing right sidebar; do not create a centered window or full-screen overlay.
 - Pin the category/action grid to the bottom of the sidebar in a fixed 4-column by 2-row layout.
-- Reserve the upper-right cell for demolition on every grid state/page.
+- Reserve the upper-right cell for demolition in every category-grid state.
 - The category/action grid remains visible while a building palette is open.
 - Clicking a category opens a palette with its bottom edge slightly above the clicked category row. Anchor to the button rectangle/row, then clamp the palette inside the sidebar.
-- Render the category palette as a fixed four-column building grid, matching the visual rhythm of the reference screenshot.
-- Every building-selection button on a palette page has exactly the same width and height. Compute one cell size from the available sidebar width, fixed gaps, four columns, and device scale.
+- Render each category palette using its catalog-defined Width and Height. The default catalog currently uses four columns and enough rows to display the complete category.
+- Every building-selection button has exactly the same width and height. Compute one cell size from the persistent category grid, fixed gaps, and device scale.
 - Use square or consistently proportioned cells; never size a cell from its localized label.
 - The first version centers/wraps localized text inside each cell. Long text must clip or wrap within the fixed bounds without resizing the button.
-- Keep unused cells on the final page empty so the remaining building buttons do not stretch or shift.
-- Page long categories inside the palette with localized previous/next actions and a visible page indicator. Do not grow over the minimap or outside the sidebar.
+- Place every building at its catalog-defined MenuPosition. Hidden buildings leave an empty slot; remaining buttons never reflow.
+- Grow taller palettes upward. Grow palettes wider than four columns leftward while keeping their right edge anchored to the sidebar. Clamp the top below the minimap.
 - Keep a small localized category/title strip associated with the palette so its source category is clear.
 - Put demolition in the upper-right grid cell. Keep Cancel/Close outside the grid.
-- Later, render each building's catalog image inside the same fixed cell and move the localized name to a label/tooltip. Do not change cell dimensions, ordering, paging, widget IDs, or selection behavior.
+- Later, render each building's catalog image inside the same fixed cell and move the localized name to a label/tooltip. Do not change cell dimensions, catalog positions, widget IDs, or selection behavior.
 - All eight category/action buttons also use equal dimensions within their fixed 4-by-2 grid.
 - Highlight active category, selected building, and demolition mode.
 - Use BuildingID/CategoryID values in ImGui widget IDs.
@@ -467,7 +477,7 @@ All buildings are visible/buildable in version one. The state machine still cons
 Recommended behavior:
 
 - Normal sidebar: preserve current right-drag camera pan.
-- Build context active: right-click never exits build mode and never changes the selected category, palette, page, or building selection. The selected building remains active for repeated placement.
+- Build context active: right-click never exits build mode and never changes the selected category, palette, or building selection. The selected building remains active for repeated placement.
 - Escape owns palette collapse and build-context exit.
 - Middle-drag remains available for camera panning while build context is active.
 - Menu actions are applied before world interactions.
@@ -559,16 +569,16 @@ Each commit compiles independently. Do not begin ImGui work until the catalog va
 - Every category shows only its catalog buildings.
 - Every building is visible and selectable.
 - Selection passes BuildingID, resolves the correct BuildingType, and shows the correct graphic.
-- Building-selection buttons are equal-sized and remain in fixed four-column grid positions in both languages.
+- Building-selection buttons are equal-sized and remain at their catalog-defined grid positions in both languages.
 - Text-only and future image-button variants emit the same BuildingID action.
 - Every building can be previewed and placed.
 - Selection is unique; demolition is mutually exclusive.
-- Successful placement retains build mode, category, palette page, and building selection.
+- Successful placement retains build mode, category, palette, and building selection.
 - Cancel, Close, Escape, and right-click follow their documented distinct behavior.
 - Policy tests prove future hidden and visible-but-locked states.
 - Menu clicks never trigger world placement/deletion.
 - Clicking/placing in the world remains possible while the non-modal palette is visible.
-- Long categories page within sidebar bounds without covering the minimap.
+- Category palettes grow from their configured dimensions without covering the minimap.
 - Ebiten and Raylib produce the same actions and localized contents.
 
 ### Gates
@@ -589,7 +599,7 @@ Each commit compiles independently. Do not begin ImGui work until the catalog va
 - Locale files duplicate the category/building ID tree by language. Strict validation is mandatory.
 - Current right-click camera drag conflicts with menu navigation while open.
 - The anchored palette must be clamped for small windows and HiDPI scaling while remaining visually tied to the clicked category row.
-- Long categories require stable pagination; changing page must not alter selected BuildingID or category order.
+- Very large configured grids can exceed the available vertical space; default dimensions must fit below the minimap and future overflow handling must preserve catalog positions.
 - German and English labels have different lengths. Fixed cell dimensions must remain identical across languages; wrapping/clipping cannot affect grid geometry.
 - Global mutable model.BuildingDefs remains a compatibility concern; the catalog should become authoritative.
 

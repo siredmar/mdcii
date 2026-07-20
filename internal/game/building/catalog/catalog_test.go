@@ -34,6 +34,12 @@ func TestDefaultCatalogSupportsNamedAndIndexedAccess(t *testing.T) {
 	if building.Progression == nil || building.Progression.InitialTier != "barracks" {
 		t.Fatalf("residence progression = %#v", building.Progression)
 	}
+	if got := catalog.Categories.Public; got.Width != 4 || got.Height != 4 {
+		t.Fatalf("public menu grid = %dx%d, want 4x4", got.Width, got.Height)
+	}
+	if got := catalog.Categories.Public.Monument.MenuPosition; got != (MenuPosition{X: 2, Y: 3}) {
+		t.Fatalf("monument menu position = %+v, want (2,3)", got)
+	}
 }
 
 func TestEveryDefaultBuildingIsVisibleAndBuildable(t *testing.T) {
@@ -51,13 +57,34 @@ func TestEveryDefaultBuildingIsVisibleAndBuildable(t *testing.T) {
 func TestCategoryOrderMatchesBuildGrid(t *testing.T) {
 	got := Default().OrderedCategories()
 	want := []CategoryID{
-		CategoryPublic, CategoryAgriculture, CategoryProduction, CategoryMining,
-		CategoryHarbor, CategoryStreets, CategoryMilitary,
+		CategoryMilitary, CategoryStreets, CategoryMining, CategoryProduction,
+		CategoryAgriculture, CategoryHarbor, CategoryPublic,
 	}
 	for i, id := range want {
 		if got[i].ID != id {
 			t.Fatalf("category %d = %q, want %q", i, got[i].ID, id)
 		}
+	}
+}
+
+func TestCatalogRejectsInvalidMenuPositions(t *testing.T) {
+	tests := []struct {
+		name     string
+		position MenuPosition
+	}{
+		{name: "overlap", position: MenuPosition{X: 0, Y: 0}},
+		{name: "outside grid", position: MenuPosition{X: 4, Y: 0}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			catalog := Default()
+			category := catalog.ordered[0]
+			category.Buildings[1].MenuPosition = test.position
+			catalog.ordered[0] = category
+			if err := catalog.Validate(); err == nil {
+				t.Fatal("Validate accepted invalid building menu position")
+			}
+		})
 	}
 }
 

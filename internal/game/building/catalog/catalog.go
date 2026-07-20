@@ -36,16 +36,24 @@ type ProgressionRef struct {
 	InitialTier string
 }
 
+type MenuPosition struct {
+	X int
+	Y int
+}
+
 type Building struct {
-	ID          BuildingID
-	Placement   PlacementRef
-	Graphic     GraphicRef
-	Costs       []MaterialCost
-	Progression *ProgressionRef
+	ID           BuildingID
+	MenuPosition MenuPosition
+	Placement    PlacementRef
+	Graphic      GraphicRef
+	Costs        []MaterialCost
+	Progression  *ProgressionRef
 }
 
 type Category struct {
 	ID        CategoryID
+	Width     int
+	Height    int
 	Buildings []Building
 }
 
@@ -115,9 +123,13 @@ func (c Catalog) Validate() error {
 			return fmt.Errorf("building catalog contains duplicate category %q", category.ID)
 		}
 		categories[category.ID] = struct{}{}
+		if category.Width <= 0 || category.Height <= 0 {
+			return fmt.Errorf("building category %q has invalid menu grid %dx%d", category.ID, category.Width, category.Height)
+		}
 		if len(category.Buildings) == 0 {
 			return fmt.Errorf("building category %q is empty", category.ID)
 		}
+		positions := make(map[MenuPosition]BuildingID, len(category.Buildings))
 		for _, building := range category.Buildings {
 			if building.ID == "" {
 				return fmt.Errorf("building category %q contains an empty building id", category.ID)
@@ -132,6 +144,14 @@ func (c Catalog) Validate() error {
 			if building.Placement.BuildingType == 0 || building.Placement.Kind == "" {
 				return fmt.Errorf("building %q has incomplete placement metadata", building.ID)
 			}
+			position := building.MenuPosition
+			if position.X < 0 || position.X >= category.Width || position.Y < 0 || position.Y >= category.Height {
+				return fmt.Errorf("building %q has menu position (%d,%d) outside category %q grid %dx%d", building.ID, position.X, position.Y, category.ID, category.Width, category.Height)
+			}
+			if occupant, exists := positions[position]; exists {
+				return fmt.Errorf("buildings %q and %q share menu position (%d,%d) in category %q", occupant, building.ID, position.X, position.Y, category.ID)
+			}
+			positions[position] = building.ID
 		}
 	}
 	return nil

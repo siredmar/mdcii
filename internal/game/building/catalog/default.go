@@ -20,11 +20,11 @@ func Default() Catalog {
 		TriumphalArch: original(BuildingTriumphalArch, 853, PlacementBuilding),
 		Monument:      original(BuildingMonument, 851, PlacementBuilding),
 	}
-	public.Category = category(CategoryPublic,
-		public.Residence, public.Marketplace, public.Chapel, public.Tavern,
-		public.School, public.FireStation, public.Doctor, public.Church,
-		public.Bathhouse, public.University, public.Theater, public.Palace,
-		public.Cathedral, public.TriumphalArch, public.Monument)
+	public.Category = category(CategoryPublic, 4, 4,
+		slot(0, 0, &public.Residence), slot(1, 0, &public.Marketplace), slot(2, 0, &public.Chapel), slot(3, 0, &public.Tavern),
+		slot(0, 1, &public.School), slot(1, 1, &public.FireStation), slot(2, 1, &public.Doctor), slot(3, 1, &public.Church),
+		slot(0, 2, &public.Bathhouse), slot(1, 2, &public.University), slot(2, 2, &public.Theater), slot(3, 2, &public.Palace),
+		slot(0, 3, &public.Cathedral), slot(1, 3, &public.TriumphalArch), slot(2, 3, &public.Monument))
 
 	agriculture := Agriculture{
 		Forester:       original(BuildingForester, 2001, PlacementBuilding),
@@ -48,14 +48,12 @@ func Default() Catalog {
 		CottonField:    original(BuildingCottonField, 1331, PlacementField),
 		CocoaField:     original(BuildingCocoaField, 1337, PlacementField),
 	}
-	agriculture.Category = category(CategoryAgriculture,
-		agriculture.Forester, agriculture.HuntingLodge, agriculture.SheepFarm,
-		agriculture.CattleFarm, agriculture.GrainFarm, agriculture.TobaccoFarm,
-		agriculture.SugarcaneFarm, agriculture.SpiceFarm, agriculture.Vineyard,
-		agriculture.CottonFarm, agriculture.CocoaFarm, agriculture.TreeField,
-		agriculture.PastureField, agriculture.GrainField, agriculture.TobaccoField,
-		agriculture.SugarcaneField, agriculture.SpiceField, agriculture.GrapeField,
-		agriculture.CottonField, agriculture.CocoaField)
+	agriculture.Category = category(CategoryAgriculture, 4, 5,
+		slot(0, 0, &agriculture.Forester), slot(1, 0, &agriculture.HuntingLodge), slot(2, 0, &agriculture.SheepFarm), slot(3, 0, &agriculture.CattleFarm),
+		slot(0, 1, &agriculture.GrainFarm), slot(1, 1, &agriculture.TobaccoFarm), slot(2, 1, &agriculture.SugarcaneFarm), slot(3, 1, &agriculture.SpiceFarm),
+		slot(0, 2, &agriculture.Vineyard), slot(1, 2, &agriculture.CottonFarm), slot(2, 2, &agriculture.CocoaFarm), slot(3, 2, &agriculture.TreeField),
+		slot(0, 3, &agriculture.PastureField), slot(1, 3, &agriculture.GrainField), slot(2, 3, &agriculture.TobaccoField), slot(3, 3, &agriculture.SugarcaneField),
+		slot(0, 4, &agriculture.SpiceField), slot(1, 4, &agriculture.GrapeField), slot(2, 4, &agriculture.CottonField), slot(3, 4, &agriculture.CocoaField))
 
 	production := Production{
 		WeavingHut:    original(BuildingWeavingHut, 507, PlacementBuilding),
@@ -74,12 +72,11 @@ func Default() Catalog {
 		Goldsmith:     original(BuildingGoldsmith, 533, PlacementBuilding),
 		MusketMaker:   original(BuildingMusketMaker, 529, PlacementBuilding),
 	}
-	production.Category = category(CategoryProduction,
-		production.WeavingHut, production.Butcher, production.Stonemason,
-		production.Mill, production.Bakery, production.RumDistillery,
-		production.TobaccoWorks, production.OreSmelter, production.ToolSmith,
-		production.SwordSmith, production.WeavingMill, production.Tailor,
-		production.CannonFoundry, production.Goldsmith, production.MusketMaker)
+	production.Category = category(CategoryProduction, 4, 4,
+		slot(0, 0, &production.WeavingHut), slot(1, 0, &production.Butcher), slot(2, 0, &production.Stonemason), slot(3, 0, &production.Mill),
+		slot(0, 1, &production.Bakery), slot(1, 1, &production.RumDistillery), slot(2, 1, &production.TobaccoWorks), slot(3, 1, &production.OreSmelter),
+		slot(0, 2, &production.ToolSmith), slot(1, 2, &production.SwordSmith), slot(2, 2, &production.WeavingMill), slot(3, 2, &production.Tailor),
+		slot(0, 3, &production.CannonFoundry), slot(1, 3, &production.Goldsmith), slot(2, 3, &production.MusketMaker))
 
 	mining := Mining{
 		Quarry:      original(BuildingQuarry, 2407, PlacementBuilding),
@@ -87,7 +84,8 @@ func Default() Catalog {
 		DeepOreMine: original(BuildingDeepOreMine, 2403, PlacementBuilding),
 		GoldMine:    original(BuildingGoldMine, 2405, PlacementBuilding),
 	}
-	mining.Category = category(CategoryMining, mining.Quarry, mining.OreMine, mining.DeepOreMine, mining.GoldMine)
+	mining.Category = category(CategoryMining, 4, 1,
+		slot(0, 0, &mining.Quarry), slot(1, 0, &mining.OreMine), slot(2, 0, &mining.DeepOreMine), slot(3, 0, &mining.GoldMine))
 
 	harbor := Harbor{
 		Warehouse:     original(BuildingWarehouse, 2101, PlacementBuilding),
@@ -96,7 +94,9 @@ func Default() Catalog {
 		SmallShipyard: original(BuildingSmallShipyard, 2115, PlacementBuilding),
 		LargeShipyard: original(BuildingLargeShipyard, 2111, PlacementBuilding),
 	}
-	harbor.Category = category(CategoryHarbor, harbor.Warehouse, harbor.FisherHut, harbor.Pier, harbor.SmallShipyard, harbor.LargeShipyard)
+	harbor.Category = category(CategoryHarbor, 4, 2,
+		slot(0, 0, &harbor.Warehouse), slot(1, 0, &harbor.FisherHut), slot(2, 0, &harbor.Pier), slot(3, 0, &harbor.SmallShipyard),
+		slot(0, 1, &harbor.LargeShipyard))
 
 	streets := Streets{
 		DirtRoad:     original(BuildingDirtRoad, 411, PlacementRoad),
@@ -107,7 +107,9 @@ func Default() Catalog {
 		PlazaII:      original(BuildingPlazaII, 422, PlacementRoad),
 		PlazaIII:     original(BuildingPlazaIII, 423, PlacementRoad),
 	}
-	streets.Category = category(CategoryStreets, streets.DirtRoad, streets.PavedRoad, streets.WoodenBridge, streets.StoneBridge, streets.PlazaI, streets.PlazaII, streets.PlazaIII)
+	streets.Category = category(CategoryStreets, 4, 2,
+		slot(0, 0, &streets.DirtRoad), slot(1, 0, &streets.PavedRoad), slot(2, 0, &streets.WoodenBridge), slot(3, 0, &streets.StoneBridge),
+		slot(0, 1, &streets.PlazaI), slot(1, 1, &streets.PlazaII), slot(2, 1, &streets.PlazaIII))
 
 	military := Military{
 		Palisade:         original(BuildingPalisade, 2521, PlacementWall),
@@ -120,18 +122,18 @@ func Default() Catalog {
 		LargeCastle:      original(BuildingLargeCastle, 313, PlacementBuilding),
 		Fortress:         original(BuildingFortress, 315, PlacementBuilding),
 	}
-	military.Category = category(CategoryMilitary,
-		military.Palisade, military.WoodenGate, military.WoodenWatchtower,
-		military.StoneWall, military.Gate, military.Watchtower, military.Castle,
-		military.LargeCastle, military.Fortress)
+	military.Category = category(CategoryMilitary, 4, 3,
+		slot(0, 0, &military.Palisade), slot(1, 0, &military.WoodenGate), slot(2, 0, &military.WoodenWatchtower), slot(3, 0, &military.StoneWall),
+		slot(0, 1, &military.Gate), slot(1, 1, &military.Watchtower), slot(2, 1, &military.Castle), slot(3, 1, &military.LargeCastle),
+		slot(0, 2, &military.Fortress))
 
 	categories := Categories{
 		Public: public, Agriculture: agriculture, Production: production,
 		Mining: mining, Harbor: harbor, Streets: streets, Military: military,
 	}
 	return newCatalog(categories, []Category{
-		public.Category, agriculture.Category, production.Category, mining.Category,
-		harbor.Category, streets.Category, military.Category,
+		military.Category, streets.Category, mining.Category,
+		production.Category, agriculture.Category, harbor.Category, public.Category,
 	})
 }
 
@@ -152,6 +154,21 @@ func residence(id BuildingID, codID int) Building {
 	return building
 }
 
-func category(id CategoryID, buildings ...Building) Category {
-	return Category{ID: id, Buildings: buildings}
+type buildingSlot struct {
+	x        int
+	y        int
+	building *Building
+}
+
+func slot(x, y int, building *Building) buildingSlot {
+	return buildingSlot{x: x, y: y, building: building}
+}
+
+func category(id CategoryID, width, height int, slots ...buildingSlot) Category {
+	buildings := make([]Building, 0, len(slots))
+	for _, slot := range slots {
+		slot.building.MenuPosition = MenuPosition{X: slot.x, Y: slot.y}
+		buildings = append(buildings, *slot.building)
+	}
+	return Category{ID: id, Width: width, Height: height, Buildings: buildings}
 }

@@ -1,0 +1,130 @@
+language:
+  kind: en
+  text: English
+common:
+  actions:
+    reset_camera: { kind: reset_camera, text: Reset camera }
+menus:
+  main:
+    kind: main
+    text: City Command
+    actions:
+      build: { kind: build, text: Build }
+      trade: { kind: trade, text: Trade }
+      fleet: { kind: fleet, text: Fleet }
+      people: { kind: people, text: People }
+      ledger: { kind: ledger, text: Ledger }
+      options: { kind: options, text: Options }
+  build:
+    kind: build
+    text: Build menu
+    actions:
+      demolish: { kind: demolish, text: Demolish }
+      previous_page: { kind: previous_page, text: Previous }
+      next_page: { kind: next_page, text: Next }
+    category:
+      public:
+        kind: public
+        text: Public buildings
+        building:
+          residence: { kind: residence, text: Barracks }
+          marketplace: { kind: marketplace, text: Marketplace }
+          chapel: { kind: chapel, text: Chapel }
+          tavern: { kind: tavern, text: Tavern }
+          school: { kind: school, text: School }
+          fire_station: { kind: fire_station, text: Fire station }
+          doctor: { kind: doctor, text: Doctor }
+          church: { kind: church, text: Church }
+          bathhouse: { kind: bathhouse, text: Bathhouse }
+          university: { kind: university, text: University }
+          theater: { kind: theater, text: Theater }
+          palace: { kind: palace, text: Palace }
+          cathedral: { kind: cathedral, text: Cathedral }
+          triumphal_arch: { kind: triumphal_arch, text: Triumphal arch }
+          monument: { kind: monument, text: Monument }
+      agriculture:
+        kind: agriculture
+        text: Agriculture
+        building:
+          forester: { kind: forester, text: Forester's hut }
+          hunting_lodge: { kind: hunting_lodge, text: Hunting lodge }
+          sheep_farm: { kind: sheep_farm, text: Sheep farm }
+          cattle_farm: { kind: cattle_farm, text: Cattle farm }
+          grain_farm: { kind: grain_farm, text: Grain farm }
+          tobacco_plantation: { kind: tobacco_plantation, text: Tobacco plantation }
+          sugarcane_plantation: { kind: sugarcane_plantation, text: Sugarcane plantation }
+          spice_plantation: { kind: spice_plantation, text: Spice plantation }
+          vineyard: { kind: vineyard, text: Vineyard }
+          cotton_plantation: { kind: cotton_plantation, text: Cotton plantation }
+          cocoa_plantation: { kind: cocoa_plantation, text: Cocoa plantation }
+          tree_field: { kind: tree_field, text: Tree field }
+          pasture_field: { kind: pasture_field, text: Pasture }
+          grain_field: { kind: grain_field, text: Grain field }
+          tobacco_field: { kind: tobacco_field, text: Tobacco field }
+          sugarcane_field: { kind: sugarcane_field, text: Sugarcane field }
+          spice_field: { kind: spice_field, text: Spice field }
+          grape_field: { kind: grape_field, text: Grape field }
+          cotton_field: { kind: cotton_field, text: Cotton field }
+          cocoa_field: { kind: cocoa_field, text: Cocoa field }
+      production:
+        kind: production
+        text: Production
+        building:
+          weaving_hut: { kind: weaving_hut, text: Weaving hut }
+          butcher: { kind: butcher, text: Butcher }
+          stonemason: { kind: stonemason, text: Stonemason }
+          mill: { kind: mill, text: Mill }
+          bakery: { kind: bakery, text: Bakery }
+          rum_distillery: { kind: rum_distillery, text: Rum distillery }
+          tobacco_products: { kind: tobacco_products, text: Tobacco products }
+          ore_smelter: { kind: ore_smelter, text: Ore smelter }
+          tool_smith: { kind: tool_smith, text: Tool smith }
+          sword_smith: { kind: sword_smith, text: Sword smith }
+          weaving_mill: { kind: weaving_mill, text: Weaving mill }
+          tailor: { kind: tailor, text: Tailor }
+          cannon_foundry: { kind: cannon_foundry, text: Cannon foundry }
+          goldsmith: { kind: goldsmith, text: Goldsmith }
+          musket_maker: { kind: musket_maker, text: Musket maker }
+      mining:
+        kind: mining
+        text: Mining
+        building:
+          quarry: { kind: quarry, text: Quarry }
+          ore_mine: { kind: ore_mine, text: Ore mine }
+          deep_ore_mine: { kind: deep_ore_mine, text: Deep ore mine }
+          gold_mine: { kind: gold_mine, text: Gold mine }
+      harbor:
+        kind: harbor
+        text: Harbor
+        building:
+          warehouse: { kind: warehouse, text: Warehouse }
+          fisher_hut: { kind: fisher_hut, text: Fisher's hut }
+          pier: { kind: pier, text: Pier }
+          small_shipyard: { kind: small_shipyard, text: Small shipyard }
+          large_shipyard: { kind: large_shipyard, text: Large shipyard }
+      streets:
+        kind: streets
+        text: Streets and plazas
+        building:
+          dirt_road: { kind: dirt_road, text: Dirt road }
+          paved_road: { kind: paved_road, text: Paved road }
+          wooden_bridge: { kind: wooden_bridge, text: Wooden bridge }
+          stone_bridge: { kind: stone_bridge, text: Stone bridge }
+          plaza_i: { kind: plaza_i, text: Plaza I }
+          plaza_ii: { kind: plaza_ii, text: Plaza II }
+          plaza_iii: { kind: plaza_iii, text: Plaza III }
+      military:
+        kind: military
+        text: Military
+        building:
+          palisade: { kind: palisade, text: Palisade }
+          wooden_gate: { kind: wooden_gate, text: Wooden gate }
+          wooden_watchtower: { kind: wooden_watchtower, text: Wooden watchtower }
+          stone_wall: { kind: stone_wall, text: Stone wall }
+          gate: { kind: gate, text: Gate }
+          watchtower: { kind: watchtower, text: Watchtower }
+          castle: { kind: castle, text: Castle }
+          large_castle: { kind: large_castle, text: Large castle }
+          fortress: { kind: fortress, text: Fortress }
+status:
+  ready: { kind: ready, text: Ready }

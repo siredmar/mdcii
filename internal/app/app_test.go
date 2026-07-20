@@ -7,9 +7,10 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
-	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
+	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
+	"github.com/siredmar/mdcii-engine/internal/localization"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	world "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -56,6 +57,65 @@ func TestUpdateBuildsAtCursorAndHonorsUICapture(t *testing.T) {
 	}
 	if application.terrainRevision != 1 {
 		t.Fatalf("world edit terrain revision = %d, want 1", application.terrainRevision)
+	}
+}
+
+func TestBuildMenuSelectionPlacesRepeatedlyWithoutClosingPalette(t *testing.T) {
+	application := testApp(30, 30)
+	application.Update(0, Input{ToggleBuildMenu: true})
+	application.Update(0, Input{SelectCategory: true, CategoryID: buildingcatalog.CategoryPublic})
+	application.Update(0, Input{SelectBuilding: true, BuildingID: buildingcatalog.BuildingResidence})
+	selected := application.BuildMenuState()
+	if !selected.Active || selected.Category != buildingcatalog.CategoryPublic || selected.SelectedBuilding != buildingcatalog.BuildingResidence {
+		t.Fatalf("selected menu state = %+v", selected)
+	}
+	firstX, firstY := application.screenPointForTile(12, 12)
+	application.Update(0, Input{CursorX: firstX, CursorY: firstY, PrimaryPressed: true})
+	secondX, secondY := application.screenPointForTile(14, 12)
+	application.Update(0, Input{CursorX: secondX, CursorY: secondY, PrimaryPressed: true})
+	if _, found := application.state.GetBuildingAtTile(12, 12); !found {
+		t.Fatal("first repeated placement is missing")
+	}
+	if _, found := application.state.GetBuildingAtTile(14, 12); !found {
+		t.Fatal("second repeated placement is missing")
+	}
+	if got := application.BuildMenuState(); got != selected {
+		t.Fatalf("placement changed menu state: got %+v want %+v", got, selected)
+	}
+}
+
+func TestEveryCatalogBuildingCanEnterPlacementAndBePlaced(t *testing.T) {
+	for _, category := range buildingcatalog.Default().OrderedCategories() {
+		for _, building := range category.Buildings {
+			t.Run(string(building.ID), func(t *testing.T) {
+				application := testApp(20, 20)
+				application.Update(0, Input{ToggleBuildMenu: true})
+				application.Update(0, Input{SelectCategory: true, CategoryID: category.ID})
+				application.Update(0, Input{SelectBuilding: true, BuildingID: building.ID})
+				if application.state.Mode != game.ModeBuild || application.state.SelectedBuildingType != building.Placement.BuildingType {
+					t.Fatalf("mode/type = %v/%v", application.state.Mode, application.state.SelectedBuildingType)
+				}
+				x, y := application.screenPointForTile(10, 10)
+				application.Update(0, Input{CursorX: x, CursorY: y, PrimaryPressed: true})
+				if _, found := application.state.GetBuildingAtTile(10, 10); !found {
+					t.Fatal("selected catalog building was not placed")
+				}
+			})
+		}
+	}
+}
+
+func TestBuildMenuEscapeCollapsesPaletteBeforeClosingContext(t *testing.T) {
+	application := testApp(20, 20)
+	application.Update(0, Input{ToggleBuildMenu: true})
+	application.Update(0, Input{SelectCategory: true, CategoryID: buildingcatalog.CategoryHarbor})
+	application.Update(0, Input{Cancel: true})
+	if state := application.BuildMenuState(); !state.Active || state.Category != "" {
+		t.Fatalf("first escape state = %+v", state)
+	}
+	application.Update(0, Input{Cancel: true})
+	if application.BuildMenuActive() {
+		t.Fatal("second escape did not close build context")
 	}
 }
 
@@ -298,7 +358,20 @@ func testApp(width, height int) *App {
 		}
 	}
 	state := game.NewGameState(gameMap)
-	return newApp(state, nil, originalsave.BuildMenuTypes{}, Options{})
+	buildings := buildingcatalog.Default()
+	for _, category := range buildings.OrderedCategories() {
+		for _, building := range category.Buildings {
+			core.RegisterBuildingDef(core.BuildingDef{
+				Type: building.Placement.BuildingType, Name: string(building.ID),
+				Width: 1, Height: 1, CODID: building.Graphic.AtlasID,
+			})
+		}
+	}
+	texts, err := localization.Load("en")
+	if err != nil {
+		panic(err)
+	}
+	return newApp(state, nil, buildings, texts, Options{})
 }
 
 func (a *App) screenPointForTile(tileX, tileY int) (float64, float64) {

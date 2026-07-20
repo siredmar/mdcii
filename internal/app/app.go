@@ -12,6 +12,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
 	buildinganimation "github.com/siredmar/mdcii-engine/internal/game/building/animation"
+	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	gameload "github.com/siredmar/mdcii-engine/internal/game/load"
 	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
 	"github.com/siredmar/mdcii-engine/internal/game/logistics"
@@ -19,9 +20,11 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/game/production"
 	"github.com/siredmar/mdcii-engine/internal/game/shipping"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
+	"github.com/siredmar/mdcii-engine/internal/localization"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderbuild "github.com/siredmar/mdcii-engine/internal/render/build"
 	immediate "github.com/siredmar/mdcii-engine/internal/ui"
+	"github.com/siredmar/mdcii-engine/internal/ui/buildmenu"
 	gameui "github.com/siredmar/mdcii-engine/internal/ui/game"
 	world "github.com/siredmar/mdcii-engine/internal/world"
 	worldgen "github.com/siredmar/mdcii-engine/internal/world/generate"
@@ -48,30 +51,39 @@ type Options struct {
 	DeviceScale            float64
 	MapSize                int
 	Seed                   int64
+	Language               string
 }
 
 // Input is one renderer-translated input snapshot.
 type Input struct {
-	CursorX, CursorY float64
-	CursorOnUI       bool
-	WheelY           float64
-	PanX, PanY       float64
-	DragX, DragY     float64
-	PrimaryPressed   bool
-	RotateLeft       bool
-	RotateRight      bool
-	Cancel           bool
-	SelectBuild      bool
-	BuildType        core.BuildingType
-	SelectRoad       bool
-	SelectDelete     bool
-	ToggleResources  bool
-	ToggleDebug      bool
-	ResetCamera      bool
-	MinimapClicked   bool
-	MinimapX         float32
-	MinimapY         float32
-	FPS              int
+	CursorX, CursorY  float64
+	CursorOnUI        bool
+	WheelY            float64
+	PanX, PanY        float64
+	DragX, DragY      float64
+	PrimaryPressed    bool
+	RotateLeft        bool
+	RotateRight       bool
+	Cancel            bool
+	SelectBuild       bool
+	BuildType         core.BuildingType
+	SelectRoad        bool
+	SelectDelete      bool
+	ToggleBuildMenu   bool
+	SelectCategory    bool
+	CategoryID        buildingcatalog.CategoryID
+	SelectBuilding    bool
+	BuildingID        buildingcatalog.BuildingID
+	SelectDemolition  bool
+	PreviousBuildPage bool
+	NextBuildPage     bool
+	ToggleResources   bool
+	ToggleDebug       bool
+	ResetCamera       bool
+	MinimapClicked    bool
+	MinimapX          float32
+	MinimapY          float32
+	FPS               int
 }
 
 // Frame is the complete renderer-neutral output for one draw.
@@ -93,13 +105,16 @@ type Renderer interface {
 
 // App owns all state shared by graphical frontends.
 type App struct {
-	state      *game.GameState
-	systems    *game.Schedule
-	builder    *renderbuild.SceneBuilder
-	projection isometric.Projection
-	atlas      *atlas.TextureAtlas
-	minimap    *minimapimage.Image
-	buildTypes originalsave.BuildMenuTypes
+	state           *game.GameState
+	systems         *game.Schedule
+	builder         *renderbuild.SceneBuilder
+	projection      isometric.Projection
+	atlas           *atlas.TextureAtlas
+	minimap         *minimapimage.Image
+	buildingCatalog buildingcatalog.Catalog
+	buildingAccess  buildingcatalog.AccessPolicy
+	buildMenu       buildmenu.State
+	texts           localization.Catalog
 
 	camX, camY       float64
 	zoom             float64
@@ -123,6 +138,13 @@ type App struct {
 
 // New loads original assets and a save, or creates a generated world.
 func New(opts Options) (*App, error) {
+	if opts.Language == "" {
+		opts.Language = localization.DefaultLanguage
+	}
+	texts, err := localization.Load(opts.Language)
+	if err != nil {
+		return nil, err
+	}
 	if opts.Tileset == "" {
 		opts.Tileset = assetmodel.TilesetGfx
 	}
@@ -137,6 +159,13 @@ func New(opts Options) (*App, error) {
 		return nil, fmt.Errorf("load building catalog: %w", err)
 	}
 	originalsave.ApplyBuildingRadii(catalog)
+	buildings := buildingcatalog.Default()
+	if err := buildings.Validate(); err != nil {
+		return nil, fmt.Errorf("validate build menu catalog: %w", err)
+	}
+	if err := buildings.ValidateRegisteredBuildingDefs(); err != nil {
+		return nil, fmt.Errorf("validate build menu model definitions: %w", err)
+	}
 
 	var state *game.GameState
 	if opts.OriginalSave != "" {
@@ -161,10 +190,10 @@ func New(opts Options) (*App, error) {
 	configureBuildingVisuals(state, hasDrawableAtlasID(atlasObj))
 	state.EnsureStartingShip()
 
-	return newApp(state, atlasObj, originalsave.BuildMenuTypesFromCatalog(catalog), opts), nil
+	return newApp(state, atlasObj, buildings, texts, opts), nil
 }
 
-func newApp(state *game.GameState, atlasObj *atlas.TextureAtlas, buildTypes originalsave.BuildMenuTypes, opts Options) *App {
+func newApp(state *game.GameState, atlasObj *atlas.TextureAtlas, buildings buildingcatalog.Catalog, texts localization.Catalog, opts Options) *App {
 	width, height := opts.ScreenWidth, opts.ScreenHeight
 	if width <= 0 {
 		width = DefaultScreenWidth
@@ -177,18 +206,20 @@ func newApp(state *game.GameState, atlasObj *atlas.TextureAtlas, buildTypes orig
 		scale = 1
 	}
 	a := &App{
-		state:       state,
-		systems:     game.NewSchedule(production.New(), buildinganimation.New(), logistics.New(), shipping.New()),
-		builder:     renderbuild.NewSceneBuilder(state),
-		projection:  isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)},
-		atlas:       atlasObj,
-		minimap:     minimapimage.New(state.Map),
-		buildTypes:  buildTypes,
-		zoom:        1,
-		screenW:     width,
-		screenH:     height,
-		deviceScale: scale,
-		drawTerrain: opts.OriginalSave == "",
+		state:           state,
+		systems:         game.NewSchedule(production.New(), buildinganimation.New(), logistics.New(), shipping.New()),
+		builder:         renderbuild.NewSceneBuilder(state),
+		projection:      isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)},
+		atlas:           atlasObj,
+		minimap:         minimapimage.New(state.Map),
+		buildingCatalog: buildings,
+		buildingAccess:  buildingcatalog.AllAccessible{},
+		texts:           texts,
+		zoom:            1,
+		screenW:         width,
+		screenH:         height,
+		deviceScale:     scale,
+		drawTerrain:     opts.OriginalSave == "",
 	}
 	a.systems.Initialize(state)
 	a.ResetCamera()
@@ -277,13 +308,21 @@ func (a *App) centerCameraOnMapTile(tileX, tileY int) {
 	a.camY = worldY - float64(cam.ScreenH)/2/cam.Zoom
 }
 
-func (a *App) Atlas() *atlas.TextureAtlas                  { return a.atlas }
-func (a *App) Map() *world.GameMap                         { return a.state.Map }
-func (a *App) Minimap() *minimapimage.Image                { return a.minimap }
-func (a *App) State() *game.GameState                      { return a.state }
-func (a *App) BuildMenuTypes() originalsave.BuildMenuTypes { return a.buildTypes }
-func (a *App) Zoom() float64                               { return a.zoom }
-func (a *App) DrawTerrain() bool                           { return a.drawTerrain }
+func (a *App) Atlas() *atlas.TextureAtlas   { return a.atlas }
+func (a *App) Map() *world.GameMap          { return a.state.Map }
+func (a *App) Minimap() *minimapimage.Image { return a.minimap }
+func (a *App) State() *game.GameState       { return a.state }
+func (a *App) Zoom() float64                { return a.zoom }
+func (a *App) DrawTerrain() bool            { return a.drawTerrain }
+
+func (a *App) BuildingCatalog() buildingcatalog.Catalog { return a.buildingCatalog }
+func (a *App) Texts() localization.Catalog              { return a.texts }
+func (a *App) BuildMenuState() buildmenu.State          { return a.buildMenu }
+func (a *App) BuildMenuActive() bool                    { return a.buildMenu.Active }
+
+func (a *App) BuildMenuView() buildmenu.View {
+	return buildmenu.BuildView(a.buildMenu, a.buildingCatalog, a.buildingAccess, a.texts)
+}
 
 // PointerCaptured reports whether backend-neutral in-game UI owns the pointer.
 // Native shells should OR this with their own window/control capture state.

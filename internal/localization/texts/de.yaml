@@ -128,3 +128,6 @@ menus:
           fortress: { kind: fortress, text: Festung }
 status:
   ready: { kind: ready, text: Bereit }
+  treasury: { kind: treasury, text: Vermögen }
+  population: { kind: population, text: Bevölkerung }
+  zoom: { kind: zoom, text: Zoom }

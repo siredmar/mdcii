@@ -136,3 +136,18 @@ func (c Catalog) Validate() error {
 	}
 	return nil
 }
+
+func (c Catalog) ValidateRegisteredBuildingDefs() error {
+	for _, category := range c.ordered {
+		for _, building := range category.Buildings {
+			definition, ok := model.BuildingDefs[building.Placement.BuildingType]
+			if !ok {
+				return fmt.Errorf("building %q has no registered model definition", building.ID)
+			}
+			if definition.Width <= 0 || definition.Height <= 0 {
+				return fmt.Errorf("building %q has invalid footprint %dx%d", building.ID, definition.Width, definition.Height)
+			}
+		}
+	}
+	return nil
+}

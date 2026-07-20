@@ -32,13 +32,6 @@ func (a *App) handleInput(dt float64, input Input) {
 	a.camX -= input.DragX / zoom
 	a.camY -= input.DragY / zoom
 
-	if input.PrimaryPressed && !input.CursorOnUI {
-		if a.debugOverlay {
-			a.handleDebugOverlayWorldClick()
-		} else {
-			a.selectTileUnderCursor()
-		}
-	}
 	if input.RotateRight {
 		if a.state.Mode == game.ModeBuild {
 			a.state.BuildRotation = (a.state.BuildRotation + 1) % 4
@@ -55,26 +48,74 @@ func (a *App) handleInput(dt float64, input Input) {
 			a.builder.Invalidate()
 		}
 	}
-	if input.Cancel {
+	a.handleMenuInput(input)
+
+	if input.PrimaryPressed && !input.CursorOnUI {
+		if a.debugOverlay {
+			a.handleDebugOverlayWorldClick()
+		} else {
+			a.selectTileUnderCursor()
+		}
+	}
+	if input.ToggleResources {
+		a.showResources = !a.showResources
+	}
+	if input.ToggleDebug {
+		a.debugOverlay = !a.debugOverlay
+	}
+}
+
+func (a *App) handleMenuInput(input Input) {
+	if input.ToggleBuildMenu {
+		if a.buildMenu.Active {
+			a.buildMenu.Close()
+		} else {
+			a.buildMenu.Enter()
+		}
 		a.state.Mode = game.ModeNormal
-	} else {
-		if input.SelectBuild {
-			a.enterBuildMode(input.BuildType)
+	}
+	if input.Cancel {
+		if a.buildMenu.Active {
+			a.buildMenu.Escape()
 		}
-		if input.SelectRoad {
-			a.state.Mode = game.ModeRoad
-			a.clearEntitySelection()
+		a.state.Mode = game.ModeNormal
+		return
+	}
+	if input.SelectCategory {
+		if a.buildMenu.SelectCategory(a.buildingCatalog, input.CategoryID) {
+			a.state.Mode = game.ModeNormal
 		}
-		if input.SelectDelete {
-			a.state.Mode = game.ModeDelete
-			a.clearEntitySelection()
+	}
+	if input.PreviousBuildPage {
+		a.buildMenu.PreviousPage()
+	}
+	if input.NextBuildPage {
+		a.buildMenu.NextPage(a.buildingCatalog, a.buildingAccess)
+	}
+	if input.SelectBuilding {
+		if a.buildMenu.SelectBuilding(a.buildingCatalog, a.buildingAccess, input.BuildingID) {
+			building, _ := a.buildingCatalog.Building(input.BuildingID)
+			a.enterBuildMode(building.Placement.BuildingType)
 		}
-		if input.ToggleResources {
-			a.showResources = !a.showResources
-		}
-		if input.ToggleDebug {
-			a.debugOverlay = !a.debugOverlay
-		}
+	}
+	if input.SelectDemolition {
+		a.buildMenu.Enter()
+		a.buildMenu.SelectDemolition()
+		a.state.Mode = game.ModeDelete
+		a.clearEntitySelection()
+	}
+	if input.SelectBuild {
+		a.enterBuildMode(input.BuildType)
+	}
+	if input.SelectRoad {
+		a.state.Mode = game.ModeRoad
+		a.clearEntitySelection()
+	}
+	if input.SelectDelete {
+		a.buildMenu.Enter()
+		a.buildMenu.SelectDemolition()
+		a.state.Mode = game.ModeDelete
+		a.clearEntitySelection()
 	}
 }
 

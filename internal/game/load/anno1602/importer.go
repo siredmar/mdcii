@@ -217,58 +217,6 @@ func ApplyFieldConfig(state *game.GameState, catalog *buildingscod.Buildings) {
 	state.SetFieldConfig(FieldConfigFromCatalog(catalog))
 }
 
-type BuildMenuTypes struct {
-	Harbor      core.BuildingType
-	Marketplace core.BuildingType
-	House       core.BuildingType
-	FisherHut   core.BuildingType
-	Woodcutter  core.BuildingType
-	Farm        core.BuildingType
-}
-
-func BuildMenuTypesFromCatalog(catalog *buildingscod.Buildings) BuildMenuTypes {
-	types := BuildMenuTypes{
-		Harbor:      core.Harbor,
-		Marketplace: core.Marketplace,
-		House:       core.House,
-		FisherHut:   core.FisherHut,
-		Woodcutter:  core.Woodcutter,
-		Farm:        core.Farm,
-	}
-	if catalog == nil {
-		return types
-	}
-	for _, b := range catalog.BuildingsVector {
-		if b == nil {
-			continue
-		}
-		btype := core.BuildingTypeForCODID(b.Id)
-		switch {
-		case types.Harbor == core.Harbor && b.Kind == buildingscod.KindHeadquarters:
-			types.Harbor = btype
-		case types.Marketplace == core.Marketplace && b.HouseProduction.Kind == buildingscod.ProdtypMarket:
-			types.Marketplace = btype
-		case types.House == core.House && b.HouseProduction.Kind == buildingscod.ProdtypResidence:
-			types.House = btype
-		case types.FisherHut == core.FisherHut && b.HouseProduction.Kind == buildingscod.ProdtypFishery:
-			types.FisherHut = btype
-		case types.Woodcutter == core.Woodcutter && b.HouseProduction.Kind == buildingscod.ProdtypPlantation && b.HouseProduction.Ware == buildingscod.WareWood:
-			types.Woodcutter = btype
-		}
-	}
-	for _, b := range catalog.BuildingsVector {
-		if b == nil || b.HouseProduction.Kind != buildingscod.ProdtypPlantation || b.HouseProduction.Ware == buildingscod.WareWood {
-			continue
-		}
-		if rawGrowthFieldForPlantation(catalog, b) == nil {
-			continue
-		}
-		types.Farm = core.BuildingTypeForCODID(b.Id)
-		break
-	}
-	return types
-}
-
 func firstWoodcutterPlantationBuilding(catalog *buildingscod.Buildings) *buildingscod.Building {
 	for _, b := range catalog.BuildingsVector {
 		if b != nil && b.HouseProduction.Kind == buildingscod.ProdtypPlantation && b.HouseProduction.Ware == buildingscod.WareWood {

@@ -40,7 +40,14 @@ func (a *App) Status() gameui.StatusPanel {
 
 func (a *App) StatusText() string {
 	status := a.Status()
-	return fmt.Sprintf("Ready  |  Treasury: 18,500  |  Population: %d  |  Zoom: %.2fx", status.Population, a.zoom)
+	return fmt.Sprintf("%s  |  %s: 18,500  |  %s: %d  |  %s: %.2fx",
+		a.texts.Status.Ready.Text,
+		a.texts.Status.Treasury.Text,
+		a.texts.Status.Population.Text,
+		status.Population,
+		a.texts.Status.Zoom.Text,
+		a.zoom,
+	)
 }
 
 func (a *App) modeLabel() string {

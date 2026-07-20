@@ -37,7 +37,10 @@ type MenuTexts struct {
 }
 
 type StatusTexts struct {
-	Ready Entry `yaml:"ready"`
+	Ready      Entry `yaml:"ready"`
+	Treasury   Entry `yaml:"treasury"`
+	Population Entry `yaml:"population"`
+	Zoom       Entry `yaml:"zoom"`
 }
 
 type Catalog struct {
@@ -72,6 +75,15 @@ func (c Catalog) Validate(buildings buildingcatalog.Catalog) error {
 		return err
 	}
 	if err := validateEntry("status.ready", "ready", c.Status.Ready); err != nil {
+		return err
+	}
+	if err := validateEntry("status.treasury", "treasury", c.Status.Treasury); err != nil {
+		return err
+	}
+	if err := validateEntry("status.population", "population", c.Status.Population); err != nil {
+		return err
+	}
+	if err := validateEntry("status.zoom", "zoom", c.Status.Zoom); err != nil {
 		return err
 	}
 	for _, category := range buildings.OrderedCategories() {

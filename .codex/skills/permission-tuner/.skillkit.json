@@ -1,0 +1,10 @@
+{
+  "name": "permission-tuner",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "permission-tuner",
+  "installedAt": "2026-07-16T05:59:54.211Z",
+  "enabled": true,
+  "checksum": "0178a72b6eac740e"
+}

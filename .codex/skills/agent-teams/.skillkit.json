@@ -1,0 +1,10 @@
+{
+  "name": "agent-teams",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "agent-teams",
+  "installedAt": "2026-07-16T05:59:54.157Z",
+  "enabled": true,
+  "checksum": "8c69e15fd74e1407"
+}

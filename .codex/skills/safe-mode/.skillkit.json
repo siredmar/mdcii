@@ -1,0 +1,10 @@
+{
+  "name": "safe-mode",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "safe-mode",
+  "installedAt": "2026-07-16T05:59:54.215Z",
+  "enabled": true,
+  "checksum": "f7f0919804bc8dd3"
+}

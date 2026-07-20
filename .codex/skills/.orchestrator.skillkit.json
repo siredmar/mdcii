@@ -1,0 +1,10 @@
+{
+  "name": "orchestrator",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "orchestrator",
+  "installedAt": "2026-07-16T05:59:54.239Z",
+  "enabled": true,
+  "checksum": "f05b0616ce38d5d8"
+}

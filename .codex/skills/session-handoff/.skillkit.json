@@ -1,0 +1,10 @@
+{
+  "name": "session-handoff",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "session-handoff",
+  "installedAt": "2026-07-16T05:59:54.217Z",
+  "enabled": true,
+  "checksum": "094b41028196706b"
+}

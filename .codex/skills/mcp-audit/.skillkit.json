@@ -1,0 +1,10 @@
+{
+  "name": "mcp-audit",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "mcp-audit",
+  "installedAt": "2026-07-16T05:59:54.206Z",
+  "enabled": true,
+  "checksum": "a7a8973d7bc50258"
+}

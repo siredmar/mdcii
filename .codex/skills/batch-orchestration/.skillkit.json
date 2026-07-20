@@ -1,0 +1,10 @@
+{
+  "name": "batch-orchestration",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "batch-orchestration",
+  "installedAt": "2026-07-16T05:59:54.170Z",
+  "enabled": true,
+  "checksum": "fadb546f1841e772"
+}

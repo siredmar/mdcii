@@ -1,0 +1,10 @@
+{
+  "name": "llm-council",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "llm-council",
+  "installedAt": "2026-07-16T05:59:54.201Z",
+  "enabled": true,
+  "checksum": "8b7b2587dfc58122"
+}

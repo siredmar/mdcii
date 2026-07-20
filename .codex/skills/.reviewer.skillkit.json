@@ -1,0 +1,10 @@
+{
+  "name": "reviewer",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "reviewer",
+  "installedAt": "2026-07-16T05:59:54.242Z",
+  "enabled": true,
+  "checksum": "b74c3af2dd600411"
+}

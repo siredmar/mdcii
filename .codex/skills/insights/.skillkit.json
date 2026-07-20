@@ -1,0 +1,10 @@
+{
+  "name": "insights",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "insights",
+  "installedAt": "2026-07-16T05:59:54.195Z",
+  "enabled": true,
+  "checksum": "f65218a78bf3cea0"
+}

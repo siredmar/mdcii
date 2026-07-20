@@ -1,0 +1,10 @@
+{
+  "name": "wiki-query",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "wiki-query",
+  "installedAt": "2026-07-16T05:59:54.230Z",
+  "enabled": true,
+  "checksum": "c55fea3ec4f8c62d"
+}

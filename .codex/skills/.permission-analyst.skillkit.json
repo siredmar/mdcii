@@ -1,0 +1,10 @@
+{
+  "name": "permission-analyst",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "permission-analyst",
+  "installedAt": "2026-07-16T05:59:54.240Z",
+  "enabled": true,
+  "checksum": "284a98443fa71fc9"
+}

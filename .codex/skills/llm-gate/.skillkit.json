@@ -1,0 +1,10 @@
+{
+  "name": "llm-gate",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "llm-gate",
+  "installedAt": "2026-07-16T05:59:54.203Z",
+  "enabled": true,
+  "checksum": "4b7da8e85e2041f8"
+}

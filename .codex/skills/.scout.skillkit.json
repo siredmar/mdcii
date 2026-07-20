@@ -1,0 +1,10 @@
+{
+  "name": "scout",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "scout",
+  "installedAt": "2026-07-16T05:59:54.243Z",
+  "enabled": true,
+  "checksum": "c77d9788f75135f3"
+}

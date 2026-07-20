@@ -1,0 +1,10 @@
+{
+  "name": "auto-setup",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "auto-setup",
+  "installedAt": "2026-07-16T05:59:54.165Z",
+  "enabled": true,
+  "checksum": "a03bf1940e406683"
+}

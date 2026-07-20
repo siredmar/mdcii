@@ -1,0 +1,10 @@
+{
+  "name": "wiki-builder",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "wiki-builder",
+  "installedAt": "2026-07-16T05:59:54.228Z",
+  "enabled": true,
+  "checksum": "c8783dc35ceb2eab"
+}

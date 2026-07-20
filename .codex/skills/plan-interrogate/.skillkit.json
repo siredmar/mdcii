@@ -1,0 +1,10 @@
+{
+  "name": "plan-interrogate",
+  "description": "",
+  "source": "rohitg00/pro-workflow",
+  "sourceType": "github",
+  "subpath": "plan-interrogate",
+  "installedAt": "2026-07-16T05:59:54.212Z",
+  "enabled": true,
+  "checksum": "b8b5cd8fc8088b2e"
+}

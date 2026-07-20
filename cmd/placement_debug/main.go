@@ -47,10 +47,7 @@ func writePlacementDebugScreenshot(path string) error {
 	if err != nil {
 		return err
 	}
-	catalog, err := game.LoadBuildingVisualCatalog(filepath.Join("assets", "building-visuals.json"))
-	if err != nil {
-		return err
-	}
+	catalog := game.DefaultBuildingVisualCatalog()
 
 	const cellW = 320
 	const cellH = 240

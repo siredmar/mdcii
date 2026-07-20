@@ -2,8 +2,6 @@ package game
 
 import (
 	"math"
-	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
@@ -143,17 +141,8 @@ func TestOnProduceAnimationRollsBackWithOutboxCollection(t *testing.T) {
 	}
 }
 
-func TestLoadBuildingVisualCatalogOverridesDefaults(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "building-visuals.json")
-	if err := os.WriteFile(path, []byte(`{"woodcutter":{"atlas_id":529}}`), 0644); err != nil {
-		t.Fatal(err)
-	}
-	catalog, err := LoadBuildingVisualCatalog(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-
+func TestBuildingVisualCatalogOverridesDefaults(t *testing.T) {
+	catalog := BuildingVisualCatalog{core.Woodcutter: {AtlasID: 529}}
 	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
 	gs.SetBuildingVisualCatalog(catalog)
 	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)

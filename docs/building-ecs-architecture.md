@@ -9,11 +9,11 @@ Buildings are entities in `ecs.World`.
 - `BuildingVisualComp`: texture-atlas building ID and animation clock.
 - Optional gameplay components: `StorageComp`, `ProducerComp`, `BuildRangeComp`, `HarborComp`, `SettlementComp`.
 
-`core.BuildingType` remains the UI/gameplay selection layer. `assets/building-visuals.json` maps those gameplay types to texture-atlas IDs generated from `haeuser.cod` and packed in `assets/gfx-stadtfld.*`. `internal/game/building_visual.go` loads that manifest into `GameState.BuildingVisuals`, with compiled defaults only as fallback. Startup and save-load reconfiguration validate manifest IDs against the loaded atlas animations before applying them.
+`catalog.BuildingID` is the UI selection identity, while each catalog entry resolves to one `core.BuildingType` and one texture-atlas graphic. The typed catalog in `internal/game/building/catalog` is the source of truth for this mapping. Startup registers decoded `haeuser.cod` definitions, validates every footprint and atlas ID, and installs the catalog graphics in `GameState.BuildingVisuals`.
 
 The tracked `assets/gfx-stadtfld.*` bundle is generated from `gfx-stadtfld.bsh` plus `haeuser.cod`. When `assets_generator` is run against the original game data, it also writes `haeuser.json`, a raw exported catalog of parsed `haeuser.cod` building records. That generated catalog is the source for expanding the build menu beyond the current curated gameplay roles.
 
-The current curated IDs are COD building IDs: harbor/warehouse `2101`, marketplace `809`, house `606`, fisher hut `1075`, and woodcutter `2001`.
+Catalog graphic IDs are COD building IDs, including warehouse `2101`, marketplace `809`, basic residence `606`, fisher hut `1075`, and forester `2001`.
 
 ## Placement
 

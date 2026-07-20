@@ -1,9 +1,7 @@
 package game
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 )
@@ -13,16 +11,6 @@ type BuildingVisualDef struct {
 }
 
 type BuildingVisualCatalog map[core.BuildingType]BuildingVisualDef
-
-var buildingTypeKeys = map[string]core.BuildingType{
-	"harbor":      core.Harbor,
-	"marketplace": core.Marketplace,
-	"house":       core.House,
-	"fisher_hut":  core.FisherHut,
-	"woodcutter":  core.Woodcutter,
-	"farm":        core.Farm,
-	"field":       core.Field,
-}
 
 func DefaultBuildingVisualCatalog() BuildingVisualCatalog {
 	return BuildingVisualCatalog{
@@ -34,31 +22,6 @@ func DefaultBuildingVisualCatalog() BuildingVisualCatalog {
 		core.Farm:        {AtlasID: 2001},
 		core.Field:       {AtlasID: 2001},
 	}
-}
-
-func LoadBuildingVisualCatalog(path string) (BuildingVisualCatalog, error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return nil, err
-	}
-
-	raw := map[string]BuildingVisualDef{}
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, err
-	}
-
-	catalog := BuildingVisualCatalog{}
-	for key, def := range raw {
-		btype, ok := buildingTypeKeys[key]
-		if !ok {
-			return nil, fmt.Errorf("unknown building visual key %q", key)
-		}
-		if def.AtlasID == 0 {
-			return nil, fmt.Errorf("missing atlas_id for %q", key)
-		}
-		catalog[btype] = def
-	}
-	return catalog, nil
 }
 
 func (catalog BuildingVisualCatalog) ValidateAtlasIDs(hasAtlasID func(int) bool) error {

@@ -3,7 +3,6 @@ package app
 
 import (
 	"fmt"
-	"log"
 	"time"
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
@@ -187,7 +186,9 @@ func New(opts Options) (*App, error) {
 	}
 	originalsave.ApplyFieldConfig(state, catalog)
 	state.DebugInfiniteResources = opts.DebugInfiniteResources
-	configureBuildingVisuals(state, hasDrawableAtlasID(atlasObj))
+	if err := configureBuildingVisuals(state, buildings, hasDrawableAtlasID(atlasObj)); err != nil {
+		return nil, fmt.Errorf("configure building visuals: %w", err)
+	}
 	state.EnsureStartingShip()
 
 	return newApp(state, atlasObj, buildings, texts, opts), nil
@@ -355,16 +356,18 @@ func scaleImmediateUI(data immediate.DrawData, scale float64) immediate.DrawData
 	return data
 }
 
-func configureBuildingVisuals(state *game.GameState, has func(int) bool) {
-	catalog, err := game.LoadBuildingVisualCatalog("assets/building-visuals.json")
-	if err != nil {
-		return
+func configureBuildingVisuals(state *game.GameState, buildings buildingcatalog.Catalog, has func(int) bool) error {
+	visuals := game.DefaultBuildingVisualCatalog()
+	for _, category := range buildings.OrderedCategories() {
+		for _, building := range category.Buildings {
+			visuals[building.Placement.BuildingType] = game.BuildingVisualDef{AtlasID: building.Graphic.AtlasID}
+		}
 	}
-	if err := catalog.ValidateAtlasIDs(has); err != nil {
-		log.Printf("building visual catalog: %v", err)
-		return
+	if err := visuals.ValidateAtlasIDs(has); err != nil {
+		return err
 	}
-	state.SetBuildingVisualCatalog(catalog)
+	state.SetBuildingVisualCatalog(visuals)
+	return nil
 }
 
 func hasDrawableAtlasID(atlasObj *atlas.TextureAtlas) func(int) bool {

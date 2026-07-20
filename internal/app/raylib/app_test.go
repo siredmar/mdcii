@@ -81,13 +81,12 @@ func TestTranslateInputCarriesBuildMenuActions(t *testing.T) {
 		CategoryID:       buildingcatalog.CategoryMining,
 		SelectBuilding:   true,
 		BuildingID:       buildingcatalog.BuildingGoldMine,
-		NextBuildPage:    true,
 		SelectDemolition: true,
 	}
 	input := translateInput(nativeInput{}, viewport, 100, 100)
 	if !input.ToggleBuildMenu || !input.SelectCategory || input.CategoryID != buildingcatalog.CategoryMining ||
 		!input.SelectBuilding || input.BuildingID != buildingcatalog.BuildingGoldMine ||
-		!input.NextBuildPage || !input.SelectDemolition {
+		!input.SelectDemolition {
 		t.Fatalf("build-menu actions = %+v", input)
 	}
 }

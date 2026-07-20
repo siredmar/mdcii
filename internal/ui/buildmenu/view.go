@@ -20,13 +20,11 @@ type BuildingCell struct {
 }
 
 type Palette struct {
-	Category      buildingcatalog.CategoryID
-	Title         string
-	Cells         []BuildingCell
-	Page          int
-	PageCount     int
-	PreviousLabel string
-	NextLabel     string
+	Category buildingcatalog.CategoryID
+	Title    string
+	Width    int
+	Height   int
+	Cells    []BuildingCell
 }
 
 type View struct {
@@ -66,21 +64,8 @@ func BuildView(state State, catalog buildingcatalog.Catalog, policy buildingcata
 		return view
 	}
 	visible := visibleBuildings(category, policy)
-	pageCount := pageCount(len(visible))
-	page := state.Page
-	if page >= pageCount {
-		page = pageCount - 1
-	}
-	if page < 0 {
-		page = 0
-	}
-	start := page * PalettePageSize
-	end := start + PalettePageSize
-	if end > len(visible) {
-		end = len(visible)
-	}
-	cells := make([]BuildingCell, 0, PalettePageSize)
-	for _, building := range visible[start:end] {
+	cells := make([]BuildingCell, 0, len(visible))
+	for _, building := range visible {
 		entry := categoryTexts.Building[building.ID]
 		cells = append(cells, BuildingCell{
 			Building:  building,
@@ -90,23 +75,13 @@ func BuildView(state State, catalog buildingcatalog.Catalog, policy buildingcata
 		})
 	}
 	view.Palette = &Palette{
-		Category:      state.Category,
-		Title:         categoryTexts.Text,
-		Cells:         cells,
-		Page:          page,
-		PageCount:     pageCount,
-		PreviousLabel: texts.Menus.Build.Actions["previous_page"].Text,
-		NextLabel:     texts.Menus.Build.Actions["next_page"].Text,
+		Category: state.Category,
+		Title:    categoryTexts.Text,
+		Width:    category.Width,
+		Height:   category.Height,
+		Cells:    cells,
 	}
 	return view
-}
-
-func PageCount(catalog buildingcatalog.Catalog, policy buildingcatalog.AccessPolicy, id buildingcatalog.CategoryID) int {
-	category, ok := catalog.Category(id)
-	if !ok {
-		return 0
-	}
-	return pageCount(len(visibleBuildings(category, policy)))
 }
 
 func visibleBuildings(category buildingcatalog.Category, policy buildingcatalog.AccessPolicy) []buildingcatalog.Building {
@@ -117,11 +92,4 @@ func visibleBuildings(category buildingcatalog.Category, policy buildingcatalog.
 		}
 	}
 	return buildings
-}
-
-func pageCount(buildings int) int {
-	if buildings == 0 {
-		return 1
-	}
-	return (buildings + PalettePageSize - 1) / PalettePageSize
 }

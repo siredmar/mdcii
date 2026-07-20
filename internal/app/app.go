@@ -55,34 +55,32 @@ type Options struct {
 
 // Input is one renderer-translated input snapshot.
 type Input struct {
-	CursorX, CursorY  float64
-	CursorOnUI        bool
-	WheelY            float64
-	PanX, PanY        float64
-	DragX, DragY      float64
-	PrimaryPressed    bool
-	RotateLeft        bool
-	RotateRight       bool
-	Cancel            bool
-	SelectBuild       bool
-	BuildType         core.BuildingType
-	SelectRoad        bool
-	SelectDelete      bool
-	ToggleBuildMenu   bool
-	SelectCategory    bool
-	CategoryID        buildingcatalog.CategoryID
-	SelectBuilding    bool
-	BuildingID        buildingcatalog.BuildingID
-	SelectDemolition  bool
-	PreviousBuildPage bool
-	NextBuildPage     bool
-	ToggleResources   bool
-	ToggleDebug       bool
-	ResetCamera       bool
-	MinimapClicked    bool
-	MinimapX          float32
-	MinimapY          float32
-	FPS               int
+	CursorX, CursorY float64
+	CursorOnUI       bool
+	WheelY           float64
+	PanX, PanY       float64
+	DragX, DragY     float64
+	PrimaryPressed   bool
+	RotateLeft       bool
+	RotateRight      bool
+	Cancel           bool
+	SelectBuild      bool
+	BuildType        core.BuildingType
+	SelectRoad       bool
+	SelectDelete     bool
+	ToggleBuildMenu  bool
+	SelectCategory   bool
+	CategoryID       buildingcatalog.CategoryID
+	SelectBuilding   bool
+	BuildingID       buildingcatalog.BuildingID
+	SelectDemolition bool
+	ToggleResources  bool
+	ToggleDebug      bool
+	ResetCamera      bool
+	MinimapClicked   bool
+	MinimapX         float32
+	MinimapY         float32
+	FPS              int
 }
 
 // Frame is the complete renderer-neutral output for one draw.

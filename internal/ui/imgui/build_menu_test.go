@@ -28,7 +28,7 @@ func TestPaletteAnchorsAboveSelectedCategoryRow(t *testing.T) {
 	view := buildmenu.BuildView(state, buildingcatalog.Default(), buildingcatalog.AllAccessible{}, texts)
 	shell := CalculateShellLayout(1280, 720, 1)
 	layout := calculateBuildMenuLayout(shell, view)
-	selectedIndex := 7
+	selectedIndex := 0
 	if layout.Palette.Y+layout.Palette.Height > layout.Categories[selectedIndex].Y {
 		t.Fatalf("palette bottom %v overlaps selected row at %v", layout.Palette.Y+layout.Palette.Height, layout.Categories[selectedIndex].Y)
 	}
@@ -40,6 +40,27 @@ func TestPaletteAnchorsAboveSelectedCategoryRow(t *testing.T) {
 	}
 }
 
+func TestPaletteSizeFollowsCategoryGrid(t *testing.T) {
+	texts, _ := localization.Load("en")
+	catalog := buildingcatalog.Default()
+	shell := CalculateShellLayout(1280, 720, 1)
+	mining := calculateBuildMenuLayout(shell, buildmenu.BuildView(
+		buildmenu.State{Active: true, Category: buildingcatalog.CategoryMining}, catalog, buildingcatalog.AllAccessible{}, texts,
+	))
+	agriculture := calculateBuildMenuLayout(shell, buildmenu.BuildView(
+		buildmenu.State{Active: true, Category: buildingcatalog.CategoryAgriculture}, catalog, buildingcatalog.AllAccessible{}, texts,
+	))
+	if agriculture.Palette.Height <= mining.Palette.Height {
+		t.Fatalf("5-row palette height %v <= 1-row palette height %v", agriculture.Palette.Height, mining.Palette.Height)
+	}
+	wideView := buildmenu.BuildView(buildmenu.State{Active: true, Category: buildingcatalog.CategoryMining}, catalog, buildingcatalog.AllAccessible{}, texts)
+	wideView.Palette.Width = 5
+	wide := calculateBuildMenuLayout(shell, wideView)
+	if wide.Palette.Width <= mining.Palette.Width || wide.Palette.X >= mining.Palette.X {
+		t.Fatalf("wider palette = %+v, original = %+v", wide.Palette, mining.Palette)
+	}
+}
+
 func TestBuildingCellsKeepSameGeometryAcrossLanguages(t *testing.T) {
 	catalog := buildingcatalog.Default()
 	state := buildmenu.State{Active: true, Category: buildingcatalog.CategoryAgriculture}
@@ -48,10 +69,13 @@ func TestBuildingCellsKeepSameGeometryAcrossLanguages(t *testing.T) {
 	shell := CalculateShellLayout(1280, 720, 1)
 	enLayout := calculateBuildMenuLayout(shell, buildmenu.BuildView(state, catalog, buildingcatalog.AllAccessible{}, en))
 	deLayout := calculateBuildMenuLayout(shell, buildmenu.BuildView(state, catalog, buildingcatalog.AllAccessible{}, de))
-	if enLayout.Buildings != deLayout.Buildings {
-		t.Fatal("localized labels changed building cell geometry")
+	if len(enLayout.Buildings) != len(deLayout.Buildings) {
+		t.Fatal("localized labels changed building cell count")
 	}
 	for i, cell := range enLayout.Buildings {
+		if cell != deLayout.Buildings[i] {
+			t.Fatalf("localized labels changed building cell %d geometry", i)
+		}
 		if cell.Width != enLayout.Buildings[0].Width || cell.Height != enLayout.Buildings[0].Height {
 			t.Fatalf("building cell %d size differs", i)
 		}

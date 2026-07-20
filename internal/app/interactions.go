@@ -86,12 +86,6 @@ func (a *App) handleMenuInput(input Input) {
 			a.state.Mode = game.ModeNormal
 		}
 	}
-	if input.PreviousBuildPage {
-		a.buildMenu.PreviousPage()
-	}
-	if input.NextBuildPage {
-		a.buildMenu.NextPage(a.buildingCatalog, a.buildingAccess)
-	}
 	if input.SelectBuilding {
 		if a.buildMenu.SelectBuilding(a.buildingCatalog, a.buildingAccess, input.BuildingID) {
 			building, _ := a.buildingCatalog.Building(input.BuildingID)

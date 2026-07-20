@@ -23,22 +23,20 @@ type Frame struct {
 }
 
 type State struct {
-	ImagePos          imgui.Vec2
-	ImageSize         imgui.Vec2
-	Hovered           bool
-	Active            bool
-	ControlsHovered   bool
-	MinimapClicked    bool
-	MinimapX          float32
-	MinimapY          float32
-	ToggleBuildMenu   bool
-	SelectCategory    bool
-	CategoryID        buildingcatalog.CategoryID
-	SelectBuilding    bool
-	BuildingID        buildingcatalog.BuildingID
-	SelectDemolition  bool
-	PreviousBuildPage bool
-	NextBuildPage     bool
+	ImagePos         imgui.Vec2
+	ImageSize        imgui.Vec2
+	Hovered          bool
+	Active           bool
+	ControlsHovered  bool
+	MinimapClicked   bool
+	MinimapX         float32
+	MinimapY         float32
+	ToggleBuildMenu  bool
+	SelectCategory   bool
+	CategoryID       buildingcatalog.CategoryID
+	SelectBuilding   bool
+	BuildingID       buildingcatalog.BuildingID
+	SelectDemolition bool
 }
 
 func Draw(frame Frame) State {

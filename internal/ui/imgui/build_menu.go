@@ -1,8 +1,6 @@
 package imgui
 
 import (
-	"fmt"
-
 	"github.com/AllenDang/cimgui-go/imgui"
 
 	"github.com/siredmar/mdcii-engine/internal/ui/buildmenu"
@@ -17,9 +15,7 @@ type buildMenuLayout struct {
 	Categories [8]Rect
 	Palette    Rect
 	Title      Rect
-	Buildings  [buildmenu.PalettePageSize]Rect
-	Previous   Rect
-	Next       Rect
+	Buildings  []Rect
 }
 
 func calculateBuildMenuLayout(shell ShellLayout, view buildmenu.View) buildMenuLayout {
@@ -51,35 +47,34 @@ func calculateBuildMenuLayout(shell ShellLayout, view buildmenu.View) buildMenuL
 
 	buildingHeight := cellWidth * 0.78
 	titleHeight := 24 * scale
-	footerHeight := 24 * scale
-	paletteHeight := titleHeight + gap + 2*buildingHeight + gap + footerHeight + 2*padding
+	paletteGridWidth := float32(view.Palette.Width)*cellWidth + float32(view.Palette.Width-1)*gap
+	paletteGridHeight := float32(view.Palette.Height)*buildingHeight + float32(view.Palette.Height-1)*gap
+	paletteHeight := 2*padding + titleHeight + gap + paletteGridHeight
 	paletteBottom := layout.Categories[0].Y - 6*scale
 	paletteY := paletteBottom - paletteHeight
 	minimumY := shell.Map.Y + shell.Map.Height + 8*scale
 	if paletteY < minimumY {
 		paletteY = minimumY
 	}
+	paletteRight := shell.Sidebar.X + shell.Sidebar.Width - padding
 	layout.Palette = Rect{
-		X:      shell.Sidebar.X + padding,
+		X:      paletteRight - paletteGridWidth,
 		Y:      paletteY,
-		Width:  shell.Sidebar.Width - 2*padding,
+		Width:  paletteGridWidth,
 		Height: paletteHeight,
 	}
-	layout.Title = Rect{X: layout.Palette.X + gap, Y: layout.Palette.Y + gap, Width: layout.Palette.Width - 2*gap, Height: titleHeight}
+	layout.Title = Rect{X: layout.Palette.X + gap, Y: layout.Palette.Y + padding, Width: layout.Palette.Width - 2*gap, Height: titleHeight}
 	buildingY := layout.Title.Y + titleHeight + gap
-	for i := range layout.Buildings {
-		column := float32(i % buildmenu.PaletteColumns)
-		row := float32(i / buildmenu.PaletteColumns)
+	layout.Buildings = make([]Rect, len(view.Palette.Cells))
+	for i, cell := range view.Palette.Cells {
+		column := float32(cell.Building.MenuPosition.X)
+		row := float32(cell.Building.MenuPosition.Y)
 		layout.Buildings[i] = Rect{
 			X:     layout.Palette.X + column*(cellWidth+gap),
 			Y:     buildingY + row*(buildingHeight+gap),
 			Width: cellWidth, Height: buildingHeight,
 		}
 	}
-	footerY := buildingY + 2*(buildingHeight+gap)
-	navWidth := (layout.Palette.Width - 2*gap) / 3
-	layout.Previous = Rect{X: layout.Palette.X, Y: footerY, Width: navWidth, Height: footerHeight}
-	layout.Next = Rect{X: layout.Palette.X + layout.Palette.Width - navWidth, Y: footerY, Width: navWidth, Height: footerHeight}
 	return layout
 }
 
@@ -143,24 +138,4 @@ func drawBuildMenu(shell ShellLayout, view buildmenu.View, state *State, drawLis
 			state.BuildingID = cell.Building.ID
 		}
 	}
-
-	imgui.SetCursorPos(imgui.NewVec2(layout.Previous.X, layout.Previous.Y))
-	imgui.BeginDisabledV(view.Palette.Page == 0)
-	if imgui.ButtonV(view.Palette.PreviousLabel+"##build-page-previous", imgui.NewVec2(layout.Previous.Width, layout.Previous.Height)) {
-		state.PreviousBuildPage = true
-	}
-	imgui.EndDisabled()
-	indicator := fmt.Sprintf("%d / %d", view.Palette.Page+1, view.Palette.PageCount)
-	indicatorSize := imgui.CalcTextSize(indicator)
-	imgui.SetCursorPos(imgui.NewVec2(
-		layout.Palette.X+(layout.Palette.Width-indicatorSize.X)/2,
-		layout.Previous.Y+(layout.Previous.Height-indicatorSize.Y)/2,
-	))
-	imgui.TextUnformatted(indicator)
-	imgui.SetCursorPos(imgui.NewVec2(layout.Next.X, layout.Next.Y))
-	imgui.BeginDisabledV(view.Palette.Page+1 >= view.Palette.PageCount)
-	if imgui.ButtonV(view.Palette.NextLabel+"##build-page-next", imgui.NewVec2(layout.Next.Width, layout.Next.Height)) {
-		state.NextBuildPage = true
-	}
-	imgui.EndDisabled()
 }

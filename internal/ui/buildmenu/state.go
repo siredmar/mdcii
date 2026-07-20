@@ -2,16 +2,9 @@ package buildmenu
 
 import buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 
-const (
-	PaletteColumns  = 4
-	PaletteRows     = 2
-	PalettePageSize = PaletteColumns * PaletteRows
-)
-
 type State struct {
 	Active           bool
 	Category         buildingcatalog.CategoryID
-	Page             int
 	SelectedBuilding buildingcatalog.BuildingID
 	Demolition       bool
 }
@@ -32,7 +25,6 @@ func (s *State) SelectCategory(catalog buildingcatalog.Catalog, id buildingcatal
 		return false
 	}
 	s.Category = id
-	s.Page = 0
 	s.SelectedBuilding = ""
 	s.Demolition = false
 	return true
@@ -60,7 +52,6 @@ func (s *State) SelectDemolition() bool {
 		return false
 	}
 	s.Category = ""
-	s.Page = 0
 	s.SelectedBuilding = ""
 	s.Demolition = true
 	return true
@@ -77,29 +68,11 @@ func (s *State) Escape() {
 	}
 	if s.Category != "" {
 		s.Category = ""
-		s.Page = 0
 		s.SelectedBuilding = ""
 		s.Demolition = false
 		return
 	}
 	s.Close()
-}
-
-func (s *State) NextPage(catalog buildingcatalog.Catalog, policy buildingcatalog.AccessPolicy) bool {
-	pageCount := PageCount(catalog, policy, s.Category)
-	if s.Page+1 >= pageCount {
-		return false
-	}
-	s.Page++
-	return true
-}
-
-func (s *State) PreviousPage() bool {
-	if s.Page <= 0 {
-		return false
-	}
-	s.Page--
-	return true
 }
 
 func (s *State) RightClick() {}

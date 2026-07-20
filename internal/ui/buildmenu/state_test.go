@@ -14,9 +14,6 @@ func TestSelectionStaysActiveForRepeatedPlacementAndRightClick(t *testing.T) {
 	if !state.SelectCategory(catalog, buildingcatalog.CategoryProduction) {
 		t.Fatal("select category failed")
 	}
-	if !state.NextPage(catalog, policy) {
-		t.Fatal("production should have a second page")
-	}
 	if !state.SelectBuilding(catalog, policy, buildingcatalog.BuildingToolSmith) {
 		t.Fatal("select building failed")
 	}
@@ -38,7 +35,7 @@ func TestSelectingAnotherCategoryClearsPlacement(t *testing.T) {
 	state.SelectCategory(catalog, buildingcatalog.CategoryPublic)
 	state.SelectBuilding(catalog, policy, buildingcatalog.BuildingResidence)
 	state.SelectCategory(catalog, buildingcatalog.CategoryHarbor)
-	if state.Category != buildingcatalog.CategoryHarbor || state.SelectedBuilding != "" || state.Page != 0 {
+	if state.Category != buildingcatalog.CategoryHarbor || state.SelectedBuilding != "" {
 		t.Fatalf("category switch state = %+v", state)
 	}
 }

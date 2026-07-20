@@ -24,20 +24,19 @@ func TestCategoryGridHasDemolitionInUpperRight(t *testing.T) {
 	}
 }
 
-func TestPaletteUsesFixedEightCellPages(t *testing.T) {
+func TestPaletteUsesCategoryGridAndBuildingPositions(t *testing.T) {
 	texts, err := localization.Load("en")
 	if err != nil {
 		t.Fatal(err)
 	}
 	state := State{Active: true, Category: buildingcatalog.CategoryPublic}
 	view := BuildView(state, buildingcatalog.Default(), buildingcatalog.AllAccessible{}, texts)
-	if view.Palette == nil || len(view.Palette.Cells) != PalettePageSize || view.Palette.PageCount != 2 {
+	if view.Palette == nil || view.Palette.Width != 4 || view.Palette.Height != 4 || len(view.Palette.Cells) != 15 {
 		t.Fatalf("public palette = %+v", view.Palette)
 	}
-	state.Page = 1
-	view = BuildView(state, buildingcatalog.Default(), buildingcatalog.AllAccessible{}, texts)
-	if got := len(view.Palette.Cells); got != 7 {
-		t.Fatalf("second page cell count = %d, want 7", got)
+	last := view.Palette.Cells[len(view.Palette.Cells)-1].Building
+	if last.ID != buildingcatalog.BuildingMonument || last.MenuPosition != (buildingcatalog.MenuPosition{X: 2, Y: 3}) {
+		t.Fatalf("last public cell = %+v", last)
 	}
 }
 
@@ -64,8 +63,8 @@ func TestViewPreparesHiddenAndLockedStates(t *testing.T) {
 	}
 	state := State{Active: true, Category: buildingcatalog.CategoryPublic}
 	view := BuildView(state, buildingcatalog.Default(), policy, texts)
-	if len(view.Palette.Cells) != 8 {
-		t.Fatalf("visible first page count = %d, want 8", len(view.Palette.Cells))
+	if len(view.Palette.Cells) != 14 {
+		t.Fatalf("visible cell count = %d, want 14", len(view.Palette.Cells))
 	}
 	if view.Palette.Cells[0].Building.ID != buildingcatalog.BuildingResidence || view.Palette.Cells[0].Buildable {
 		t.Fatalf("locked residence cell = %+v", view.Palette.Cells[0])

@@ -1,0 +1,70 @@
+package catalog
+
+import (
+	"testing"
+
+	model "github.com/siredmar/mdcii-engine/internal/game/model"
+)
+
+func TestDefaultCatalogIsCompleteAndValid(t *testing.T) {
+	catalog := Default()
+	if err := catalog.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(catalog.OrderedCategories()); got != 7 {
+		t.Fatalf("category count = %d, want 7", got)
+	}
+	if got := countBuildings(catalog); got != 75 {
+		t.Fatalf("building count = %d, want 75", got)
+	}
+}
+
+func TestDefaultCatalogSupportsNamedAndIndexedAccess(t *testing.T) {
+	catalog := Default()
+	if got := catalog.Categories.Public.Residence.ID; got != BuildingResidence {
+		t.Fatalf("named residence id = %q", got)
+	}
+	building, ok := catalog.Building(BuildingResidence)
+	if !ok {
+		t.Fatal("indexed residence lookup failed")
+	}
+	if got, want := building.Placement.BuildingType, model.BuildingTypeForCODID(606); got != want {
+		t.Fatalf("residence type = %d, want %d", got, want)
+	}
+	if building.Progression == nil || building.Progression.InitialTier != "barracks" {
+		t.Fatalf("residence progression = %#v", building.Progression)
+	}
+}
+
+func TestEveryDefaultBuildingIsVisibleAndBuildable(t *testing.T) {
+	policy := AllAccessible{}
+	for _, category := range Default().OrderedCategories() {
+		for _, building := range category.Buildings {
+			access := policy.Access(building.ID)
+			if !access.Visible || !access.Buildable {
+				t.Fatalf("building %q access = %+v", building.ID, access)
+			}
+		}
+	}
+}
+
+func TestCategoryOrderMatchesBuildGrid(t *testing.T) {
+	got := Default().OrderedCategories()
+	want := []CategoryID{
+		CategoryPublic, CategoryAgriculture, CategoryProduction, CategoryMining,
+		CategoryHarbor, CategoryStreets, CategoryMilitary,
+	}
+	for i, id := range want {
+		if got[i].ID != id {
+			t.Fatalf("category %d = %q, want %q", i, got[i].ID, id)
+		}
+	}
+}
+
+func countBuildings(catalog Catalog) int {
+	count := 0
+	for _, category := range catalog.OrderedCategories() {
+		count += len(category.Buildings)
+	}
+	return count
+}

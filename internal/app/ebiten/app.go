@@ -19,7 +19,7 @@ import (
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
 	animations "github.com/siredmar/mdcii-engine/internal/asset/ebiten/animation"
 	gfx "github.com/siredmar/mdcii-engine/internal/asset/ebiten/sprite"
-	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	ebitenbackend "github.com/siredmar/mdcii-engine/internal/render/ebiten"
 	ebitenui "github.com/siredmar/mdcii-engine/internal/ui/ebiten"
@@ -118,12 +118,15 @@ func (v *gameViewport) Update() error {
 	v.uiBackend.BeginFrame()
 	v.ensureMinimapTexture()
 	state := imguiview.Draw(imguiview.Frame{
-		Texture:        v.texture,
-		MinimapTexture: v.minimapTexture,
-		HasMinimap:     v.minimapTextureID != 0,
-		Shell:          true,
-		Scale:          float32(v.uiScale),
-		StatusText:     v.app.StatusText() + "  |  Ebiten renderer",
+		Texture:         v.texture,
+		MinimapTexture:  v.minimapTexture,
+		HasMinimap:      v.minimapTextureID != 0,
+		Shell:           true,
+		Scale:           float32(v.uiScale),
+		StatusText:      v.app.StatusText(),
+		Texts:           v.app.Texts(),
+		BuildMenuActive: v.app.BuildMenuActive(),
+		BuildMenu:       v.app.BuildMenuView(),
 		OnReset: func() {
 			v.resetRequested = true
 		},
@@ -207,20 +210,28 @@ func (v *gameViewport) input() appcore.Input {
 	pointerCaptured := !v.imguiViewport.Hovered || v.imguiViewport.ControlsHovered || v.app.PointerCaptured(cursorX, cursorY)
 	input := appcore.Input{
 		CursorX: cursorX, CursorY: cursorY,
-		CursorOnUI:      pointerCaptured,
-		PrimaryPressed:  inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
-		RotateLeft:      inpututil.IsKeyJustPressed(ebiten.KeyQ),
-		RotateRight:     inpututil.IsKeyJustPressed(ebiten.KeyE),
-		Cancel:          inpututil.IsKeyJustPressed(ebiten.KeyEscape),
-		SelectRoad:      inpututil.IsKeyJustPressed(ebiten.Key6),
-		SelectDelete:    inpututil.IsKeyJustPressed(ebiten.KeyDelete) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
-		ToggleResources: inpututil.IsKeyJustPressed(ebiten.KeyR),
-		ToggleDebug:     inpututil.IsKeyJustPressed(ebiten.KeyO),
-		ResetCamera:     v.resetRequested,
-		MinimapClicked:  v.minimapClicked,
-		MinimapX:        v.minimapX,
-		MinimapY:        v.minimapY,
-		FPS:             int(math.Round(ebiten.ActualFPS())),
+		CursorOnUI:        pointerCaptured,
+		PrimaryPressed:    inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		RotateLeft:        inpututil.IsKeyJustPressed(ebiten.KeyQ),
+		RotateRight:       inpututil.IsKeyJustPressed(ebiten.KeyE),
+		Cancel:            inpututil.IsKeyJustPressed(ebiten.KeyEscape),
+		SelectRoad:        inpututil.IsKeyJustPressed(ebiten.Key6),
+		SelectDelete:      inpututil.IsKeyJustPressed(ebiten.KeyDelete) || inpututil.IsKeyJustPressed(ebiten.KeyBackspace),
+		ToggleResources:   inpututil.IsKeyJustPressed(ebiten.KeyR),
+		ToggleDebug:       inpututil.IsKeyJustPressed(ebiten.KeyO),
+		ResetCamera:       v.resetRequested,
+		MinimapClicked:    v.minimapClicked,
+		MinimapX:          v.minimapX,
+		MinimapY:          v.minimapY,
+		ToggleBuildMenu:   v.imguiViewport.ToggleBuildMenu,
+		SelectCategory:    v.imguiViewport.SelectCategory,
+		CategoryID:        v.imguiViewport.CategoryID,
+		SelectBuilding:    v.imguiViewport.SelectBuilding,
+		BuildingID:        v.imguiViewport.BuildingID,
+		SelectDemolition:  v.imguiViewport.SelectDemolition,
+		PreviousBuildPage: v.imguiViewport.PreviousBuildPage,
+		NextBuildPage:     v.imguiViewport.NextBuildPage,
+		FPS:               int(math.Round(ebiten.ActualFPS())),
 	}
 	v.resetRequested = false
 	v.minimapClicked = false
@@ -238,12 +249,21 @@ func (v *gameViewport) input() appcore.Input {
 		input.PanY++
 	}
 	v.applyDrag(&input, cursorX, cursorY)
-	input.BuildType, input.SelectBuild = ebitenBuildHotkey()
+	if categoryID, buildingID, ok := ebitenBuildHotkey(); ok {
+		if !v.app.BuildMenuActive() {
+			input.ToggleBuildMenu = true
+		}
+		input.SelectCategory = true
+		input.CategoryID = categoryID
+		input.SelectBuilding = true
+		input.BuildingID = buildingID
+	}
 	return input
 }
 
 func (v *gameViewport) applyDrag(input *appcore.Input, cursorX, cursorY float64) {
-	down := ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle) || ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight)
+	down := ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle) ||
+		(!v.app.BuildMenuActive() && ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight))
 	if !down {
 		v.dragging = false
 		return
@@ -273,26 +293,27 @@ func viewportPoint(mouseX, mouseY float64, viewport imguiview.State, renderWidth
 	return x, y
 }
 
-func ebitenBuildHotkey() (core.BuildingType, bool) {
+func ebitenBuildHotkey() (buildingcatalog.CategoryID, buildingcatalog.BuildingID, bool) {
 	keys := []struct {
-		key          ebiten.Key
-		buildingType core.BuildingType
+		key        ebiten.Key
+		categoryID buildingcatalog.CategoryID
+		buildingID buildingcatalog.BuildingID
 	}{
-		{ebiten.Key1, core.House},
-		{ebiten.Key2, core.Woodcutter},
-		{ebiten.Key3, core.Farm},
-		{ebiten.Key4, core.Field},
-		{ebiten.Key5, core.Tree},
-		{ebiten.Key7, core.Harbor},
-		{ebiten.Key8, core.Marketplace},
-		{ebiten.Key9, core.FisherHut},
+		{ebiten.Key1, buildingcatalog.CategoryPublic, buildingcatalog.BuildingResidence},
+		{ebiten.Key2, buildingcatalog.CategoryAgriculture, buildingcatalog.BuildingForester},
+		{ebiten.Key3, buildingcatalog.CategoryAgriculture, buildingcatalog.BuildingGrainFarm},
+		{ebiten.Key4, buildingcatalog.CategoryAgriculture, buildingcatalog.BuildingGrainField},
+		{ebiten.Key5, buildingcatalog.CategoryAgriculture, buildingcatalog.BuildingTreeField},
+		{ebiten.Key7, buildingcatalog.CategoryHarbor, buildingcatalog.BuildingWarehouse},
+		{ebiten.Key8, buildingcatalog.CategoryPublic, buildingcatalog.BuildingMarketplace},
+		{ebiten.Key9, buildingcatalog.CategoryHarbor, buildingcatalog.BuildingFisherHut},
 	}
 	for _, candidate := range keys {
 		if inpututil.IsKeyJustPressed(candidate.key) {
-			return candidate.buildingType, true
+			return candidate.categoryID, candidate.buildingID, true
 		}
 	}
-	return 0, false
+	return "", "", false
 }
 
 func imageDimension(value float32) int {

@@ -1,27 +1,44 @@
 package imgui
 
-import "github.com/AllenDang/cimgui-go/imgui"
+import (
+	"github.com/AllenDang/cimgui-go/imgui"
+
+	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
+	"github.com/siredmar/mdcii-engine/internal/localization"
+	"github.com/siredmar/mdcii-engine/internal/ui/buildmenu"
+)
 
 type Frame struct {
-	Texture        imgui.TextureRef
-	MinimapTexture imgui.TextureRef
-	HasMinimap     bool
-	FlipV          bool
-	Shell          bool
-	Scale          float32
-	StatusText     string
-	OnReset        func()
+	Texture         imgui.TextureRef
+	MinimapTexture  imgui.TextureRef
+	HasMinimap      bool
+	FlipV           bool
+	Shell           bool
+	Scale           float32
+	StatusText      string
+	Texts           localization.Catalog
+	BuildMenuActive bool
+	BuildMenu       buildmenu.View
+	OnReset         func()
 }
 
 type State struct {
-	ImagePos        imgui.Vec2
-	ImageSize       imgui.Vec2
-	Hovered         bool
-	Active          bool
-	ControlsHovered bool
-	MinimapClicked  bool
-	MinimapX        float32
-	MinimapY        float32
+	ImagePos          imgui.Vec2
+	ImageSize         imgui.Vec2
+	Hovered           bool
+	Active            bool
+	ControlsHovered   bool
+	MinimapClicked    bool
+	MinimapX          float32
+	MinimapY          float32
+	ToggleBuildMenu   bool
+	SelectCategory    bool
+	CategoryID        buildingcatalog.CategoryID
+	SelectBuilding    bool
+	BuildingID        buildingcatalog.BuildingID
+	SelectDemolition  bool
+	PreviousBuildPage bool
+	NextBuildPage     bool
 }
 
 func Draw(frame Frame) State {
@@ -78,10 +95,10 @@ func drawFullscreen(frame Frame) State {
 		imgui.CondAlways,
 		imgui.NewVec2(0, 0),
 	)
-	if imgui.Begin("ImGui controls") {
+	if imgui.Begin(frame.Texts.Menus.Main.Text + "##controls") {
 		state.ControlsHovered = imgui.IsWindowHovered()
-		imgui.TextUnformatted("mdcii rendered inside ImGui")
-		if frame.OnReset != nil && imgui.ButtonV("Reset camera", imgui.NewVec2(120, 28)) {
+		reset := frame.Texts.Common.Actions["reset_camera"]
+		if frame.OnReset != nil && imgui.ButtonV(reset.Text+"##reset", imgui.NewVec2(120, 28)) {
 			frame.OnReset()
 		}
 	}
@@ -145,7 +162,7 @@ func drawShell(frame Frame) State {
 
 		padding := shellPadding * layout.Scale
 		imgui.SetCursorPos(imgui.NewVec2(layout.Sidebar.X+padding, 14*layout.Scale))
-		imgui.TextUnformatted("CITY COMMAND")
+		imgui.TextUnformatted(frame.Texts.Menus.Main.Text)
 		imgui.SetCursorPos(imgui.NewVec2(layout.Map.X, layout.Map.Y))
 		if frame.HasMinimap {
 			imgui.ImageV(frame.MinimapTexture, imgui.NewVec2(layout.Map.Width, layout.Map.Height), imgui.NewVec2(0, 0), imgui.NewVec2(1, 1))
@@ -177,24 +194,45 @@ func drawShell(frame Frame) State {
 		imgui.PushStyleColorVec4(imgui.ColButton, imgui.NewVec4(0.30, 0.26, 0.18, 1))
 		imgui.PushStyleColorVec4(imgui.ColButtonHovered, imgui.NewVec4(0.42, 0.34, 0.20, 1))
 		imgui.PushStyleColorVec4(imgui.ColButtonActive, imgui.NewVec4(0.56, 0.42, 0.21, 1))
-		for index, label := range []string{"Build", "Trade", "Fleet", "People", "Ledger", "Options"} {
+		mainActions := []localization.Entry{
+			frame.Texts.Menus.Main.Actions["build"],
+			frame.Texts.Menus.Main.Actions["trade"],
+			frame.Texts.Menus.Main.Actions["fleet"],
+			frame.Texts.Menus.Main.Actions["people"],
+			frame.Texts.Menus.Main.Actions["ledger"],
+			frame.Texts.Menus.Main.Actions["options"],
+		}
+		for index, action := range mainActions {
 			column := float32(index % 2)
 			row := float32(index / 2)
 			imgui.SetCursorPos(imgui.NewVec2(
 				layout.Sidebar.X+padding+column*(buttonWidth+buttonGap),
 				buttonTop+row*(buttonHeight+buttonGap),
 			))
-			imgui.ButtonV(label, imgui.NewVec2(buttonWidth, buttonHeight))
+			if index == 0 && frame.BuildMenuActive {
+				imgui.PushStyleColorVec4(imgui.ColButton, imgui.NewVec4(0.56, 0.42, 0.21, 1))
+			}
+			clicked := imgui.ButtonV(action.Text+"##main-"+action.Kind, imgui.NewVec2(buttonWidth, buttonHeight))
+			if index == 0 && frame.BuildMenuActive {
+				imgui.PopStyleColor()
+			}
+			if index == 0 && clicked {
+				state.ToggleBuildMenu = true
+			}
 		}
 		imgui.SetCursorPos(imgui.NewVec2(layout.Sidebar.X+padding, buttonTop+3*(buttonHeight+buttonGap)+4*layout.Scale))
-		if imgui.ButtonV("Reset camera", imgui.NewVec2(layout.Sidebar.Width-2*padding, buttonHeight)) && frame.OnReset != nil {
+		reset := frame.Texts.Common.Actions["reset_camera"]
+		if imgui.ButtonV(reset.Text+"##reset", imgui.NewVec2(layout.Sidebar.Width-2*padding, buttonHeight)) && frame.OnReset != nil {
 			frame.OnReset()
 		}
 		imgui.PopStyleColorV(3)
+		if frame.BuildMenuActive {
+			drawBuildMenu(layout, frame.BuildMenu, &state, drawList)
+		}
 
 		statusText := frame.StatusText
 		if statusText == "" {
-			statusText = "Ready"
+			statusText = frame.Texts.Status.Ready.Text
 		}
 		textSize := imgui.CalcTextSize(statusText)
 		imgui.SetCursorPos(imgui.NewVec2(

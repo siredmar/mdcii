@@ -17,6 +17,7 @@ func main() {
 	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile while the renderer loop runs")
 	cpuProfileDelay := flag.Duration("cpuprofile-delay", 0, "delay CPU profiling until renderer warmup completes")
 	renderer := flag.String("renderer", "raylib", "renderer selected at build time")
+	language := flag.String("language", "en", "display language: en or de")
 	tilesetFlag := flag.String("tileset", "gfx", "tileset / zoom level: gfx (large 64x32), mgfx (medium 32x16), sgfx (small 16x8)")
 	flag.Parse()
 
@@ -35,6 +36,7 @@ func main() {
 		Tileset:                tileset,
 		CPUProfile:             *cpuProfile,
 		CPUProfileDelay:        *cpuProfileDelay,
+		Language:               *language,
 	}); err != nil {
 		log.Fatal(err)
 	}

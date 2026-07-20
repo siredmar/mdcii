@@ -12,7 +12,7 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
-	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	raylibbackend "github.com/siredmar/mdcii-engine/internal/render/raylib"
 	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
@@ -96,13 +96,16 @@ func Run(opts Options) error {
 	})
 	uiBackend.Run(func() {
 		state := imguiview.Draw(imguiview.Frame{
-			Texture:        runtime.imguiTexture,
-			MinimapTexture: runtime.minimapImguiTexture,
-			HasMinimap:     runtime.hasMinimapImguiTexture,
-			FlipV:          true,
-			Shell:          true,
-			Scale:          1,
-			StatusText:     runtime.core.StatusText() + "  |  Raylib renderer",
+			Texture:         runtime.imguiTexture,
+			MinimapTexture:  runtime.minimapImguiTexture,
+			HasMinimap:      runtime.hasMinimapImguiTexture,
+			FlipV:           true,
+			Shell:           true,
+			Scale:           1,
+			StatusText:      runtime.core.StatusText(),
+			Texts:           runtime.core.Texts(),
+			BuildMenuActive: runtime.core.BuildMenuActive(),
+			BuildMenu:       runtime.core.BuildMenuView(),
 			OnReset: func() {
 				runtime.pendingReset = true
 			},
@@ -126,7 +129,7 @@ func (a *adapter) pollInput() appcore.Input {
 		wheelY:          float64(rl.GetMouseWheelMove()),
 		dragX:           float64(delta.X),
 		dragY:           float64(delta.Y),
-		dragging:        rl.IsMouseButtonDown(rl.MouseButtonMiddle) || rl.IsMouseButtonDown(rl.MouseButtonRight),
+		dragging:        rl.IsMouseButtonDown(rl.MouseButtonMiddle) || (!a.core.BuildMenuActive() && rl.IsMouseButtonDown(rl.MouseButtonRight)),
 		primaryPressed:  rl.IsMouseButtonPressed(rl.MouseButtonLeft),
 		panLeft:         rl.IsKeyDown(rl.KeyA) || rl.IsKeyDown(rl.KeyLeft),
 		panRight:        rl.IsKeyDown(rl.KeyD) || rl.IsKeyDown(rl.KeyRight),
@@ -143,6 +146,7 @@ func (a *adapter) pollInput() appcore.Input {
 		minimapX:        a.pendingMinimapX,
 		minimapY:        a.pendingMinimapY,
 		fps:             int(rl.GetFPS()),
+		buildMenuActive: a.core.BuildMenuActive(),
 		buildKeys: [9]bool{
 			rl.IsKeyPressed(rl.KeyOne),
 			rl.IsKeyPressed(rl.KeyTwo),
@@ -185,6 +189,7 @@ type nativeInput struct {
 	minimapY        float32
 	fps             int
 	buildKeys       [9]bool
+	buildMenuActive bool
 }
 
 // translateInput is deliberately pure so native input semantics can be tested
@@ -196,22 +201,30 @@ func translateInput(native nativeInput, viewport imguiview.State, renderWidth, r
 		cursorY = (native.mouseY - float64(viewport.ImagePos.Y)) * float64(renderHeight) / float64(viewport.ImageSize.Y)
 	}
 	input := appcore.Input{
-		CursorX:         cursorX,
-		CursorY:         cursorY,
-		CursorOnUI:      !viewport.Hovered || viewport.ControlsHovered,
-		WheelY:          native.wheelY,
-		PrimaryPressed:  native.primaryPressed,
-		RotateLeft:      native.rotateLeft,
-		RotateRight:     native.rotateRight,
-		Cancel:          native.cancel,
-		SelectDelete:    native.deleteMode,
-		ToggleResources: native.toggleResources,
-		ToggleDebug:     native.toggleDebug,
-		ResetCamera:     native.resetCamera,
-		MinimapClicked:  native.minimapClicked,
-		MinimapX:        native.minimapX,
-		MinimapY:        native.minimapY,
-		FPS:             native.fps,
+		CursorX:           cursorX,
+		CursorY:           cursorY,
+		CursorOnUI:        !viewport.Hovered || viewport.ControlsHovered,
+		WheelY:            native.wheelY,
+		PrimaryPressed:    native.primaryPressed,
+		RotateLeft:        native.rotateLeft,
+		RotateRight:       native.rotateRight,
+		Cancel:            native.cancel,
+		SelectDelete:      native.deleteMode,
+		ToggleResources:   native.toggleResources,
+		ToggleDebug:       native.toggleDebug,
+		ResetCamera:       native.resetCamera,
+		MinimapClicked:    native.minimapClicked,
+		MinimapX:          native.minimapX,
+		MinimapY:          native.minimapY,
+		ToggleBuildMenu:   viewport.ToggleBuildMenu,
+		SelectCategory:    viewport.SelectCategory,
+		CategoryID:        viewport.CategoryID,
+		SelectBuilding:    viewport.SelectBuilding,
+		BuildingID:        viewport.BuildingID,
+		SelectDemolition:  viewport.SelectDemolition,
+		PreviousBuildPage: viewport.PreviousBuildPage,
+		NextBuildPage:     viewport.NextBuildPage,
+		FPS:               native.fps,
 	}
 	if native.panLeft {
 		input.PanX--
@@ -233,29 +246,31 @@ func translateInput(native nativeInput, viewport imguiview.State, renderWidth, r
 		}
 	}
 
-	buildingTypes := [9]core.BuildingType{
-		core.House,
-		core.Woodcutter,
-		core.Farm,
-		core.Field,
-		core.Tree,
-		core.Road,
-		core.Harbor,
-		core.Marketplace,
-		core.FisherHut,
+	buildings := [9]struct {
+		category buildingcatalog.CategoryID
+		building buildingcatalog.BuildingID
+	}{
+		{buildingcatalog.CategoryPublic, buildingcatalog.BuildingResidence},
+		{buildingcatalog.CategoryAgriculture, buildingcatalog.BuildingForester},
+		{buildingcatalog.CategoryAgriculture, buildingcatalog.BuildingGrainFarm},
+		{buildingcatalog.CategoryAgriculture, buildingcatalog.BuildingGrainField},
+		{buildingcatalog.CategoryAgriculture, buildingcatalog.BuildingTreeField},
+		{buildingcatalog.CategoryStreets, buildingcatalog.BuildingDirtRoad},
+		{buildingcatalog.CategoryHarbor, buildingcatalog.BuildingWarehouse},
+		{buildingcatalog.CategoryPublic, buildingcatalog.BuildingMarketplace},
+		{buildingcatalog.CategoryHarbor, buildingcatalog.BuildingFisherHut},
 	}
 	for index, pressed := range native.buildKeys {
 		if !pressed {
 			continue
 		}
-		if index == 5 {
-			input.SelectRoad = true
-			input.SelectBuild = false
-			continue
+		if !native.buildMenuActive {
+			input.ToggleBuildMenu = true
 		}
-		input.SelectBuild = true
-		input.SelectRoad = false
-		input.BuildType = buildingTypes[index]
+		input.SelectCategory = true
+		input.CategoryID = buildings[index].category
+		input.SelectBuilding = true
+		input.BuildingID = buildings[index].building
 	}
 	return input
 }

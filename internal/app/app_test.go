@@ -119,6 +119,12 @@ func TestBuildMenuEscapeCollapsesPaletteBeforeClosingContext(t *testing.T) {
 	}
 }
 
+func TestNewRejectsUnsupportedLanguageBeforeLoadingAssets(t *testing.T) {
+	if _, err := New(Options{Language: "fr"}); err == nil {
+		t.Fatal("unsupported language should fail")
+	}
+}
+
 func TestDragUsesPhysicalRenderPixelsAtHiDPI(t *testing.T) {
 	application := testApp(30, 30)
 	application.Resize(1920, 1080, 2)

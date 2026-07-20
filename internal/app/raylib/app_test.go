@@ -7,7 +7,7 @@ import (
 
 	"github.com/AllenDang/cimgui-go/imgui"
 
-	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
 )
 
@@ -40,8 +40,9 @@ func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
 	if !input.PrimaryPressed || !input.RotateLeft || !input.ToggleDebug || input.FPS != 60 {
 		t.Fatalf("button mapping incomplete: %+v", input)
 	}
-	if !input.SelectBuild || input.BuildType != core.House {
-		t.Fatalf("build mapping = %v/%v, want house", input.SelectBuild, input.BuildType)
+	if !input.ToggleBuildMenu || !input.SelectCategory || input.CategoryID != buildingcatalog.CategoryPublic ||
+		!input.SelectBuilding || input.BuildingID != buildingcatalog.BuildingResidence {
+		t.Fatalf("build mapping = %+v, want residence", input)
 	}
 	if !input.ResetCamera || !input.MinimapClicked || input.MinimapX != 0.25 || input.MinimapY != 0.75 {
 		t.Fatalf("shell action mapping incomplete: %+v", input)
@@ -52,8 +53,8 @@ func TestTranslateInputKeepsRaylibHotkeyOrder(t *testing.T) {
 	native := nativeInput{}
 	native.buildKeys[5] = true
 	input := translateInput(native, imguiview.State{}, 100, 100)
-	if !input.SelectRoad || input.SelectBuild {
-		t.Fatalf("road key mapping = build:%v road:%v", input.SelectBuild, input.SelectRoad)
+	if !input.SelectBuilding || input.CategoryID != buildingcatalog.CategoryStreets || input.BuildingID != buildingcatalog.BuildingDirtRoad {
+		t.Fatalf("road key mapping = %+v", input)
 	}
 	if !input.CursorOnUI {
 		t.Fatal("non-hovered viewport should capture input as UI")
@@ -61,7 +62,7 @@ func TestTranslateInputKeepsRaylibHotkeyOrder(t *testing.T) {
 
 	native.buildKeys[8] = true
 	input = translateInput(native, imguiview.State{}, 100, 100)
-	if input.SelectRoad || !input.SelectBuild || input.BuildType != core.FisherHut {
+	if !input.SelectBuilding || input.CategoryID != buildingcatalog.CategoryHarbor || input.BuildingID != buildingcatalog.BuildingFisherHut {
 		t.Fatalf("later fisher key should win: %+v", input)
 	}
 }
@@ -70,6 +71,24 @@ func TestTranslateInputCapturesShellControls(t *testing.T) {
 	input := translateInput(nativeInput{}, imguiview.State{Hovered: true, ControlsHovered: true}, 100, 100)
 	if !input.CursorOnUI {
 		t.Fatal("shell controls did not capture pointer")
+	}
+}
+
+func TestTranslateInputCarriesBuildMenuActions(t *testing.T) {
+	viewport := imguiview.State{
+		ToggleBuildMenu:  true,
+		SelectCategory:   true,
+		CategoryID:       buildingcatalog.CategoryMining,
+		SelectBuilding:   true,
+		BuildingID:       buildingcatalog.BuildingGoldMine,
+		NextBuildPage:    true,
+		SelectDemolition: true,
+	}
+	input := translateInput(nativeInput{}, viewport, 100, 100)
+	if !input.ToggleBuildMenu || !input.SelectCategory || input.CategoryID != buildingcatalog.CategoryMining ||
+		!input.SelectBuilding || input.BuildingID != buildingcatalog.BuildingGoldMine ||
+		!input.NextBuildPage || !input.SelectDemolition {
+		t.Fatalf("build-menu actions = %+v", input)
 	}
 }
 

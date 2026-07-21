@@ -14,6 +14,8 @@ import (
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
+const implicitGrassCODID = 0
+
 type Options struct {
 	GameDir string
 	GamPath string
@@ -302,20 +304,37 @@ func newMapForIslands(islands []*chunks.Island5) *mapgen.GameMap {
 }
 
 func copyIslandTiles(m *mapgen.GameMap, island *chunks.Island5, buildingCatalog *buildingscod.Buildings) {
+	// INSELHAUS is sparse: an empty field means ordinary grass, not water.
+	// Explicit terrain objects below replace that implicit island surface.
 	for y := 0; y < island.Height; y++ {
 		for x := 0; x < island.Width; x++ {
-			field := island.Layers.Top.Get(x, y)
+			wx, wy := island.Posx+x, island.Posy+y
+			if m.InBounds(wx, wy) {
+				m.SetTile(wx, wy, mapgen.TileGrass)
+			}
+		}
+	}
+
+	buildingMask := overlayBuildingMask(island, buildingCatalog)
+	for y := 0; y < island.Height; y++ {
+		for x := 0; x < island.Width; x++ {
+			field := island.BaseField(x, y)
 			if field.Id == 0xFFFF {
 				continue
 			}
-			wx, wy := island.Posx+x, island.Posy+y
-			if !m.InBounds(wx, wy) {
-				continue
-			}
 			if codBuilding, err := buildingCatalog.GetBuilding(field.Id); err == nil {
-				m.SetTile(wx, wy, tileTypeForKind(codBuilding.Kind))
+				width, height := positiveSize(codBuilding.Size.W, codBuilding.Size.H)
+				drawW, drawH := game.RotatedFootprint(width, height, field.Orientation%4)
+				setIslandTerrainFootprint(m, island, x, y, drawW, drawH, tileTypeForKind(codBuilding.Kind))
 			} else {
-				m.SetTile(wx, wy, mapgen.TileGrass)
+				setIslandTerrainFootprint(m, island, x, y, 1, 1, mapgen.TileGrass)
+			}
+		}
+	}
+	for y := range buildingMask {
+		for x, covered := range buildingMask[y] {
+			if covered && m.GetTile(island.Posx+x, island.Posy+y) == mapgen.TileForest {
+				m.SetTile(island.Posx+x, island.Posy+y, mapgen.TileGrass)
 			}
 		}
 	}
@@ -323,105 +342,183 @@ func copyIslandTiles(m *mapgen.GameMap, island *chunks.Island5, buildingCatalog 
 
 func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingCatalog *buildingscod.Buildings) {
 	claimedDeposits := make(map[int]bool)
+	buildingMask := overlayBuildingMask(island, buildingCatalog)
 	for y := 0; y < island.Height; y++ {
 		for x := 0; x < island.Width; x++ {
-			field := island.Layers.Top.Get(x, y)
-			if field.Id == 0xFFFF {
+			if !island.HasSeparatedLayers() {
+				spawnIslandFieldVisual(state, island, buildingCatalog, island.BaseField(x, y), x, y, claimedDeposits)
+				continue
+			}
+
+			base := island.BaseField(x, y)
+			overlay, hasOverlay := island.OverlayField(x, y)
+			if buildingMask[y][x] && baseNeedsImplicitGrass(base, buildingCatalog) {
+				spawnIslandFieldVisual(state, island, buildingCatalog, chunks.Field{Id: implicitGrassCODID, Posx: x, Posy: y}, x, y, claimedDeposits)
+			}
+			if base.Id != 0xFFFF && ((!hasOverlay && !buildingMask[y][x]) || retainBaseVisual(base, buildingMask[y][x], buildingCatalog)) {
+				spawnIslandFieldVisual(state, island, buildingCatalog, base, x, y, claimedDeposits)
+			}
+			if hasOverlay {
+				spawnIslandFieldVisual(state, island, buildingCatalog, overlay, x, y, claimedDeposits)
+			}
+		}
+	}
+}
+
+func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, buildingCatalog *buildingscod.Buildings, field chunks.Field, x, y int, claimedDeposits map[int]bool) {
+	if field.Id == 0xFFFF {
+		return
+	}
+	codBuilding, err := buildingCatalog.GetBuilding(field.Id)
+	if err != nil {
+		return
+	}
+
+	wx, wy := island.Posx+x, island.Posy+y
+	width, height := positiveSize(codBuilding.Size.W, codBuilding.Size.H)
+	rot := field.Orientation % 4
+	drawW, drawH := game.RotatedFootprint(width, height, rot)
+	anchorX, anchorY := layout.AnchorTileOffset(width, height, rot)
+	islandID := 0
+	if state.Map.InBounds(wx, wy) {
+		islandID = state.IslandIDs[wy][wx]
+	}
+
+	buildingResource, production := originalResourceComponents(codBuilding)
+	if production != nil && production.DepositResource != "" {
+		production.DepositRemaining = originalDepositStock(island, x, y, claimedDeposits)
+	}
+
+	// A growing raw-growth crop tile carries no crop identity of its
+	// own; its ripe partner at CODID+1 does. Adopt the ripe crop's
+	// ware/raw-material so the tile is typed as farmland, not wood,
+	// while keeping the growing building's graphic and animation.
+	produces := originalWareName(codBuilding.HouseProduction.Ware)
+	rawMaterial := originalRawMaterialName(codBuilding.HouseProduction.Rohstoff)
+	if ripe := resolveGrowingCropCODBuilding(buildingCatalog, codBuilding); ripe != nil {
+		if r := originalRawMaterialName(ripe.HouseProduction.Rohstoff); r != "" {
+			rawMaterial = r
+		}
+		if w := originalWareName(ripe.HouseProduction.Ware); w != "" {
+			produces = w // e.g. Grain / Cotton / TobaccoPlant
+			if rawMaterial == "" {
+				rawMaterial = w
+			}
+		}
+	}
+	buildingType := core.BuildingTypeForCODID(codBuilding.Id)
+	isRoad := codBuilding.Kind.IsRoad()
+	components := []any{
+		game.PositionComp{X: wx, Y: wy},
+		game.BuildingComp{
+			Type:     buildingType,
+			Width:    drawW,
+			Height:   drawH,
+			Rotation: rot,
+			Built:    true,
+		},
+		game.BuildingVisualComp{
+			AtlasID:                field.Id,
+			AnimationFrame:         field.AnimationCount,
+			AnimationFrameDuration: importedVisualAnimationFrameDuration(codBuilding.AnimationTime),
+			AnchorOffsetX:          anchorX,
+			AnchorOffsetY:          anchorY,
+			DrawOffsetY:            importedVisualDrawOffsetY(codBuilding.PositionOffset),
+			HasAnchorOffset:        true,
+		},
+		game.IslandComp{IslandID: islandID},
+		game.OriginalBuildingComp{
+			CODID:          codBuilding.Id,
+			Kind:           codBuilding.Kind.String(),
+			BuildSample:    string(codBuilding.BuildSample),
+			ProductionKind: string(codBuilding.HouseProduction.Kind),
+			Produces:       produces,
+			RawMaterial:    rawMaterial,
+			AnimationSteps: codBuilding.AnimationAmount,
+		},
+	}
+	if buildingResource != nil {
+		components = append(components, *buildingResource)
+	}
+	if production != nil {
+		components = append(components, *production)
+	}
+	if importedVisualAnimates(codBuilding) && production == nil {
+		components = append(components, game.BuildingAnimationComp{})
+	}
+	if isRoad {
+		// Imported roads must participate in pathfinding just like
+		// player-placed ones. Connection flags are recomputed after
+		// import via RebuildRoadIndex/RefreshRoadConnections.
+		components = append(components, game.RoadComp{})
+	}
+	if !importedVisualBlocksBuild(codBuilding.Kind) {
+		components = append(components, game.NonBlockingComp{})
+	}
+	id := state.World.Spawn(components...)
+	if providerType, ok := originalCapacityProviderType(codBuilding); ok {
+		state.ConfigureCapacityProviderBuilding(id, islandID, wx, wy, drawW, drawH, providerType, codBuilding.HouseProduction.Radius)
+	} else if !isRoad && codBuilding.HouseProduction.Radius > 0 {
+		// Every imported building projects its own COD coverage radius.
+		// Hubs get their BuildRangeComp above.
+		state.World.Set(id, game.NewBuildRangeComp(codBuilding.HouseProduction.Radius, wx, wy, drawW, drawH))
+	}
+}
+
+func overlayBuildingMask(island *chunks.Island5, buildingCatalog *buildingscod.Buildings) [][]bool {
+	mask := make([][]bool, island.Height)
+	for y := range mask {
+		mask[y] = make([]bool, island.Width)
+	}
+	if !island.HasSeparatedLayers() {
+		return mask
+	}
+	for y := 0; y < island.Height; y++ {
+		for x := 0; x < island.Width; x++ {
+			field, ok := island.OverlayField(x, y)
+			if !ok {
 				continue
 			}
 			codBuilding, err := buildingCatalog.GetBuilding(field.Id)
-			if err != nil {
+			if err != nil || !codBuilding.Kind.IsBuilding() {
 				continue
 			}
-
-			wx, wy := island.Posx+x, island.Posy+y
 			width, height := positiveSize(codBuilding.Size.W, codBuilding.Size.H)
-			rot := field.Orientation % 4
-			drawW, drawH := game.RotatedFootprint(width, height, rot)
-			anchorX, anchorY := layout.AnchorTileOffset(width, height, rot)
-			islandID := 0
-			if state.Map.InBounds(wx, wy) {
-				islandID = state.IslandIDs[wy][wx]
-			}
-
-			buildingResource, production := originalResourceComponents(codBuilding)
-			if production != nil && production.DepositResource != "" {
-				production.DepositRemaining = originalDepositStock(island, x, y, claimedDeposits)
-			}
-
-			// A growing raw-growth crop tile carries no crop identity of its
-			// own; its ripe partner at CODID+1 does. Adopt the ripe crop's
-			// ware/raw-material so the tile is typed as farmland, not wood,
-			// while keeping the growing building's graphic and animation.
-			produces := originalWareName(codBuilding.HouseProduction.Ware)
-			rawMaterial := originalRawMaterialName(codBuilding.HouseProduction.Rohstoff)
-			if ripe := resolveGrowingCropCODBuilding(buildingCatalog, codBuilding); ripe != nil {
-				if r := originalRawMaterialName(ripe.HouseProduction.Rohstoff); r != "" {
-					rawMaterial = r
-				}
-				if w := originalWareName(ripe.HouseProduction.Ware); w != "" {
-					produces = w // e.g. Grain / Cotton / TobaccoPlant
-					if rawMaterial == "" {
-						rawMaterial = w
+			drawW, drawH := game.RotatedFootprint(width, height, field.Orientation%4)
+			for dy := 0; dy < drawH; dy++ {
+				for dx := 0; dx < drawW; dx++ {
+					if x+dx >= 0 && x+dx < island.Width && y+dy >= 0 && y+dy < island.Height {
+						mask[y+dy][x+dx] = true
 					}
 				}
 			}
-			buildingType := core.BuildingTypeForCODID(codBuilding.Id)
-			isRoad := codBuilding.Kind.IsRoad()
-			components := []any{
-				game.PositionComp{X: wx, Y: wy},
-				game.BuildingComp{
-					Type:     buildingType,
-					Width:    drawW,
-					Height:   drawH,
-					Rotation: rot,
-					Built:    true,
-				},
-				game.BuildingVisualComp{
-					AtlasID:                field.Id,
-					AnimationFrame:         field.AnimationCount,
-					AnimationFrameDuration: importedVisualAnimationFrameDuration(codBuilding.AnimationTime),
-					AnchorOffsetX:          anchorX,
-					AnchorOffsetY:          anchorY,
-					DrawOffsetY:            importedVisualDrawOffsetY(codBuilding.PositionOffset),
-					HasAnchorOffset:        true,
-				},
-				game.IslandComp{IslandID: islandID},
-				game.OriginalBuildingComp{
-					CODID:          codBuilding.Id,
-					Kind:           codBuilding.Kind.String(),
-					BuildSample:    string(codBuilding.BuildSample),
-					ProductionKind: string(codBuilding.HouseProduction.Kind),
-					Produces:       produces,
-					RawMaterial:    rawMaterial,
-					AnimationSteps: codBuilding.AnimationAmount,
-				},
-			}
-			if buildingResource != nil {
-				components = append(components, *buildingResource)
-			}
-			if production != nil {
-				components = append(components, *production)
-			}
-			if importedVisualAnimates(codBuilding) && production == nil {
-				components = append(components, game.BuildingAnimationComp{})
-			}
-			if isRoad {
-				// Imported roads must participate in pathfinding just like
-				// player-placed ones. Connection flags are recomputed after
-				// import via RebuildRoadIndex/RefreshRoadConnections.
-				components = append(components, game.RoadComp{})
-			}
-			if !importedVisualBlocksBuild(codBuilding.Kind) {
-				components = append(components, game.NonBlockingComp{})
-			}
-			id := state.World.Spawn(components...)
-			if providerType, ok := originalCapacityProviderType(codBuilding); ok {
-				state.ConfigureCapacityProviderBuilding(id, islandID, wx, wy, drawW, drawH, providerType, codBuilding.HouseProduction.Radius)
-			} else if !isRoad && codBuilding.HouseProduction.Radius > 0 {
-				// Every imported building projects its own COD coverage radius.
-				// Hubs get their BuildRangeComp above.
-				state.World.Set(id, game.NewBuildRangeComp(codBuilding.HouseProduction.Radius, wx, wy, drawW, drawH))
+		}
+	}
+	return mask
+}
+
+func retainBaseVisual(field chunks.Field, coveredByBuilding bool, buildingCatalog *buildingscod.Buildings) bool {
+	if !coveredByBuilding {
+		return false
+	}
+	codBuilding, err := buildingCatalog.GetBuilding(field.Id)
+	return err == nil && (codBuilding.Kind.IsGround() || codBuilding.Kind.IsWater())
+}
+
+func baseNeedsImplicitGrass(field chunks.Field, buildingCatalog *buildingscod.Buildings) bool {
+	if field.Id == 0xFFFF {
+		return true
+	}
+	codBuilding, err := buildingCatalog.GetBuilding(field.Id)
+	return err != nil || (!codBuilding.Kind.IsGround() && !codBuilding.Kind.IsWater())
+}
+
+func setIslandTerrainFootprint(m *mapgen.GameMap, island *chunks.Island5, x, y, width, height int, tile mapgen.TileType) {
+	for dy := 0; dy < height; dy++ {
+		for dx := 0; dx < width; dx++ {
+			wx, wy := island.Posx+x+dx, island.Posy+y+dy
+			if m.InBounds(wx, wy) {
+				m.SetTile(wx, wy, tile)
 			}
 		}
 	}
@@ -737,6 +834,8 @@ func tileTypeForKind(kind buildingscod.Kind) mapgen.TileType {
 	switch {
 	case kind.IsWater():
 		return mapgen.TileWater
+	case kind.IsBeach():
+		return mapgen.TileSand
 	case kind.IsForrest():
 		return mapgen.TileForest
 	case kind.IsGround():

@@ -154,6 +154,125 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	}
 }
 
+func TestDeletingImportedBuildingsRevealsNaturalTerrainWithoutRestoringTrees(t *testing.T) {
+	size := chunks.IslandDimensions{Width: 5, Height: 1}
+	base := chunks.NewEmptyIslandHouse(size)
+	base.Fields[0] = chunks.Field{Id: 166, Posx: 0, Posy: 0}
+	base.Fields[2] = chunks.Field{Id: 170, Posx: 2, Posy: 0}
+	base.Fields[3] = chunks.Field{Id: 180, Posx: 3, Posy: 0}
+	base.Fields[4] = chunks.Field{Id: 700, Posx: 4, Posy: 0}
+	overlay := chunks.NewEmptyIslandHouse(size)
+	overlay.Fields[0] = chunks.Field{Id: 606, Posx: 0, Posy: 0}
+	overlay.Fields[2] = chunks.Field{Id: 1075, Posx: 2, Posy: 0}
+	overlay.Fields[3] = chunks.Field{Id: 2401, Posx: 3, Posy: 0}
+	overlay.Fields[4] = chunks.Field{Id: 607, Posx: 4, Posy: 0}
+
+	island := &chunks.Island5{}
+	island.Width = size.Width
+	island.Height = size.Height
+	island.Layers.Final = []*chunks.IslandHouse{base, overlay}
+	catalog := &buildingscod.Buildings{Buildings: map[int]*buildingscod.Building{
+		0:    {Id: 0, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		166:  {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		170:  {Id: 170, Kind: buildingscod.KindBeach, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		180:  {Id: 180, Kind: buildingscod.KindRock, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		700:  {Id: 700, Kind: buildingscod.KindForrest, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		606:  {Id: 606, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 2, H: 1}},
+		607:  {Id: 607, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		1075: {Id: 1075, Kind: buildingscod.KindBeachHouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+		2401: {Id: 2401, Kind: buildingscod.KindMine, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+	}}
+
+	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
+	for x, want := range []mapgen.TileType{mapgen.TileGrass, mapgen.TileGrass, mapgen.TileSand, mapgen.TileGrass, mapgen.TileGrass} {
+		if got := state.Map.GetTile(x, 0); got != want {
+			t.Fatalf("terrain at x=%d = %v, want %v", x, got, want)
+		}
+	}
+	for _, atlasID := range []int{166, 170, 180} {
+		id := entityForOriginalCODID(t, state, atlasID)
+		if _, ok := ecs.GetComponent[game.NonBlockingComp](state.World, id); !ok {
+			t.Fatalf("natural visual %d should be non-blocking", atlasID)
+		}
+	}
+	for _, id := range state.World.Query("game.BuildingVisualComp") {
+		vis, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
+		if ok && vis.AtlasID == 700 {
+			t.Fatal("tree hidden by an imported building must not be retained")
+		}
+	}
+	if got := countVisualsForAtlasID(state, implicitGrassCODID); got != 2 {
+		t.Fatalf("implicit grass visual count = %d, want 2 beneath empty/tree-covered footprint tiles", got)
+	}
+
+	for _, codID := range []int{606, 1075, 2401, 607} {
+		state.DeleteBuilding(entityForOriginalCODID(t, state, codID))
+	}
+
+	for x, want := range []mapgen.TileType{mapgen.TileGrass, mapgen.TileGrass, mapgen.TileSand, mapgen.TileGrass, mapgen.TileGrass} {
+		if got := state.Map.GetTile(x, 0); got != want {
+			t.Fatalf("terrain after demolition at x=%d = %v, want %v", x, got, want)
+		}
+	}
+	for _, atlasID := range []int{166, 170, 180} {
+		if id := entityForOriginalCODID(t, state, atlasID); !state.World.Alive(id) {
+			t.Fatalf("natural visual %d was removed with the building", atlasID)
+		}
+	}
+	for _, id := range state.World.Query("game.BuildingVisualComp") {
+		vis, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
+		if ok && vis.AtlasID == 700 {
+			t.Fatal("original tree reappeared after demolition")
+		}
+	}
+}
+
+func TestImplicitIslandGrassSurvivesRotatedBuildingDemolition(t *testing.T) {
+	for rot := 0; rot < 4; rot++ {
+		t.Run(rotation.IntToRotation(rot).String(), func(t *testing.T) {
+			size := chunks.IslandDimensions{Width: 5, Height: 5}
+			base := chunks.NewEmptyIslandHouse(size)
+			overlay := chunks.NewEmptyIslandHouse(size)
+			overlay.Fields[1*size.Width+1] = chunks.Field{Id: 606, Posx: 1, Posy: 1, Orientation: rot}
+
+			island := &chunks.Island5{}
+			island.Width = size.Width
+			island.Height = size.Height
+			island.Layers.Final = []*chunks.IslandHouse{base, overlay}
+			catalog := &buildingscod.Buildings{Buildings: map[int]*buildingscod.Building{
+				0:   {Id: 0, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
+				606: {Id: 606, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 2, H: 1}},
+			}}
+
+			state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
+			id := entityForOriginalCODID(t, state, 606)
+			state.DeleteBuilding(id)
+			if got := countVisualsForAtlasID(state, implicitGrassCODID); got != 2 {
+				t.Fatalf("implicit grass visual count after rotation %d demolition = %d, want 2", rot, got)
+			}
+
+			for y := 0; y < size.Height; y++ {
+				for x := 0; x < size.Width; x++ {
+					if got := state.Map.GetTile(x, y); got != mapgen.TileGrass {
+						t.Fatalf("implicit terrain at (%d,%d) after rotation %d demolition = %v, want grass", x, y, rot, got)
+					}
+				}
+			}
+		})
+	}
+}
+
+func countVisualsForAtlasID(state *game.GameState, atlasID int) int {
+	count := 0
+	for _, id := range state.World.Query("game.BuildingVisualComp") {
+		visual, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
+		if ok && visual.AtlasID == atlasID {
+			count++
+		}
+	}
+	return count
+}
+
 func TestRegisterCODBuildingTypesCreatesCoreTypePerCODID(t *testing.T) {
 	catalog := &buildingscod.Buildings{
 		BuildingsVector: []*buildingscod.Building{
@@ -737,6 +856,43 @@ func TestLoadGameStateFromInstalledAnnoSavegame(t *testing.T) {
 			}
 			assertImportedSavegameState(t, state, atlasObj)
 		})
+	}
+}
+
+func TestInstalledGame01NormalBuildingFootprintsAreLand(t *testing.T) {
+	const gameDir = "/home/armin/games/anno1602"
+	gamPath := filepath.Join(gameDir, "SAVEGAME", "game01.gam")
+	if _, err := os.Stat(gamPath); err != nil {
+		t.Skipf("game01.gam not available: %v", err)
+	}
+	state, err := LoadGameState(Options{GameDir: gameDir, GamPath: gamPath})
+	if err != nil {
+		t.Fatalf("load game01.gam: %v", err)
+	}
+
+	type sample struct {
+		codID, rotation, x, y int
+	}
+	water := make([]sample, 0)
+	for _, id := range state.World.Query("game.PositionComp", "game.BuildingComp", "game.OriginalBuildingComp") {
+		orig, _ := ecs.GetComponent[game.OriginalBuildingComp](state.World, id)
+		if orig.Kind != buildingscod.KindBuilding.String() {
+			continue
+		}
+		pos, _ := ecs.GetComponent[game.PositionComp](state.World, id)
+		building, _ := ecs.GetComponent[game.BuildingComp](state.World, id)
+		for dy := 0; dy < building.Height; dy++ {
+			for dx := 0; dx < building.Width; dx++ {
+				x, y := pos.X+dx, pos.Y+dy
+				if state.Map.GetTile(x, y) == mapgen.TileWater {
+					water = append(water, sample{codID: orig.CODID, rotation: building.Rotation, x: x, y: y})
+				}
+			}
+		}
+	}
+	if len(water) != 0 {
+		limit := min(len(water), 20)
+		t.Fatalf("normal building footprints contain %d water tiles; first %d: %+v", len(water), limit, water[:limit])
 	}
 }
 

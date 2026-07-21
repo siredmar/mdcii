@@ -136,15 +136,17 @@ func (a *App) appendEditPreview(overlay *render.Overlay) {
 	}
 
 	canPlace := a.state.CanPlaceBuilding(a.state.SelectedBuildingType, tx, ty)
-	r, g, b := previewColor(canPlace)
 	definition := core.BuildingDefs[a.state.SelectedBuildingType]
-	width, height := game.RotatedFootprint(definition.Width, definition.Height, a.state.BuildRotation)
-	footprint.Rect{X: tx, Y: ty, Width: width, Height: height}.Tiles(func(tile world.TileCoord) bool {
-		overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
-			TileX: tile.X, TileY: tile.Y, R: r, G: g, B: b, A: 0x80,
+	if !canPlace {
+		r, g, b := previewColor(false)
+		width, height := game.RotatedFootprint(definition.Width, definition.Height, a.state.BuildRotation)
+		footprint.Rect{X: tx, Y: ty, Width: width, Height: height}.Tiles(func(tile world.TileCoord) bool {
+			overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
+				TileX: tile.X, TileY: tile.Y, R: r, G: g, B: b, A: 0x80,
+			})
+			return true
 		})
-		return true
-	})
+	}
 	a.appendOverlayText(overlay, fmt.Sprintf("build: %s  Q/E rotate  Esc cancel", definition.Name), 16, 54)
 }
 

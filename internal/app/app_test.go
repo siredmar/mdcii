@@ -325,11 +325,26 @@ func TestBuildPreviewUsesInitialAnimationFrame(t *testing.T) {
 	}
 }
 
-func TestBuildPreviewFootprintTilesRemainRowMajor(t *testing.T) {
+func TestValidBuildPreviewOmitsFootprintDiamonds(t *testing.T) {
+	application := testApp(30, 30)
+	application.state.Mode = game.ModeBuild
+	application.state.SelectedBuildingType = core.House
+	cursorX, cursorY := application.screenPointForTile(10, 10)
+	application.input = Input{CursorX: cursorX, CursorY: cursorY}
+
+	overlay := &render.Overlay{}
+	application.appendEditPreview(overlay)
+	if len(overlay.TileDiamonds) != 0 {
+		t.Fatalf("valid building preview rendered footprint diamonds: %+v", overlay.TileDiamonds)
+	}
+}
+
+func TestInvalidBuildPreviewFootprintTilesRemainRowMajor(t *testing.T) {
 	application := testApp(30, 30)
 	application.state.Mode = game.ModeBuild
 	application.state.SelectedBuildingType = core.Marketplace
 	application.state.BuildRotation = 1
+	application.state.PlaceBuilding(core.House, 10, 10)
 	cursorX, cursorY := application.screenPointForTile(10, 10)
 	application.input = Input{CursorX: cursorX, CursorY: cursorY}
 
@@ -348,6 +363,9 @@ func TestBuildPreviewFootprintTilesRemainRowMajor(t *testing.T) {
 	for i, tile := range overlay.TileDiamonds {
 		if tile.TileX != want[i][0] || tile.TileY != want[i][1] {
 			t.Fatalf("preview tile %d = (%d,%d), want (%d,%d)", i, tile.TileX, tile.TileY, want[i][0], want[i][1])
+		}
+		if tile.R != 0xFF || tile.G != 0x20 || tile.B != 0x20 {
+			t.Fatalf("invalid preview tile %d color = (%d,%d,%d), want red", i, tile.R, tile.G, tile.B)
 		}
 	}
 }

@@ -478,6 +478,7 @@ Recommended behavior:
 
 - Normal sidebar: preserve current right-drag camera pan.
 - Build context active: right-click ends the current building placement without closing the selected category or palette. With no selected building, it leaves the build-menu state unchanged.
+- Once placement ends, right-drag camera panning is available again even while the category palette remains open.
 - Escape owns palette collapse and build-context exit.
 - Middle-drag remains available for camera panning while build context is active.
 - Menu actions are applied before world interactions.
@@ -597,7 +598,7 @@ Each commit compiles independently. Do not begin ImGui work until the catalog va
 - Roads, bridges, places, and fields need distinct placement kinds even if specialized gameplay rules remain minimal.
 - A separate visual manifest would duplicate GraphicRef; remove it after migration.
 - Locale files duplicate the category/building ID tree by language. Strict validation is mandatory.
-- Right-drag camera movement stays disabled while the build context is active so a right-click can reliably end building placement.
+- Right-drag camera movement is disabled only while a building is actively selected for placement. It resumes after right-click clears that selection.
 - The anchored palette must be clamped for small windows and HiDPI scaling while remaining visually tied to the clicked category row.
 - Very large configured grids can exceed the available vertical space; default dimensions must fit below the minimap and future overflow handling must preserve catalog positions.
 - German and English labels have different lengths. Fixed cell dimensions must remain identical across languages; wrapping/clipping cannot affect grid geometry.

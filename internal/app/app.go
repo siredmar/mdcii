@@ -319,6 +319,9 @@ func (a *App) BuildingCatalog() buildingcatalog.Catalog { return a.buildingCatal
 func (a *App) Texts() localization.Catalog              { return a.texts }
 func (a *App) BuildMenuState() buildmenu.State          { return a.buildMenu }
 func (a *App) BuildMenuActive() bool                    { return a.buildMenu.Active }
+func (a *App) CanRightDragCamera() bool {
+	return a.state.Mode != game.ModeBuild && a.state.Mode != game.ModeRoad
+}
 
 func (a *App) BuildMenuView() buildmenu.View {
 	return buildmenu.BuildView(a.buildMenu, a.buildingCatalog, a.buildingAccess, a.texts)

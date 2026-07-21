@@ -129,7 +129,7 @@ func (a *adapter) pollInput() appcore.Input {
 		wheelY:          float64(rl.GetMouseWheelMove()),
 		dragX:           float64(delta.X),
 		dragY:           float64(delta.Y),
-		dragging:        rl.IsMouseButtonDown(rl.MouseButtonMiddle) || (!a.core.BuildMenuActive() && rl.IsMouseButtonDown(rl.MouseButtonRight)),
+		dragging:        rl.IsMouseButtonDown(rl.MouseButtonMiddle) || (a.core.CanRightDragCamera() && rl.IsMouseButtonDown(rl.MouseButtonRight)),
 		primaryPressed:  rl.IsMouseButtonPressed(rl.MouseButtonLeft),
 		rightPressed:    rl.IsMouseButtonPressed(rl.MouseButtonRight),
 		panLeft:         rl.IsKeyDown(rl.KeyA) || rl.IsKeyDown(rl.KeyLeft),

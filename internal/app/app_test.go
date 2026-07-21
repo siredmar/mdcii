@@ -69,6 +69,9 @@ func TestBuildMenuSelectionPlacesRepeatedlyUntilRightClick(t *testing.T) {
 	if !selected.Active || selected.Category != buildingcatalog.CategoryPublic || selected.SelectedBuilding != buildingcatalog.BuildingResidence {
 		t.Fatalf("selected menu state = %+v", selected)
 	}
+	if application.CanRightDragCamera() {
+		t.Fatal("right-drag camera pan is enabled during building placement")
+	}
 	firstX, firstY := application.screenPointForTile(12, 12)
 	application.Update(0, Input{CursorX: firstX, CursorY: firstY, PrimaryPressed: true})
 	secondX, secondY := application.screenPointForTile(14, 12)
@@ -89,6 +92,9 @@ func TestBuildMenuSelectionPlacesRepeatedlyUntilRightClick(t *testing.T) {
 	}
 	if application.state.Mode != game.ModeNormal {
 		t.Fatalf("right click left game mode at %v, want normal", application.state.Mode)
+	}
+	if !application.CanRightDragCamera() {
+		t.Fatal("right-drag camera pan stayed disabled after building was unselected")
 	}
 }
 

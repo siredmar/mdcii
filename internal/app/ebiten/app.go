@@ -262,7 +262,7 @@ func (v *gameViewport) input() appcore.Input {
 
 func (v *gameViewport) applyDrag(input *appcore.Input, cursorX, cursorY float64) {
 	down := ebiten.IsMouseButtonPressed(ebiten.MouseButtonMiddle) ||
-		(!v.app.BuildMenuActive() && ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight))
+		(v.app.CanRightDragCamera() && ebiten.IsMouseButtonPressed(ebiten.MouseButtonRight))
 	if !down {
 		v.dragging = false
 		return

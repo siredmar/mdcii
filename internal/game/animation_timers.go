@@ -9,10 +9,13 @@ import (
 )
 
 // AnimationTimerID is a frame duration in milliseconds. Positive values come
-// from haeuser.cod AnimTime; TIMENEVER loops use the original 85 ms fallback.
+// from haeuser.cod AnimTime; TIMENEVER loops use a building-specific fallback.
 type AnimationTimerID int
 
-const defaultAnimationTimerID AnimationTimerID = 85
+const (
+	defaultAnimationTimerID     AnimationTimerID = 85
+	marketplaceAnimationTimerID AnimationTimerID = 45_000
+)
 
 type animationTimer struct {
 	ID      AnimationTimerID
@@ -39,7 +42,11 @@ func (gs *GameState) ConfigureBuildingAnimationTimers(defs map[core.BuildingType
 		}
 		animationTime := def.AnimationTime
 		if mode == AnimationAlways && animationTime <= 0 && def.AnimationSteps != 0 {
-			animationTime = int(defaultAnimationTimerID)
+			if buildingType == core.Marketplace || def.ProductionKind == "Market" {
+				animationTime = int(marketplaceAnimationTimerID)
+			} else {
+				animationTime = int(defaultAnimationTimerID)
+			}
 		}
 		if animationTime <= 0 {
 			continue

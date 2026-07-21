@@ -10,16 +10,17 @@ import (
 func TestConfigureBuildingAnimationTimersDeduplicatesCatalogValues(t *testing.T) {
 	state := &GameState{World: ecs.NewWorld()}
 	state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
-		101: {AnimationTime: -1},
-		102: {AnimationTime: 90},
-		103: {AnimationTime: 130},
-		104: {AnimationTime: 130},
-		105: {AnimationTime: 220},
-		106: {AnimationTime: -1, AnimationSteps: 4, AnimationMode: int(AnimationAlways)},
+		101:              {AnimationTime: -1},
+		102:              {AnimationTime: 90},
+		103:              {AnimationTime: 130},
+		104:              {AnimationTime: 130},
+		105:              {AnimationTime: 220},
+		106:              {AnimationTime: -1, AnimationSteps: 4, AnimationMode: int(AnimationAlways)},
+		core.Marketplace: {AnimationTime: -1, AnimationSteps: 3, AnimationMode: int(AnimationAlways)},
 	})
 
-	if len(state.animationTimers) != 4 {
-		t.Fatalf("timer bucket count = %d, want 4", len(state.animationTimers))
+	if len(state.animationTimers) != 5 {
+		t.Fatalf("timer bucket count = %d, want 5", len(state.animationTimers))
 	}
 	if _, ok := state.AnimationTimerForBuilding(101); ok {
 		t.Fatal("TIMENEVER building unexpectedly has a timer")
@@ -33,6 +34,32 @@ func TestConfigureBuildingAnimationTimersDeduplicatesCatalogValues(t *testing.T)
 	if fallback, _ := state.AnimationTimerForBuilding(106); fallback != defaultAnimationTimerID {
 		t.Fatalf("TIMENEVER always-running timer = %d, want fallback %d", fallback, defaultAnimationTimerID)
 	}
+	if market, _ := state.AnimationTimerForBuilding(core.Marketplace); market != marketplaceAnimationTimerID {
+		t.Fatalf("marketplace timer = %d, want %d", market, marketplaceAnimationTimerID)
+	}
+}
+
+func TestMarketplaceAnimationAdvancesEvery45Seconds(t *testing.T) {
+	state := &GameState{World: ecs.NewWorld()}
+	marketplaceType := core.BuildingTypeForCODID(809)
+	state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+		marketplaceType: {
+			ProductionKind: "Market",
+			AnimationTime:  -1,
+			AnimationSteps: 3,
+			AnimationMode:  int(AnimationAlways),
+		},
+	})
+	if timerID, ok := state.AnimationTimerForBuilding(marketplaceType); !ok || timerID != marketplaceAnimationTimerID {
+		t.Fatalf("COD marketplace timer = %d found=%v, want %d", timerID, ok, marketplaceAnimationTimerID)
+	}
+
+	state.AdvanceAnimationTimers(44.999)
+	assertAnimationTimerTick(t, state, marketplaceAnimationTimerID, 0)
+	state.AdvanceAnimationTimers(0.001)
+	assertAnimationTimerTick(t, state, marketplaceAnimationTimerID, 1)
+	state.AdvanceAnimationTimers(90)
+	assertAnimationTimerTick(t, state, marketplaceAnimationTimerID, 3)
 }
 
 func TestAdvanceAnimationTimersKeepsPerBucketRemainders(t *testing.T) {

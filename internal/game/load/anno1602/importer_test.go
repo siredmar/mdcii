@@ -49,7 +49,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 			606:  {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			700:  {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			809:  {Id: 809, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypMarket}},
+			809:  {Id: 809, Kind: buildingscod.KindBuilding, AnimationTime: -1, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypMarket}},
 			501: {
 				Id: 501, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMill, AnimationTime: 90, AnimationAmount: 5, Size: buildingscod.BuildingSize{W: 1, H: 1},
 				HouseProduction: buildingscod.HouseProductionType{
@@ -95,14 +95,15 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 		t.Fatalf("always-running mill base frame = %d, want 0", millVis.AnimationFrame)
 	}
 	animated := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp")
-	if len(animated) != 1 {
-		t.Fatalf("animated imported visual count = %d, want 1", len(animated))
+	if len(animated) != 2 {
+		t.Fatalf("animated imported visual count = %d, want mill and marketplace", len(animated))
 	}
-	animatedVisual, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, animated[0])
+	millID := entityForOriginalCODID(t, state, 501)
+	animatedVisual, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, millID)
 	if !ok || animatedVisual.AtlasID != 501 {
 		t.Fatalf("always-running visual = %+v found=%v, want mill atlas 501", animatedVisual, ok)
 	}
-	animation, ok := ecs.GetComponent[game.BuildingAnimationComp](state.World, animated[0])
+	animation, ok := ecs.GetComponent[game.BuildingAnimationComp](state.World, millID)
 	if !ok {
 		t.Fatal("missing animation component")
 	}
@@ -146,6 +147,13 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	marketID := entityForOriginalCODID(t, state, 809)
 	assertImportedCODBuildingType(t, state, marketID, 809)
 	assertImportedCapacityProvider(t, state, marketID, 1, false)
+	marketAnimation, ok := ecs.GetComponent[game.BuildingAnimationComp](state.World, marketID)
+	if !ok {
+		t.Fatal("animated marketplace is missing animation component")
+	}
+	if duration, ok := state.AnimationTimerDuration(marketAnimation.TimerID); !ok || duration != 45 {
+		t.Fatalf("marketplace animation timer duration = %v found=%v, want 45 seconds", duration, ok)
+	}
 
 	producerID := entityForOriginalCODID(t, state, 501)
 	assertImportedCODBuildingType(t, state, producerID, 501)

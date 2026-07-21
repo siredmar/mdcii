@@ -200,7 +200,7 @@ The existing six-field BuildMenuTypes and separate assets/building-visuals.json 
 
 ### Residential progression boundary
 
-The build catalog contains exactly one residential definition with BuildingID residence. The English text is Barracks and the German text is Baracke. It has three placement variants backed by original COD IDs 622, 623, and 624; these variants do not create additional menu buttons.
+The build catalog contains exactly one residential definition with BuildingID residence. The English text is Barracks and the German text is Baracke. At startup its placement variants are derived from parsed `haeuser.cod` entries whose `HAUS_PRODTYP.Kind` is `WOHNUNG` and whose `BGruppe` is `1`; these variants do not create additional menu buttons.
 
 Placement always creates one of these basic barracks variants. More advanced residential appearances/statuses are not additional BuildingIDs and never create extra build-menu buttons.
 

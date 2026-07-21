@@ -98,12 +98,24 @@ func TestBuildMenuSelectionPlacesRepeatedlyUntilRightClick(t *testing.T) {
 	}
 }
 
-func TestResidencePlacementRandomizesBarracksCODID(t *testing.T) {
+func TestResidencePlacementRandomizesDerivedBarracksVariants(t *testing.T) {
 	application := testApp(40, 30)
 	application.Update(0, Input{ToggleBuildMenu: true})
 	application.Update(0, Input{SelectCategory: true, CategoryID: buildingcatalog.CategoryPublic})
 	application.Update(0, Input{SelectBuilding: true, BuildingID: buildingcatalog.BuildingResidence})
 
+	residence, ok := application.buildingCatalog.Building(buildingcatalog.BuildingResidence)
+	if !ok {
+		t.Fatal("residence catalog entry is missing")
+	}
+	allowed := make(map[int]bool)
+	for _, variant := range residence.PlacementVariants() {
+		codID, ok := core.CODIDForBuildingType(variant.Placement.BuildingType)
+		if !ok {
+			t.Fatalf("residence variant has non-COD building type %d", variant.Placement.BuildingType)
+		}
+		allowed[codID] = true
+	}
 	seen := make(map[int]bool)
 	for i := 0; i < 12; i++ {
 		previewType := application.state.SelectedBuildingType
@@ -123,8 +135,8 @@ func TestResidencePlacementRandomizesBarracksCODID(t *testing.T) {
 			t.Fatalf("placed type = %d, preview type = %d", building.Type, previewType)
 		}
 		codID, ok := core.CODIDForBuildingType(building.Type)
-		if !ok || codID < 622 || codID > 624 {
-			t.Fatalf("placed barracks COD ID = %d, want 622, 623, or 624", codID)
+		if !ok || !allowed[codID] {
+			t.Fatalf("placed barracks COD ID = %d, want one of %v", codID, allowed)
 		}
 		visual, ok := ecs.GetComponent[game.BuildingVisualComp](application.state.World, entityID)
 		if !ok || visual.AtlasID != codID {
@@ -132,13 +144,13 @@ func TestResidencePlacementRandomizesBarracksCODID(t *testing.T) {
 		}
 		seen[codID] = true
 	}
-	if len(seen) != 3 {
-		t.Fatalf("placed barracks variants = %v, want COD IDs 622, 623, and 624", seen)
+	if len(seen) != len(allowed) {
+		t.Fatalf("placed barracks variants = %v, want all of %v", seen, allowed)
 	}
 }
 
 func TestEveryCatalogBuildingCanEnterPlacementAndBePlaced(t *testing.T) {
-	for _, category := range buildingcatalog.Default().OrderedCategories() {
+	for _, category := range testBuildingCatalog().OrderedCategories() {
 		for _, building := range category.Buildings {
 			t.Run(string(building.ID), func(t *testing.T) {
 				application := testApp(20, 20)
@@ -417,7 +429,7 @@ func testApp(width, height int) *App {
 		}
 	}
 	state := game.NewGameState(gameMap)
-	buildings := buildingcatalog.Default()
+	buildings := testBuildingCatalog()
 	for _, category := range buildings.OrderedCategories() {
 		for _, building := range category.Buildings {
 			for _, variant := range building.PlacementVariants() {
@@ -447,6 +459,14 @@ func (a *App) screenPointForTile(tileX, tileY int) (float64, float64) {
 }
 
 func near(left, right float64) bool { return math.Abs(left-right) < 1e-9 }
+
+func testBuildingCatalog() buildingcatalog.Catalog {
+	catalog, err := buildingcatalog.DefaultWithResidenceCODIDs([]int{7101, 7102, 7103})
+	if err != nil {
+		panic(err)
+	}
+	return catalog
+}
 
 func hasPlacementType(building buildingcatalog.Building, buildingType core.BuildingType) bool {
 	for _, variant := range building.PlacementVariants() {

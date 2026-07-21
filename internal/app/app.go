@@ -159,7 +159,10 @@ func New(opts Options) (*App, error) {
 		return nil, fmt.Errorf("load building catalog: %w", err)
 	}
 	originalsave.ApplyBuildingRadii(catalog)
-	buildings := buildingcatalog.Default()
+	buildings, err := originalsave.BuildMenuCatalog(catalog)
+	if err != nil {
+		return nil, fmt.Errorf("build menu catalog: %w", err)
+	}
 	if err := buildings.Validate(); err != nil {
 		return nil, fmt.Errorf("validate build menu catalog: %w", err)
 	}

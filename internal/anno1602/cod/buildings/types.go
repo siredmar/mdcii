@@ -50,6 +50,15 @@ var (
 		KindRiver,
 		KindWallBeach,
 	}
+	KindsBeach = []Kind{
+		KindBeachMouth,
+		KindBeach,
+		KindBeachCornerI,
+		KindBeachCornerII,
+		KindBeachCornerIII,
+		KindBeachRuin,
+		KindWallBeach,
+	}
 	KindForrestID = "FORREST"
 	KindsForrest  = []Kind{
 		KindForrest,
@@ -80,6 +89,10 @@ func (k Kind) IsBuilding() bool {
 
 func (k Kind) IsGround() bool {
 	return slices.Contains(KindsGround, k)
+}
+
+func (k Kind) IsBeach() bool {
+	return slices.Contains(KindsBeach, k)
 }
 
 const (

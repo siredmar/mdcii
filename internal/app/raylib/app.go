@@ -75,6 +75,7 @@ func Run(opts Options) error {
 	defer stopCPUProfile()
 
 	uiBackend.CreateWindow("mdcii-raylib", screenW, screenH)
+	uiBackend.SetExitKey(rl.KeyNull)
 	uiBackend.SetAfterCreateContextHook(func() {
 		runtime.ensureRenderTexture(uiBackend)
 		runtime.ensureMinimapTexture(uiBackend)

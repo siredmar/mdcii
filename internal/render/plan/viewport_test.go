@@ -120,7 +120,7 @@ func BenchmarkUpdateLastgameSystems(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		v.state.UpdateProduction(1.0 / 60.0)
-		v.state.UpdateBuildingAnimations(1.0 / 60.0)
+		v.state.AdvanceAnimationTimers(1.0 / 60.0)
 		v.state.UpdateCarts(1.0 / 60.0)
 		shippingSystem.Update(v.state, 1.0/60.0)
 	}

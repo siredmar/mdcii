@@ -61,6 +61,38 @@ func TestFieldGrowthAdvancesAnimationFrameToMax(t *testing.T) {
 	}
 }
 
+func TestTreeGrowthUsesCatalogTotalIntervalAcrossFrames(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{
+		FarmType:           core.Farm,
+		TreeResource:       "Tree",
+		TreeOutput:         "Wood",
+		TreeMaxStage:       4,
+		TreeGrowthDuration: 225,
+		HarvestDuration:    1,
+	})
+	gs.PlaceBuilding(core.Woodcutter, 4, 4)
+	treeID := gs.PlaceBuilding(core.Tree, 7, 5)
+
+	gs.AdvanceFieldGrowth(224)
+	tree, _ := ecs.GetComponent[FieldComp](gs.World, treeID)
+	if tree.Stage != 0 {
+		t.Fatalf("tree stage after 224s = %d, want 0", tree.Stage)
+	}
+
+	gs.AdvanceFieldGrowth(1)
+	tree, _ = ecs.GetComponent[FieldComp](gs.World, treeID)
+	if tree.Stage != 1 {
+		t.Fatalf("tree stage after 225s = %d, want 1", tree.Stage)
+	}
+
+	gs.AdvanceFieldGrowth(675)
+	tree, _ = ecs.GetComponent[FieldComp](gs.World, treeID)
+	if tree.Stage != 4 || tree.State != FieldReady {
+		t.Fatalf("tree after 900s = %+v, want fully grown stage 4", *tree)
+	}
+}
+
 func TestSaveLoadPreservesFieldStateAndAnimationFrame(t *testing.T) {
 	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
 	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 4, GrowthDuration: 2, HarvestDuration: 1})
@@ -395,7 +427,7 @@ func TestImportedOriginalFarmLinksAnyRawGrowthFieldInRange(t *testing.T) {
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 3, AnimationFrameDuration: 0.5},
+		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 3},
 		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
 	)
 
@@ -455,7 +487,7 @@ func TestBuildSampleDoesNotMakeOriginalBuildingAFieldBackedFarm(t *testing.T) {
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 4, AnimationFrameDuration: 0.5},
+		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 4},
 		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
 	)
 
@@ -481,7 +513,7 @@ func TestRawMaterialFieldWithProducesOnlyIsFarmField(t *testing.T) {
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		BuildingVisualComp{AtlasID: 1344, AnimationFrame: 2, AnimationFrameDuration: 0.5},
+		BuildingVisualComp{AtlasID: 1344, AnimationFrame: 2},
 		OriginalBuildingComp{CODID: 1344, Kind: "Building", ProductionKind: "RawMaterial", Produces: "Grapes", AnimationSteps: 4},
 	)
 
@@ -509,7 +541,7 @@ func TestOriginalForrestPlantResourceIsFarmFieldNotWood(t *testing.T) {
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		BuildingVisualComp{AtlasID: 1344, AnimationFrame: 2, AnimationFrameDuration: 0.5},
+		BuildingVisualComp{AtlasID: 1344, AnimationFrame: 2},
 		OriginalBuildingComp{CODID: 1344, Kind: "Forrest", ProductionKind: "RawMaterial", Produces: "Grapes", AnimationSteps: 4},
 	)
 
@@ -540,7 +572,7 @@ func TestOriginalForrestGrainResourceIsFarmFieldNotWood(t *testing.T) {
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		BuildingVisualComp{AtlasID: 1302, AnimationFrame: 0, AnimationFrameDuration: 0.5},
+		BuildingVisualComp{AtlasID: 1302, AnimationFrame: 0},
 		OriginalBuildingComp{CODID: 1302, Kind: "Forrest", ProductionKind: "RawMaterial", Produces: "Grain", AnimationSteps: 4},
 	)
 

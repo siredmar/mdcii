@@ -97,7 +97,7 @@ func TestPlacedWoodcutterDoesNotProduceWithoutFieldWorker(t *testing.T) {
 	}
 }
 
-func TestOnProduceAnimationRollsBackWithOutboxCollection(t *testing.T) {
+func TestResourceStockAnimationTracksOutboxCollection(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(IslandComp{IslandID: 1})
 	gs.World.Spawn(IslandResourceComp{
@@ -107,13 +107,13 @@ func TestOnProduceAnimationRollsBackWithOutboxCollection(t *testing.T) {
 		Providers: 1,
 	})
 	id := gs.World.Spawn(
-		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 0.1},
+		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:       "Wood",
 			ProduceAmount:  1,
 			Interval:       8,
-			AnimationMode:  AnimationOnProduce,
+			AnimationMode:  AnimationByResourceStock,
 			AnimationSteps: 5,
 		},
 	)
@@ -137,7 +137,30 @@ func TestOnProduceAnimationRollsBackWithOutboxCollection(t *testing.T) {
 		t.Fatal("missing building visual after collection")
 	}
 	if vis.AnimationFrame != 2 {
-		t.Fatalf("on-produce frame after collection = %d, want 2", vis.AnimationFrame)
+		t.Fatalf("resource-stock frame after collection = %d, want 2", vis.AnimationFrame)
+	}
+}
+
+func TestFieldWorkerDeliveryAdvancesResourceStockAnimation(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	id := gs.World.Spawn(
+		BuildingVisualComp{AtlasID: 2001},
+		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
+		OriginalProductionComp{
+			Produces:       "Wood",
+			AnimationMode:  AnimationByResourceStock,
+			AnimationSteps: 4,
+		},
+	)
+
+	gs.depositFieldWorkerResource(&FieldWorkerComp{FarmID: id, CarryingResource: "Wood", Amount: 1})
+
+	visual, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing building visual after field-worker delivery")
+	}
+	if visual.AnimationFrame != 1 {
+		t.Fatalf("resource-stock frame after field-worker delivery = %d, want 1", visual.AnimationFrame)
 	}
 }
 
@@ -289,157 +312,160 @@ func TestRebuildBuildingOccupancyIndexesDirectSpawnsWithStableOverlap(t *testing
 	}
 }
 
-func TestUpdateBuildingAnimationsAdvancesFrame(t *testing.T) {
+func TestUpdateOriginalProductionContinuousModeStartsIndependentPhase(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501}, BuildingAnimationComp{})
-
-	gs.UpdateBuildingAnimations(0.18)
-
-	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
-	if !ok {
-		t.Fatal("missing visual comp")
-	}
-	if vis.AnimationFrame != 2 {
-		t.Fatalf("animation frame = %d, want 2", vis.AnimationFrame)
-	}
-}
-
-func TestUpdateBuildingAnimationsSkipsUnmarkedVisuals(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501})
-
-	gs.UpdateBuildingAnimations(0.18)
-
-	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
-	if !ok {
-		t.Fatal("missing visual comp")
-	}
-	if vis.AnimationFrame != 0 {
-		t.Fatalf("animation frame = %d, want 0", vis.AnimationFrame)
-	}
-}
-
-func TestUpdateBuildingAnimationsUsesPerVisualFrameDuration(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	id := gs.World.Spawn(BuildingVisualComp{AtlasID: 501, AnimationFrameDuration: 0.13}, BuildingAnimationComp{})
-
-	gs.UpdateBuildingAnimations(0.12)
-	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
-	if !ok {
-		t.Fatal("missing visual comp")
-	}
-	if vis.AnimationFrame != 0 {
-		t.Fatalf("animation frame after 120ms = %d, want 0", vis.AnimationFrame)
-	}
-
-	gs.UpdateBuildingAnimations(0.01)
-	vis, ok = ecs.GetComponent[BuildingVisualComp](gs.World, id)
-	if !ok {
-		t.Fatal("missing visual comp")
-	}
-	if vis.AnimationFrame != 1 {
-		t.Fatalf("animation frame after 130ms = %d, want 1", vis.AnimationFrame)
-	}
-}
-
-func TestUpdateOriginalProductionContinuousModeAnimatesOverTime(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+		core.House: {AnimationTime: 100},
+	})
+	gs.AdvanceAnimationTimers(0.2)
 	id := gs.World.Spawn(
-		BuildingVisualComp{AtlasID: 501, AnimationFrameDuration: 0.1},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 501},
 		BuildingResourceComp{Inbox: map[string]float64{"Grain": 10}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:      "Flour",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"Grain": 1},
 			Interval:      2,
-			AnimationMode: AnimationContinuous,
+			AnimationMode: AnimationDuringProduction,
 		},
 	)
 
 	gs.UpdateOriginalProduction(1)
-	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); !ok {
-		t.Fatal("continuous producer should carry BuildingAnimationComp while producing")
+	animation, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id)
+	if !ok {
+		t.Fatal("active production animation should carry BuildingAnimationComp")
+	}
+	if animation.TimerID != 100 || animation.StartedTick != 2 {
+		t.Fatalf("animation = %+v, want timer 100 started at tick 2", *animation)
 	}
 	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing visual comp")
 	}
 	if vis.AnimationFrame != 0 {
-		t.Fatalf("continuous producer frame after production tick = %d, want 0 (frames driven by time-based updater)", vis.AnimationFrame)
+		t.Fatalf("production animation frame after production tick = %d, want 0 (frames driven by time-based updater)", vis.AnimationFrame)
 	}
 
-	gs.UpdateBuildingAnimations(0.25)
-	vis, ok = ecs.GetComponent[BuildingVisualComp](gs.World, id)
-	if !ok {
-		t.Fatal("missing visual comp after animation update")
+	gs.AdvanceAnimationTimers(0.25)
+	gs.UpdateOriginalProduction(0)
+	animation, _ = ecs.GetComponent[BuildingAnimationComp](gs.World, id)
+	if animation.StartedTick != 2 {
+		t.Fatalf("active producer start changed to %v, want 2", animation.StartedTick)
 	}
-	if vis.AnimationFrame != 2 {
-		t.Fatalf("continuous producer frame after 0.25s = %d, want 2", vis.AnimationFrame)
+}
+
+func TestContinuousAnimationStopsAtIdleAndRestartsFromBeginning(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+		core.House: {AnimationTime: 100},
+	})
+	id := gs.World.Spawn(
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 501, AnimationFrame: 7},
+	)
+	gs.AdvanceAnimationTimers(0.2)
+
+	gs.setBuildingAnimationActive(id, true)
+	animation, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id)
+	if !ok || animation.StartedTick != 2 {
+		t.Fatalf("first start = %+v found=%v, want StartedTick 2", animation, ok)
+	}
+	visual, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if visual.AnimationFrame != 0 {
+		t.Fatalf("frame at first start = %d, want idle 0", visual.AnimationFrame)
+	}
+
+	gs.AdvanceAnimationTimers(1)
+	gs.setBuildingAnimationActive(id, true)
+	animation, _ = ecs.GetComponent[BuildingAnimationComp](gs.World, id)
+	if animation.StartedTick != 2 {
+		t.Fatalf("active start changed to %v, want 2", animation.StartedTick)
+	}
+
+	gs.setBuildingAnimationActive(id, false)
+	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
+		t.Fatal("stopped animation still has BuildingAnimationComp")
+	}
+	visual, _ = ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if visual.AnimationFrame != 0 {
+		t.Fatalf("stopped frame = %d, want idle 0", visual.AnimationFrame)
+	}
+
+	gs.AdvanceAnimationTimers(0.3)
+	gs.setBuildingAnimationActive(id, true)
+	animation, _ = ecs.GetComponent[BuildingAnimationComp](gs.World, id)
+	if animation.StartedTick != 15 {
+		t.Fatalf("restart tick = %v, want 15", animation.StartedTick)
 	}
 }
 
 func TestUpdateOriginalProductionOnProduceStepsFramePerUnit(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
-		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 0.1},
+		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 5, "Wood": 5}, Capacity: 10},
 		OriginalProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
 			Interval:      2,
-			AnimationMode: AnimationOnProduce,
+			AnimationMode: AnimationByResourceStock,
 		},
 	)
 
 	// 5s at 2s interval -> 2 completed production cycles.
 	gs.UpdateOriginalProduction(5)
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
-		t.Fatal("on-produce producer must not carry BuildingAnimationComp")
+		t.Fatal("resource-stock producer must not carry BuildingAnimationComp")
 	}
 	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing visual comp")
 	}
 	if vis.AnimationFrame != 2 {
-		t.Fatalf("on-produce frame after 2 cycles = %d, want 2", vis.AnimationFrame)
+		t.Fatalf("resource-stock frame after 2 cycles = %d, want 2", vis.AnimationFrame)
 	}
 
-	// Time-based updater must not touch a producer without BuildingAnimationComp.
-	gs.UpdateBuildingAnimations(1)
+	// The shared clock must not touch a producer without BuildingAnimationComp.
+	gs.AdvanceAnimationTimers(1)
 	vis, ok = ecs.GetComponent[BuildingVisualComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing visual comp after animation update")
 	}
 	if vis.AnimationFrame != 2 {
-		t.Fatalf("on-produce frame after time-based update = %d, want unchanged 2", vis.AnimationFrame)
+		t.Fatalf("resource-stock frame after time-based update = %d, want unchanged 2", vis.AnimationFrame)
 	}
 }
 
 func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.DebugInfiniteResources = true
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+		core.House: {AnimationTime: 90},
+	})
 
 	continuousID := gs.World.Spawn(
-		BuildingVisualComp{AtlasID: 501, AnimationFrameDuration: 0.1},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		BuildingVisualComp{AtlasID: 501},
 		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
 		OriginalProductionComp{
 			Produces:      "Flour",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"Grain": 2},
 			Interval:      2,
-			AnimationMode: AnimationContinuous,
+			AnimationMode: AnimationDuringProduction,
 		},
 	)
 	onProduceID := gs.World.Spawn(
-		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 0.1},
+		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 3},
 		OriginalProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
 			Interval:      2,
-			AnimationMode: AnimationOnProduce,
+			AnimationMode: AnimationByResourceStock,
 		},
 	)
 
@@ -456,17 +482,21 @@ func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) 
 
 	vis, _ := ecs.GetComponent[BuildingVisualComp](gs.World, onProduceID)
 	if vis.AnimationFrame != 2 {
-		t.Fatalf("on-produce debug frame after 2 cycles = %d, want 2", vis.AnimationFrame)
+		t.Fatalf("resource-stock debug frame after 2 cycles = %d, want 2", vis.AnimationFrame)
 	}
 	prod, _ = ecs.GetComponent[OriginalProductionComp](gs.World, onProduceID)
 	if !prod.Active {
-		t.Fatal("on-produce debug producer should stay active with infinite resources")
+		t.Fatal("resource-stock debug producer should stay active with infinite resources")
 	}
 }
 
 func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+		core.House: {AnimationTime: 90},
+	})
 	id := gs.World.Spawn(
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 501},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
 		OriginalProductionComp{

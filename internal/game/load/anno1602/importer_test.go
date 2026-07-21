@@ -11,6 +11,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	buildinganimation "github.com/siredmar/mdcii-engine/internal/game/building/animation"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/testsupport"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
@@ -36,7 +37,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	fields[8] = chunks.Field{Id: 166, Posx: 0, Posy: 2}
 	fields[9] = chunks.Field{Id: 166, Posx: 1, Posy: 2}
 	fields[10] = chunks.Field{Id: 809, Posx: 2, Posy: 2}
-	fields[11] = chunks.Field{Id: 501, Posx: 3, Posy: 2}
+	fields[11] = chunks.Field{Id: 501, Posx: 3, Posy: 2, AnimationCount: 4}
 	island.Layers.Top = &chunks.IslandHouse{
 		Size:   chunks.IslandDimensions{Width: 4, Height: 3},
 		Fields: fields,
@@ -50,14 +51,15 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			809:  {Id: 809, Kind: buildingscod.KindBuilding, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypMarket}},
 			501: {
-				Id: 501, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMill, Size: buildingscod.BuildingSize{W: 1, H: 1},
+				Id: 501, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMill, AnimationTime: 90, AnimationAmount: 5, Size: buildingscod.BuildingSize{W: 1, H: 1},
 				HouseProduction: buildingscod.HouseProductionType{
-					Ware:      buildingscod.WareFlour,
-					Rohstoff:  buildingscod.RawMaterialGrain,
-					Rohmenge:  2,
-					Prodmenge: 1,
-					Maxlager:  6,
-					Interval:  18,
+					Ware:       buildingscod.WareFlour,
+					Rohstoff:   buildingscod.RawMaterialGrain,
+					Rohmenge:   2,
+					Prodmenge:  1,
+					Maxlager:   6,
+					Interval:   18,
+					Anicontflg: 1,
 				},
 			},
 		},
@@ -82,31 +84,40 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if !ok {
 		t.Fatal("missing visual component")
 	}
-	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || vis.AnimationFrameDuration != 0.13 || vis.DrawOffsetY != 0 || !vis.HasAnchorOffset {
-		t.Fatalf("visual = %+v, want atlas 606 frame 2, 0.13s frame duration, explicit anchor, and no draw offset", *vis)
+	if vis.AtlasID != 606 || vis.AnimationFrame != 2 || vis.DrawOffsetY != 0 || !vis.HasAnchorOffset {
+		t.Fatalf("visual = %+v, want atlas 606 frame 2, explicit anchor, and no draw offset", *vis)
 	}
 	groundVis := visualForAtlasID(t, state, 166)
 	if groundVis.DrawOffsetY != 20 {
 		t.Fatalf("ground draw offset = %d, want 20", groundVis.DrawOffsetY)
 	}
-	if animated := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp"); len(animated) != 1 {
+	if millVis := visualForAtlasID(t, state, 501); millVis.AnimationFrame != 0 {
+		t.Fatalf("always-running mill base frame = %d, want 0", millVis.AnimationFrame)
+	}
+	animated := state.World.Query("game.BuildingVisualComp", "game.BuildingAnimationComp")
+	if len(animated) != 1 {
 		t.Fatalf("animated imported visual count = %d, want 1", len(animated))
 	}
-	state.UpdateBuildingAnimations(0.12)
-	vis, ok = ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
+	animatedVisual, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, animated[0])
+	if !ok || animatedVisual.AtlasID != 501 {
+		t.Fatalf("always-running visual = %+v found=%v, want mill atlas 501", animatedVisual, ok)
+	}
+	animation, ok := ecs.GetComponent[game.BuildingAnimationComp](state.World, animated[0])
 	if !ok {
-		t.Fatal("missing visual component after animation update")
+		t.Fatal("missing animation component")
 	}
-	if vis.AnimationFrame != 2 {
-		t.Fatalf("imported animation frame after 0.12s = %d, want 2", vis.AnimationFrame)
+	if animation.TimerID != 90 {
+		t.Fatalf("imported mill animation timer = %d, want 90", animation.TimerID)
 	}
-	state.UpdateBuildingAnimations(0.01)
-	vis, ok = ecs.GetComponent[game.BuildingVisualComp](state.World, ids[1])
-	if !ok {
-		t.Fatal("missing visual component after second animation update")
+	state.AdvanceAnimationTimers(0.09)
+	timerTick, _ := state.AnimationTimerTick(animation.TimerID)
+	if frame := buildinganimation.FrameAt(timerTick, *animatedVisual, *animation); frame != 1 {
+		t.Fatalf("imported mill animation frame after 0.09s = %d, want 1", frame)
 	}
-	if vis.AnimationFrame != 3 {
-		t.Fatalf("imported animation frame after 0.13s = %d, want 3", vis.AnimationFrame)
+	state.AdvanceAnimationTimers(0.09)
+	timerTick, _ = state.AnimationTimerTick(animation.TimerID)
+	if frame := buildinganimation.FrameAt(timerTick, *animatedVisual, *animation); frame != 2 {
+		t.Fatalf("imported mill animation frame after 0.18s = %d, want 2", frame)
 	}
 
 	if generatedTrees := countBuildingType(state, core.Tree); generatedTrees != 0 {
@@ -547,8 +558,10 @@ func TestOriginalResourceComponentsClassifiesStoredAndNaturalInputs(t *testing.T
 	}
 }
 
-func TestOriginalResourceComponentsMapsAnimationModeFromAnicontflg(t *testing.T) {
+func TestOriginalResourceComponentsMapsAnimationModeFromCatalogFlags(t *testing.T) {
 	mill := &buildingscod.Building{
+		AnimationTime:   90,
+		AnimationAmount: 16,
 		HouseProduction: buildingscod.HouseProductionType{
 			Kind:       buildingscod.ProdtypCraftsmanship,
 			Ware:       buildingscod.WareFlour,
@@ -562,11 +575,13 @@ func TestOriginalResourceComponentsMapsAnimationModeFromAnicontflg(t *testing.T)
 	}
 	if _, prod := originalResourceComponents(mill); prod == nil {
 		t.Fatal("mill should become a producer")
-	} else if prod.AnimationMode != game.AnimationContinuous {
-		t.Fatalf("mill animation mode = %v, want continuous for Anicontflg==1", prod.AnimationMode)
+	} else if prod.AnimationMode != game.AnimationAlways {
+		t.Fatalf("mill animation mode = %v, want always for Anicontflg==1", prod.AnimationMode)
 	}
 
-	smelter := &buildingscod.Building{
+	timedSmelter := &buildingscod.Building{
+		AnimationTime:   90,
+		AnimationAmount: 5,
 		HouseProduction: buildingscod.HouseProductionType{
 			Ware:       buildingscod.WareIron,
 			Rohstoff:   buildingscod.RawMaterialIronOre,
@@ -579,10 +594,47 @@ func TestOriginalResourceComponentsMapsAnimationModeFromAnicontflg(t *testing.T)
 			Anicontflg: 0,
 		},
 	}
-	if _, prod := originalResourceComponents(smelter); prod == nil {
+	if _, prod := originalResourceComponents(timedSmelter); prod == nil {
+		t.Fatal("timed smelter should become a producer")
+	} else if prod.AnimationMode != game.AnimationDuringProduction {
+		t.Fatalf("timed smelter animation mode = %v, want during-production", prod.AnimationMode)
+	}
+
+	untimedSmelter := *timedSmelter
+	untimedSmelter.AnimationTime = buildingscod.TIMENEVER
+	if _, prod := originalResourceComponents(&untimedSmelter); prod == nil {
 		t.Fatal("smelter should become a producer")
-	} else if prod.AnimationMode != game.AnimationOnProduce {
-		t.Fatalf("smelter animation mode = %v, want on-produce for Anicontflg==0", prod.AnimationMode)
+	} else if prod.AnimationMode != game.AnimationAlways {
+		t.Fatalf("untimed smelter animation mode = %v, want always", prod.AnimationMode)
+	}
+
+	resourceAnimated := *timedSmelter
+	resourceAnimated.HouseProduction.LagAniFlg = 1
+	if _, prod := originalResourceComponents(&resourceAnimated); prod == nil {
+		t.Fatal("resource-animated smelter should become a producer")
+	} else if prod.AnimationMode != game.AnimationByResourceStock {
+		t.Fatalf("resource-animated smelter mode = %v, want resource-stock", prod.AnimationMode)
+	}
+
+	static := *timedSmelter
+	static.AnimationAmount = 0
+	if _, prod := originalResourceComponents(&static); prod == nil {
+		t.Fatal("static smelter should become a producer")
+	} else if prod.AnimationMode != game.AnimationNone {
+		t.Fatalf("static smelter animation mode = %v, want none", prod.AnimationMode)
+	}
+
+	forestGrowth := &buildingscod.Building{
+		Kind:            buildingscod.KindForrest,
+		AnimationTime:   buildingscod.TIMENEVER,
+		AnimationAmount: 5,
+		HouseProduction: buildingscod.HouseProductionType{
+			Kind:     buildingscod.ProdtypRawGrowth,
+			Interval: 900,
+		},
+	}
+	if mode := originalAnimationMode(forestGrowth); mode != game.AnimationNone {
+		t.Fatalf("forest growth animation mode = %v, want field-driven none", mode)
 	}
 }
 
@@ -592,6 +644,26 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 
 	catalog := &buildingscod.Buildings{
 		BuildingsVector: []*buildingscod.Building{
+			{
+				Id: 2001,
+				HouseProduction: buildingscod.HouseProductionType{
+					Kind:     buildingscod.ProdtypPlantation,
+					Ware:     buildingscod.WareWood,
+					Rohstoff: buildingscod.RawMaterialTree,
+				},
+			},
+			{
+				Id:              1303,
+				Kind:            buildingscod.KindForrest,
+				AnimationAmount: 5,
+				HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypRawGrowth, Interval: 900},
+			},
+			{
+				Id:              1304,
+				Kind:            buildingscod.KindForrest,
+				AnimationAmount: 5,
+				HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypRawMaterial, Ware: buildingscod.WareTree},
+			},
 			{
 				Id:              3000,
 				AnimationAmount: 2,
@@ -607,11 +679,12 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 			},
 			{
 				Id:              3100,
+				Kind:            buildingscod.KindForrest,
 				AnimationAmount: 5,
-				AnimationTime:   250,
 				HouseProduction: buildingscod.HouseProductionType{
-					Kind: buildingscod.ProdtypRawGrowth,
-					Ware: buildingscod.WareTobaccoPlant,
+					Kind:     buildingscod.ProdtypRawGrowth,
+					Ware:     buildingscod.WareTobaccoPlant,
+					Interval: 20,
 				},
 			},
 		},
@@ -623,12 +696,35 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 	if cfg.FarmCODID != 3000 || cfg.FieldCODID != 3100 || cfg.Resource != "TobaccoPlant" || cfg.MaxStage != 4 {
 		t.Fatalf("field config = %+v, want plantation/raw growth ids, resource, max stage from cod", cfg)
 	}
-	if cfg.GrowthDuration != 0.25 {
-		t.Fatalf("growth duration = %.2f, want 0.25s from raw growth animation time", cfg.GrowthDuration)
+	if cfg.GrowthDuration != 5 {
+		t.Fatalf("growth duration = %.2f, want 5s per frame from 20s total growth", cfg.GrowthDuration)
+	}
+	if cfg.TreeMaxStage != 4 || cfg.TreeGrowthDuration != 225 {
+		t.Fatalf("tree growth config = stage %d duration %.2f, want stage 4 and 225s per frame", cfg.TreeMaxStage, cfg.TreeGrowthDuration)
 	}
 	if got := core.BuildingDefs[core.Farm].Production.Radius; got != 7 {
 		t.Fatalf("farm radius = %d, want cod radius 7", got)
 	}
+}
+
+func TestFieldConfigFromCatalogRejectsForestGrowthWithoutAnimationFrames(t *testing.T) {
+	catalog := &buildingscod.Buildings{BuildingsVector: []*buildingscod.Building{
+		{
+			Id:   1303,
+			Kind: buildingscod.KindForrest,
+			HouseProduction: buildingscod.HouseProductionType{
+				Kind:     buildingscod.ProdtypRawGrowth,
+				Interval: 900,
+			},
+		},
+	}}
+
+	defer func() {
+		if recovered := recover(); recovered == nil {
+			t.Fatal("forest growth without animation frames did not panic")
+		}
+	}()
+	FieldConfigFromCatalog(catalog)
 }
 
 func TestImportedBuildingIsClickableAcrossFullFootprint(t *testing.T) {
@@ -915,12 +1011,15 @@ func assertImportedSavegameState(t *testing.T, state *game.GameState, atlasObj *
 		t.Fatalf("animated imported visual count = %d, want fewer than all %d visuals", len(animatedIDs), len(ids))
 	}
 	for _, id := range animatedIDs {
-		vis, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
+		animation, ok := ecs.GetComponent[game.BuildingAnimationComp](state.World, id)
 		if !ok {
-			t.Fatalf("animated entity %d missing visual", id)
+			t.Fatalf("animated entity %d missing animation", id)
 		}
-		if vis.AnimationFrameDuration <= 0 {
-			t.Fatalf("animated entity %d frame duration = %v, want decoded positive duration", id, vis.AnimationFrameDuration)
+		if animation.TimerID <= 0 {
+			t.Fatalf("animated entity %d timer = %d, want decoded positive timer", id, animation.TimerID)
+		}
+		if _, ok := state.AnimationTimerTick(animation.TimerID); !ok {
+			t.Fatalf("animated entity %d references missing timer %d", id, animation.TimerID)
 		}
 	}
 	for _, id := range ids {

@@ -66,20 +66,24 @@ type BuildingDef struct {
 	Production BuildingProduction
 	MaxCarts   int
 
-	CODID                  int
-	Kind                   string
-	BuildSample            string
-	ProductionKind         string
-	RawMaterial            string
-	Produces               string
-	ProduceAmount          float64
-	Inputs                 map[string]float64
-	Capacity               float64
-	Interval               float64
-	AnimationMode          int
-	AnimationSteps         int
-	AnimationFrameDuration float64
-	DepositResource        string
+	CODID          int
+	Kind           string
+	BuildSample    string
+	ProductionKind string
+	RawMaterial    string
+	Produces       string
+	ProduceAmount  float64
+	Inputs         map[string]float64
+	Capacity       float64
+	Interval       float64
+	AnimationMode  int
+	AnimationSteps int
+	// AnimationTime is the raw haeuser.cod AnimTime value in milliseconds.
+	AnimationTime int
+	// GrowthDuration is the number of seconds between growth frames. It is
+	// derived from HAUS_PRODTYP.Interval and AnimationSteps for forest fields.
+	GrowthDuration  float64
+	DepositResource string
 }
 
 var BuildingDefs = map[BuildingType]BuildingDef{

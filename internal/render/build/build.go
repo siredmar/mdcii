@@ -4,6 +4,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	buildinganimation "github.com/siredmar/mdcii-engine/internal/game/building/animation"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
@@ -149,11 +150,17 @@ func (b *SceneBuilder) buildingItem(entry buildingEntry, cam render.Camera, shad
 		float64(pos.X)+float64(bc.Width)/2-0.5,
 		float64(pos.Y)+float64(bc.Height)/2-0.5,
 	)
-	// Read the live animation frame (producers advance it outside the index).
+	// Read stock-driven frames live and resolve continuous frames from the
+	// shared clock only for buildings that survived viewport culling.
 	frame := entry.visual.AnimationFrame
 	if entry.hasVisual {
 		if cur, ok := ecs.GetComponent[game.BuildingVisualComp](b.state.World, entry.id); ok {
 			frame = cur.AnimationFrame
+			if animation, ok := ecs.GetComponent[game.BuildingAnimationComp](b.state.World, entry.id); ok {
+				if timerTick, ok := b.state.AnimationTimerTick(animation.TimerID); ok {
+					frame = buildinganimation.FrameAt(timerTick, *cur, *animation)
+				}
+			}
 		}
 	}
 	drawOffsetY := 0.0

@@ -44,7 +44,11 @@ type GameState struct {
 	// inputs and drains its output each tick, so production (and the bound
 	// animation) never stalls waiting on the resource-transport chain. Debug
 	// aid only; off by default.
-	DebugInfiniteResources bool
+	DebugInfiniteResources   bool
+	animationTimers          []animationTimer
+	animationTimerIndex      map[AnimationTimerID]int
+	animationTimerByBuilding map[core.BuildingType]AnimationTimerID
+	animationModeByBuilding  map[core.BuildingType]AnimationMode
 
 	// roadIndex maps a tile to the road entity occupying it, giving O(1)
 	// road lookups for HasRoad/roadEntityAt (the BFS pathfinder queries these
@@ -57,10 +61,6 @@ type GameState struct {
 	// and rebuilt after loading or importing entities directly.
 	buildingOccupancy *occupancy.Index
 
-	// animationTimers is a compact index of continuously animated visuals. The
-	// component query is rebuilt only after world mutations, not every frame.
-	animationTimers         []buildingAnimTimer
-	animationTimersDirty    bool
 	producerCollectorsDirty bool
 
 	// hubReach caches, per hub building, the set of road tiles reachable from
@@ -76,26 +76,20 @@ type GameState struct {
 }
 
 type FieldConfig struct {
-	FarmType         core.BuildingType
-	FarmCODID        int
-	WoodcutterCODID  int
-	FieldCODID       int
-	Resource         string
-	ResourceOutput   string
-	TreeResource     string
-	TreeOutput       string
-	MaxStage         int
-	GrowthDuration   float64
-	HarvestDuration  float64
-	AnimationFrameID int
-}
-
-// buildingAnimTimer holds the per-building elapsed accumulator and cached frame
-// duration for time-based (continuous) sprite animations.
-type buildingAnimTimer struct {
-	entity   ecs.EntityID
-	elapsed  float64
-	duration float64
+	FarmType           core.BuildingType
+	FarmCODID          int
+	WoodcutterCODID    int
+	FieldCODID         int
+	Resource           string
+	ResourceOutput     string
+	TreeResource       string
+	TreeOutput         string
+	MaxStage           int
+	GrowthDuration     float64
+	TreeMaxStage       int
+	TreeGrowthDuration float64
+	HarvestDuration    float64
+	AnimationFrameID   int
 }
 
 // GameStateOptions controls optional world bootstrap behavior.
@@ -119,7 +113,6 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 		roadIndex:               make(map[mapgen.TileCoord]ecs.EntityID),
 		buildingOccupancy:       occupancy.New(),
 		fieldTargetIndexDirty:   true,
-		animationTimersDirty:    true,
 		producerCollectorsDirty: true,
 	}
 
@@ -149,6 +142,7 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 		}
 	}
 	gs.RebuildBuildingOccupancy()
+	gs.ConfigureBuildingAnimationTimers(core.BuildingDefs)
 
 	return gs
 }

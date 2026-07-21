@@ -23,14 +23,12 @@ type BuildingComp struct {
 
 // BuildingVisualComp links a building entity to a texture-atlas building.
 type BuildingVisualComp struct {
-	AtlasID                int
-	AnimationFrame         int
-	AnimationElapsed       float64
-	AnimationFrameDuration float64
-	AnchorOffsetX          int
-	AnchorOffsetY          int
-	DrawOffsetY            int
-	HasAnchorOffset        bool
+	AtlasID         int
+	AnimationFrame  int
+	AnchorOffsetX   int
+	AnchorOffsetY   int
+	DrawOffsetY     int
+	HasAnchorOffset bool
 }
 
 type FieldState int
@@ -97,8 +95,11 @@ type ProducerReadyQueueComp struct {
 // NonBlockingComp marks visual entities that should not reserve map tiles.
 type NonBlockingComp struct{}
 
-// BuildingAnimationComp marks a visual that should advance animation frames.
-type BuildingAnimationComp struct{}
+// BuildingAnimationComp keeps an individual phase on a shared global timer.
+type BuildingAnimationComp struct {
+	TimerID     AnimationTimerID
+	StartedTick uint64
+}
 
 // ProducerComp marks a building that produces a ware over time.
 type ProducerComp struct {
@@ -117,6 +118,7 @@ type OriginalBuildingComp struct {
 	Produces       string
 	RawMaterial    string
 	AnimationSteps int
+	GrowthDuration float64
 }
 
 // IslandResourceComp stores resources and shared capacity for one island.
@@ -141,16 +143,20 @@ type BuildingResourceComp struct {
 	Capacity float64
 }
 
-// AnimationMode selects how a producer's sprite advances its frames.
+// AnimationMode selects how a building's sprite advances its frames.
 type AnimationMode int
 
 const (
-	// AnimationContinuous advances frames over time while the building is
-	// producing (mills, windmills — sails spin while working).
-	AnimationContinuous AnimationMode = iota
-	// AnimationOnProduce advances one frame per unit actually produced
-	// (smelter, foundry, toolmaker — sprite ticks with each output unit).
-	AnimationOnProduce
+	// AnimationDuringProduction advances frames over time only while production
+	// is active. The idle building displays its initial frame.
+	AnimationDuringProduction AnimationMode = iota
+	// AnimationByResourceStock selects a frame from the building's current
+	// output stock. Laganiflg buildings use this for asynchronous deliveries.
+	AnimationByResourceStock
+	// AnimationAlways advances over time regardless of production state.
+	AnimationAlways
+	// AnimationNone keeps the initial frame.
+	AnimationNone
 )
 
 // OriginalProductionComp models decoded haeuser.cod production timing and inputs.

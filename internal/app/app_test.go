@@ -39,6 +39,25 @@ func TestUpdateConsumesRendererNeutralInput(t *testing.T) {
 	}
 }
 
+func TestUpdateAdvancesGlobalAnimationTimersOnce(t *testing.T) {
+	application := testApp(30, 30)
+	application.state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+		core.House:     {AnimationTime: 90},
+		core.FisherHut: {AnimationTime: 130},
+	})
+
+	application.Update(0.05, Input{})
+	application.Update(0.2, Input{}) // App.Update clamps long frames to 100 ms.
+	application.Update(-1, Input{})
+
+	if got, _ := application.state.AnimationTimerTick(90); got != 1 {
+		t.Fatalf("90 ms timer tick = %d, want 1", got)
+	}
+	if got, _ := application.state.AnimationTimerTick(130); got != 1 {
+		t.Fatalf("130 ms timer tick = %d, want 1", got)
+	}
+}
+
 func TestUpdateBuildsAtCursorAndHonorsUICapture(t *testing.T) {
 	application := testApp(30, 30)
 	application.Update(0, Input{SelectBuild: true, BuildType: core.House})

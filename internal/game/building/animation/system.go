@@ -1,62 +1,26 @@
 package animation
 
-import (
-	"github.com/siredmar/mdcii-engine/internal/ecs"
-	"github.com/siredmar/mdcii-engine/internal/game"
-)
+import "github.com/siredmar/mdcii-engine/internal/game"
 
-const defaultFrameDuration = 0.085
-
-type timer struct {
-	elapsed  float64
-	duration float64
-}
-
-// System advances building visuals marked for continuous animation. Timer
-// state belongs to this concrete system rather than the shared GameState.
-type System struct {
-	timers map[ecs.EntityID]timer
-}
+// System advances the small set of catalog-derived global animation timers.
+// Individual phases live in BuildingAnimationComp and frames are resolved only
+// for visible buildings by the renderer.
+type System struct{}
 
 func New() *System {
-	return &System{timers: make(map[ecs.EntityID]timer)}
+	return &System{}
 }
 
 func (s *System) Update(state *game.GameState, deltaSeconds float64) {
-	if s.timers == nil {
-		s.timers = make(map[ecs.EntityID]timer)
-	}
+	state.AdvanceAnimationTimers(deltaSeconds)
+}
 
-	active := ecs.Query2Unsorted[game.BuildingAnimationComp, game.BuildingVisualComp](state.World)
-	seen := make(map[ecs.EntityID]struct{}, len(active))
-	for _, id := range active {
-		visual, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
-		if !ok {
-			continue
-		}
-		seen[id] = struct{}{}
-
-		duration := visual.AnimationFrameDuration
-		if duration <= 0 {
-			duration = defaultFrameDuration
-		}
-		current := s.timers[id]
-		current.duration = duration
-		current.elapsed += deltaSeconds
-		if current.elapsed >= current.duration {
-			advance := int(current.elapsed / current.duration)
-			current.elapsed -= float64(advance) * current.duration
-			visual.AnimationFrame += advance
-			ecs.SetComponent(state.World, id, *visual)
-		}
-		s.timers[id] = current
+// FrameAt resolves a continuously animated visual against its global timer.
+func FrameAt(timerTick uint64, visual game.BuildingVisualComp, animation game.BuildingAnimationComp) int {
+	if timerTick <= animation.StartedTick {
+		return visual.AnimationFrame
 	}
-
-	for id := range s.timers {
-		if _, ok := seen[id]; !ok {
-			delete(s.timers, id)
-		}
-	}
+	return visual.AnimationFrame + int(timerTick-animation.StartedTick)
 }
 
 var _ game.System = (*System)(nil)

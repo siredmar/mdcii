@@ -29,17 +29,13 @@ func (gs *GameState) UpdateLegacyProducer(id ecs.EntityID, dt float64) {
 	if !ok {
 		return
 	}
-	if producer.Stock < producer.MaxStock {
-		gs.World.Set(id, BuildingAnimationComp{})
-	} else {
-		gs.World.Remove(id, "game.BuildingAnimationComp")
-	}
+	gs.setBuildingAnimationActive(id, producer.Stock < producer.MaxStock)
 	producer.Stock += producer.Rate * dt
 	if producer.Stock > producer.MaxStock {
 		producer.Stock = producer.MaxStock
 	}
 	if producer.Stock >= producer.MaxStock {
-		gs.World.Remove(id, "game.BuildingAnimationComp")
+		gs.setBuildingAnimationActive(id, false)
 	}
 	ecs.SetComponent(gs.World, id, *producer)
 }
@@ -106,7 +102,7 @@ func (gs *GameState) UpdateOriginalProducer(id ecs.EntityID, dt float64) {
 		if resources.Capacity > 0 && resources.Outbox[production.Produces] > resources.Capacity {
 			resources.Outbox[production.Produces] = resources.Capacity
 		}
-		if production.AnimationMode == AnimationOnProduce {
+		if production.AnimationMode == AnimationByResourceStock {
 			gs.syncOriginalProductionAnimationFrame(id, production, resources)
 		}
 	}
@@ -201,9 +197,9 @@ func debugReplenishOriginalProduction(prod *OriginalProductionComp, res *Buildin
 		}
 	}
 	// Keep space free for the next unit so local capacity never blocks output.
-	// On-produce sprites must preserve their stored stock so the frame can
+	// Resource-stock sprites must preserve their stored stock so the frame can
 	// reflect the actual outbox level.
-	if clearOutbox && prod.AnimationMode == AnimationContinuous && prod.Produces != "" {
+	if clearOutbox && prod.AnimationMode != AnimationByResourceStock && prod.Produces != "" {
 		res.Outbox[prod.Produces] = 0
 	}
 	// Never let a depleted ore deposit stall the debug producer.
@@ -292,22 +288,52 @@ func consumeOriginalDeposit(prod *OriginalProductionComp) {
 }
 
 func (gs *GameState) setOriginalProductionAnimation(id ecs.EntityID, prod *OriginalProductionComp, active bool) {
-	// Good-based producers advance one frame per unit produced (see
-	// UpdateOriginalProduction), so they must never carry BuildingAnimationComp
-	// or the time-based updater would drive their frames too.
-	if prod.AnimationMode == AnimationOnProduce {
+	switch prod.AnimationMode {
+	case AnimationByResourceStock, AnimationNone:
 		gs.World.Remove(id, "game.BuildingAnimationComp")
 		return
+	case AnimationAlways:
+		gs.setBuildingAnimationActive(id, true)
+		return
+	case AnimationDuringProduction:
+		gs.setBuildingAnimationActive(id, active)
 	}
+}
+
+func (gs *GameState) setBuildingAnimationActive(id ecs.EntityID, active bool) {
+	animation, wasActive := ecs.GetComponent[BuildingAnimationComp](gs.World, id)
 	if active {
-		gs.World.Set(id, BuildingAnimationComp{})
+		building, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+		if !ok {
+			return
+		}
+		timerID, ok := gs.AnimationTimerForBuilding(building.Type)
+		if !ok {
+			return
+		}
+		if wasActive && animation.TimerID == timerID {
+			return
+		}
+		startedTick, _ := gs.AnimationTimerTick(timerID)
+		if visual, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
+			visual.AnimationFrame = 0
+			ecs.SetComponent(gs.World, id, *visual)
+		}
+		gs.World.Set(id, BuildingAnimationComp{TimerID: timerID, StartedTick: startedTick})
+		return
+	}
+	if !wasActive {
 		return
 	}
 	gs.World.Remove(id, "game.BuildingAnimationComp")
+	if visual, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
+		visual.AnimationFrame = 0
+		ecs.SetComponent(gs.World, id, *visual)
+	}
 }
 
 func (gs *GameState) syncOriginalProductionAnimationFrame(id ecs.EntityID, prod *OriginalProductionComp, res *BuildingResourceComp) {
-	if prod == nil || res == nil || prod.AnimationMode != AnimationOnProduce {
+	if prod == nil || res == nil || prod.AnimationMode != AnimationByResourceStock {
 		return
 	}
 	vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
@@ -349,51 +375,6 @@ func (gs *GameState) syncOriginalProductionAnimationFrame(id ecs.EntityID, prod 
 	vis.AnimationFrame = frame
 	ecs.SetComponent(gs.World, id, *vis)
 }
-
-func (gs *GameState) UpdateBuildingAnimations(dt float64) {
-	if gs.animationTimersDirty {
-		gs.rebuildBuildingAnimationTimers()
-	}
-	for index := range gs.animationTimers {
-		timer := &gs.animationTimers[index]
-		timer.elapsed += dt
-		if timer.elapsed < timer.duration {
-			continue
-		}
-		advance := int(timer.elapsed / timer.duration)
-		timer.elapsed -= float64(advance) * timer.duration
-
-		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, timer.entity)
-		if !ok {
-			gs.animationTimersDirty = true
-			continue
-		}
-		vis.AnimationFrame += advance
-		gs.World.Set(timer.entity, *vis)
-	}
-}
-
-func (gs *GameState) rebuildBuildingAnimationTimers() {
-	gs.animationTimers = gs.animationTimers[:0]
-	for _, id := range ecs.Query2Unsorted[BuildingAnimationComp, BuildingVisualComp](gs.World) {
-		vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		duration := vis.AnimationFrameDuration
-		if duration <= 0 {
-			duration = defaultBuildingAnimationFrameDuration
-		}
-		gs.animationTimers = append(gs.animationTimers, buildingAnimTimer{entity: id, duration: duration})
-	}
-	gs.animationTimersDirty = false
-}
-
-func (gs *GameState) invalidateBuildingAnimationTimers() {
-	gs.animationTimersDirty = true
-}
-
-const defaultBuildingAnimationFrameDuration = 0.085
 
 func (gs *GameState) UpdateFields(dt float64) {
 	gs.PrepareFields()
@@ -637,8 +618,13 @@ func (gs *GameState) importedFieldMaxStage(orig *OriginalBuildingComp) int {
 }
 
 func (gs *GameState) importedFieldGrowthDuration(id ecs.EntityID) float64 {
-	if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok && vis.AnimationFrameDuration > 0 {
-		return vis.AnimationFrameDuration
+	if original, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok && original.GrowthDuration > 0 {
+		return original.GrowthDuration
+	}
+	if building, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
+		if def, ok := core.BuildingDefs[building.Type]; ok && def.GrowthDuration > 0 {
+			return def.GrowthDuration
+		}
 	}
 	return gs.FieldConfig.GrowthDuration
 }
@@ -953,13 +939,23 @@ func (gs *GameState) attachReadyTreeField(treeID, woodcutterID ecs.EntityID) {
 	if _, ok := ecs.GetComponent[BuildingVisualComp](gs.World, treeID); !ok {
 		gs.World.Set(treeID, BuildingVisualComp{AnimationFrame: 0})
 	}
+	maxStage := gs.FieldConfig.TreeMaxStage
+	growthDuration := gs.FieldConfig.TreeGrowthDuration
+	if original, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, treeID); ok {
+		if original.AnimationSteps > 1 {
+			maxStage = original.AnimationSteps - 1
+		}
+		if original.GrowthDuration > 0 {
+			growthDuration = original.GrowthDuration
+		}
+	}
 	gs.World.Set(treeID, FieldComp{
 		FarmID:          woodcutterID,
 		Resource:        gs.producerTargetResource(woodcutterID),
 		State:           FieldReady,
-		Stage:           gs.FieldConfig.MaxStage,
-		MaxStage:        gs.FieldConfig.MaxStage,
-		GrowthDuration:  gs.FieldConfig.GrowthDuration,
+		Stage:           maxStage,
+		MaxStage:        maxStage,
+		GrowthDuration:  growthDuration,
 		HarvestDuration: gs.FieldConfig.HarvestDuration,
 	})
 	gs.enqueueReadyField(woodcutterID, treeID)
@@ -1096,6 +1092,9 @@ func (gs *GameState) depositFieldWorkerResource(worker *FieldWorkerComp) {
 		res.Outbox[worker.CarryingResource] = res.Capacity
 	}
 	ecs.SetComponent(gs.World, worker.FarmID, *res)
+	if production, ok := ecs.GetComponent[OriginalProductionComp](gs.World, worker.FarmID); ok {
+		gs.syncOriginalProductionAnimationFrame(worker.FarmID, production, res)
+	}
 }
 
 func (gs *GameState) setFieldAnimationFrame(id ecs.EntityID, frame int) {

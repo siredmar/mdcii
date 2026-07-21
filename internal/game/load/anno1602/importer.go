@@ -87,16 +87,17 @@ func RegisterCODBuildingTypes(catalog *buildingscod.Buildings) {
 	if catalog == nil {
 		return
 	}
+	growthDurations := forestGrowthDurations(catalog)
 	seen := make(map[int]bool)
 	for _, b := range catalog.BuildingsVector {
-		registerCODBuildingType(b, seen)
+		registerCODBuildingType(b, seen, growthDurations)
 	}
 	for _, b := range catalog.Buildings {
-		registerCODBuildingType(b, seen)
+		registerCODBuildingType(b, seen, growthDurations)
 	}
 }
 
-func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool) {
+func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool, growthDurations map[int]float64) {
 	if b == nil || b.Id < 0 || seen[b.Id] {
 		return
 	}
@@ -127,28 +128,62 @@ func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool) {
 		}
 		inputs[material] += amount
 	}
-	animationFrameDuration := importedVisualAnimationFrameDuration(b.AnimationTime)
 	core.RegisterBuildingDef(core.BuildingDef{
-		Type:                   core.BuildingTypeForCODID(b.Id),
-		Name:                   fmt.Sprintf("COD %d %s %s", b.Id, b.Kind, prod.Kind),
-		Width:                  positiveOrDefault(b.Size.W, 1),
-		Height:                 positiveOrDefault(b.Size.H, 1),
-		Production:             core.BuildingProduction{Radius: prod.Radius},
-		CODID:                  b.Id,
-		Kind:                   string(b.Kind),
-		BuildSample:            string(b.BuildSample),
-		ProductionKind:         string(prod.Kind),
-		RawMaterial:            rawMaterial,
-		Produces:               produces,
-		ProduceAmount:          produceAmount,
-		Inputs:                 inputs,
-		Capacity:               capacity,
-		Interval:               float64(prod.Interval),
-		AnimationMode:          int(originalAnimationMode(b)),
-		AnimationSteps:         b.AnimationAmount,
-		AnimationFrameDuration: animationFrameDuration,
-		DepositResource:        originalOreDepositResource(prod),
+		Type:            core.BuildingTypeForCODID(b.Id),
+		Name:            fmt.Sprintf("COD %d %s %s", b.Id, b.Kind, prod.Kind),
+		Width:           positiveOrDefault(b.Size.W, 1),
+		Height:          positiveOrDefault(b.Size.H, 1),
+		Production:      core.BuildingProduction{Radius: prod.Radius},
+		CODID:           b.Id,
+		Kind:            string(b.Kind),
+		BuildSample:     string(b.BuildSample),
+		ProductionKind:  string(prod.Kind),
+		RawMaterial:     rawMaterial,
+		Produces:        produces,
+		ProduceAmount:   produceAmount,
+		Inputs:          inputs,
+		Capacity:        capacity,
+		Interval:        float64(prod.Interval),
+		AnimationMode:   int(originalAnimationMode(b)),
+		AnimationSteps:  b.AnimationAmount,
+		AnimationTime:   b.AnimationTime,
+		GrowthDuration:  growthDurations[b.Id],
+		DepositResource: originalOreDepositResource(prod),
 	})
+}
+
+func forestGrowthDurations(catalog *buildingscod.Buildings) map[int]float64 {
+	buildingsByID := make(map[int]*buildingscod.Building)
+	for _, building := range catalog.BuildingsVector {
+		if building != nil {
+			buildingsByID[building.Id] = building
+		}
+	}
+	for id, building := range catalog.Buildings {
+		if building != nil {
+			buildingsByID[id] = building
+		}
+	}
+
+	durations := make(map[int]float64)
+	for id, building := range buildingsByID {
+		if building.Kind != buildingscod.KindForrest || building.HouseProduction.Interval <= 0 {
+			continue
+		}
+		if building.AnimationAmount <= 0 {
+			panic(fmt.Sprintf("forest growth building %d has interval %d but animation amount %d", id, building.HouseProduction.Interval, building.AnimationAmount))
+		}
+		transitions := building.AnimationAmount - 1
+		if transitions <= 0 {
+			transitions = 1
+		}
+		duration := float64(building.HouseProduction.Interval) / float64(transitions)
+		durations[id] = duration
+		if material := buildingsByID[id+1]; material != nil && material.HouseProduction.Kind == buildingscod.ProdtypRawMaterial {
+			durations[material.Id] = duration
+		}
+	}
+	return durations
 }
 
 func positiveOrDefault(value, fallback int) int {
@@ -163,6 +198,7 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 	if catalog == nil {
 		return cfg
 	}
+	growthDurations := forestGrowthDurations(catalog)
 	farm := firstFarmPlantationBuilding(catalog)
 	if farm == nil {
 		return cfg
@@ -175,6 +211,12 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 		if output := originalWareName(woodcutter.HouseProduction.Ware); output != "" {
 			cfg.TreeOutput = output
 		}
+		if tree := rawGrowthFieldForPlantation(catalog, woodcutter); tree != nil {
+			cfg.TreeMaxStage = tree.AnimationAmount - 1
+			if duration := growthDurations[tree.Id]; duration > 0 {
+				cfg.TreeGrowthDuration = duration
+			}
+		}
 	}
 	cfg.FarmCODID = farm.Id
 	cfg.FarmType = core.Farm
@@ -185,9 +227,6 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 	cfg.ResourceOutput = originalWareName(farm.HouseProduction.Ware)
 	if cfg.ResourceOutput == "" {
 		cfg.ResourceOutput = cfg.Resource
-	}
-	if farm.HouseProduction.Interval > 0 {
-		cfg.GrowthDuration = float64(farm.HouseProduction.Interval)
 	}
 	if farm.HouseProduction.Radius > 0 {
 		core.SetBuildingRadius(core.Farm, farm.HouseProduction.Radius)
@@ -200,8 +239,8 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 		if field.AnimationAmount > 1 {
 			cfg.MaxStage = field.AnimationAmount - 1
 		}
-		if field.AnimationTime > 0 {
-			cfg.GrowthDuration = importedVisualAnimationFrameDuration(field.AnimationTime)
+		if duration := growthDurations[field.Id]; duration > 0 {
+			cfg.GrowthDuration = duration
 		}
 	} else if farm.AnimationAmount > 1 {
 		cfg.MaxStage = farm.AnimationAmount - 1
@@ -254,8 +293,26 @@ func rawGrowthFieldForPlantation(catalog *buildingscod.Buildings, farm *building
 		default:
 			continue
 		}
-		if originalWareName(b.HouseProduction.Ware) == want || originalRawMaterialName(b.HouseProduction.Rohstoff) == want {
+		if originalWareName(b.HouseProduction.Ware) != want && originalRawMaterialName(b.HouseProduction.Rohstoff) != want {
+			continue
+		}
+		if b.HouseProduction.Kind == buildingscod.ProdtypRawGrowth {
 			return b
+		}
+		if growth := catalogBuildingByID(catalog, b.Id-1); growth != nil && growth.HouseProduction.Kind == buildingscod.ProdtypRawGrowth {
+			return growth
+		}
+	}
+	return nil
+}
+
+func catalogBuildingByID(catalog *buildingscod.Buildings, id int) *buildingscod.Building {
+	if building := catalog.Buildings[id]; building != nil {
+		return building
+	}
+	for _, building := range catalog.BuildingsVector {
+		if building != nil && building.Id == id {
+			return building
 		}
 	}
 	return nil
@@ -408,6 +465,11 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 	}
 	buildingType := core.BuildingTypeForCODID(codBuilding.Id)
 	isRoad := codBuilding.Kind.IsRoad()
+	animationFrame := field.AnimationCount
+	animationMode := originalAnimationMode(codBuilding)
+	if animationMode == game.AnimationAlways || (production != nil && animationMode == game.AnimationDuringProduction) {
+		animationFrame = 0
+	}
 	components := []any{
 		game.PositionComp{X: wx, Y: wy},
 		game.BuildingComp{
@@ -418,13 +480,12 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 			Built:    true,
 		},
 		game.BuildingVisualComp{
-			AtlasID:                field.Id,
-			AnimationFrame:         field.AnimationCount,
-			AnimationFrameDuration: importedVisualAnimationFrameDuration(codBuilding.AnimationTime),
-			AnchorOffsetX:          anchorX,
-			AnchorOffsetY:          anchorY,
-			DrawOffsetY:            importedVisualDrawOffsetY(codBuilding.PositionOffset),
-			HasAnchorOffset:        true,
+			AtlasID:         field.Id,
+			AnimationFrame:  animationFrame,
+			AnchorOffsetX:   anchorX,
+			AnchorOffsetY:   anchorY,
+			DrawOffsetY:     importedVisualDrawOffsetY(codBuilding.PositionOffset),
+			HasAnchorOffset: true,
 		},
 		game.IslandComp{IslandID: islandID},
 		game.OriginalBuildingComp{
@@ -435,6 +496,7 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 			Produces:       produces,
 			RawMaterial:    rawMaterial,
 			AnimationSteps: codBuilding.AnimationAmount,
+			GrowthDuration: core.BuildingDefs[buildingType].GrowthDuration,
 		},
 	}
 	if buildingResource != nil {
@@ -443,8 +505,11 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 	if production != nil {
 		components = append(components, *production)
 	}
-	if importedVisualAnimates(codBuilding) && production == nil {
-		components = append(components, game.BuildingAnimationComp{})
+	if animationMode == game.AnimationAlways {
+		if timerID, ok := state.AnimationTimerForBuilding(buildingType); ok {
+			startedTick, _ := state.AnimationTimerTick(timerID)
+			components = append(components, game.BuildingAnimationComp{TimerID: timerID, StartedTick: startedTick})
+		}
 	}
 	if isRoad {
 		// Imported roads must participate in pathfinding just like
@@ -528,10 +593,6 @@ func importedVisualBlocksBuild(kind buildingscod.Kind) bool {
 	return kind.IsBuilding()
 }
 
-func importedVisualAnimates(codBuilding *buildingscod.Building) bool {
-	return codBuilding.AnimationTime > 0 && codBuilding.AnimationAmount > 1
-}
-
 func originalCapacityProviderType(codBuilding *buildingscod.Building) (core.BuildingType, bool) {
 	switch {
 	case codBuilding.Kind == buildingscod.KindHeadquarters:
@@ -592,14 +653,29 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 		}
 }
 
-// originalAnimationMode maps the decoded haeuser.cod Anicontflg onto the
-// engine's animation modes: continuous (sails spin while working) when the
-// flag is set, otherwise good-based (sprite ticks per produced unit).
+// originalAnimationMode applies the animation flags in their gameplay order:
+// resource-stock visuals override looping modes; Anicontflg and TIMENEVER loop
+// continuously; positive animation times run only during active production.
 func originalAnimationMode(codBuilding *buildingscod.Building) game.AnimationMode {
-	if codBuilding.HouseProduction.Anicontflg != 0 && codBuilding.AnimationTime != buildingscod.TIMENEVER {
-		return game.AnimationContinuous
+	if codBuilding.AnimationAmount == 0 {
+		return game.AnimationNone
 	}
-	return game.AnimationOnProduce
+	if codBuilding.Kind == buildingscod.KindForrest {
+		switch codBuilding.HouseProduction.Kind {
+		case buildingscod.ProdtypRawGrowth, buildingscod.ProdtypRawMaterial:
+			return game.AnimationNone
+		}
+	}
+	if codBuilding.HouseProduction.LagAniFlg != 0 {
+		return game.AnimationByResourceStock
+	}
+	if codBuilding.HouseProduction.Anicontflg != 0 || codBuilding.AnimationTime == buildingscod.TIMENEVER {
+		return game.AnimationAlways
+	}
+	if codBuilding.AnimationTime > 0 {
+		return game.AnimationDuringProduction
+	}
+	return game.AnimationNone
 }
 
 func importKontor2Stock(state *game.GameState, parser *gam.GamParser) {
@@ -727,16 +803,6 @@ func originalDepositStock(island *chunks.Island5, localX, localY int, claimed ma
 func importedVisualDrawOffsetY(positionOffset int) int {
 	const groundPositionOffset = 20
 	return groundPositionOffset - positionOffset
-}
-
-func importedVisualAnimationFrameDuration(animationTime int) float64 {
-	if animationTime <= 0 {
-		return 0
-	}
-	// AnimTime is milliseconds per frame in haeuser.cod (mill=90, windmill=130),
-	// so convert to seconds. The previous /10 made mills advance one frame every
-	// ~9s instead of ~0.09s.
-	return float64(animationTime) / 1000
 }
 
 func positiveSize(width, height int) (int, int) {

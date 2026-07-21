@@ -97,6 +97,30 @@ func TestBuildSceneInvalidateRebuildsIndex(t *testing.T) {
 	}
 }
 
+func TestBuildingItemResolvesIndependentAnimationPhasesFromSharedClock(t *testing.T) {
+	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+		core.House: {AnimationTime: 100},
+	})
+	visual := game.BuildingVisualComp{AtlasID: 501}
+	building := game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true}
+	position := game.PositionComp{X: 20, Y: 20}
+	firstID := gs.World.Spawn(position, building, visual, game.BuildingAnimationComp{TimerID: 100, StartedTick: 0})
+	secondID := gs.World.Spawn(position, building, visual, game.BuildingAnimationComp{TimerID: 100, StartedTick: 2})
+	gs.AdvanceAnimationTimers(0.4)
+	b := NewSceneBuilder(gs)
+
+	first := b.buildingItem(buildingEntry{id: firstID, pos: position, building: building, visual: visual, hasVisual: true}, testCamera(gs), noShadow{}, 20, 20)
+	second := b.buildingItem(buildingEntry{id: secondID, pos: position, building: building, visual: visual, hasVisual: true}, testCamera(gs), noShadow{}, 20, 20)
+
+	if first.Frame != 4 {
+		t.Fatalf("first frame = %d, want 4", first.Frame)
+	}
+	if second.Frame != 2 {
+		t.Fatalf("second frame = %d, want 2", second.Frame)
+	}
+}
+
 func TestBuildSceneGoldenSnapshot(t *testing.T) {
 	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
 	gs.Rotation = 1

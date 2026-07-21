@@ -102,6 +102,9 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	if def.CODID > 0 {
 		codFieldBacked = gs.configurePlacedCODBuilding(id, def, islandID)
 	}
+	if AnimationMode(def.AnimationMode) == AnimationAlways {
+		gs.setBuildingAnimationActive(id, true)
+	}
 
 	switch btype {
 	case core.Harbor:
@@ -135,15 +138,14 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 
 	case core.FisherHut:
 		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-			codID:                  1075,
-			kind:                   "BeachHouse",
-			buildSample:            "Standard",
-			productionKind:         "Fishery",
-			produces:               "Food",
-			produceAmount:          1,
-			capacity:               4,
-			interval:               28,
-			animationFrameDuration: 0,
+			codID:          1075,
+			kind:           "BeachHouse",
+			buildSample:    "Standard",
+			productionKind: "Fishery",
+			produces:       "Food",
+			produceAmount:  1,
+			capacity:       4,
+			interval:       28,
 		})
 
 	case core.Woodcutter:
@@ -172,7 +174,6 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		gs.fieldBackedTilesNormalized = false
 		gs.InvalidateFieldTargets()
 	}
-	gs.invalidateBuildingAnimationTimers()
 	gs.producerCollectorsDirty = true
 
 	return id
@@ -187,13 +188,8 @@ func (gs *GameState) configurePlacedCODBuilding(id ecs.EntityID, def core.Buildi
 		RawMaterial:    def.RawMaterial,
 		Produces:       def.Produces,
 		AnimationSteps: def.AnimationSteps,
+		GrowthDuration: def.GrowthDuration,
 	})
-	if def.AnimationFrameDuration > 0 {
-		if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
-			vis.AnimationFrameDuration = def.AnimationFrameDuration
-			ecs.SetComponent(gs.World, id, *vis)
-		}
-	}
 	if def.ProductionKind == "Residence" {
 		gs.addPopulation(islandID, 5)
 	}
@@ -209,21 +205,20 @@ func (gs *GameState) configurePlacedCODBuilding(id ecs.EntityID, def core.Buildi
 		inputs[resource] = amount
 	}
 	gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-		codID:                  def.CODID,
-		kind:                   def.Kind,
-		buildSample:            def.BuildSample,
-		productionKind:         def.ProductionKind,
-		rawMaterial:            def.RawMaterial,
-		produces:               def.Produces,
-		produceAmount:          def.ProduceAmount,
-		inputs:                 inputs,
-		depositResource:        def.DepositResource,
-		capacity:               def.Capacity,
-		interval:               def.Interval,
-		animationFrameDuration: def.AnimationFrameDuration,
-		animationMode:          AnimationMode(def.AnimationMode),
-		animationSteps:         def.AnimationSteps,
-		radius:                 float64(def.Production.Radius),
+		codID:           def.CODID,
+		kind:            def.Kind,
+		buildSample:     def.BuildSample,
+		productionKind:  def.ProductionKind,
+		rawMaterial:     def.RawMaterial,
+		produces:        def.Produces,
+		produceAmount:   def.ProduceAmount,
+		inputs:          inputs,
+		depositResource: def.DepositResource,
+		capacity:        def.Capacity,
+		interval:        def.Interval,
+		animationMode:   AnimationMode(def.AnimationMode),
+		animationSteps:  def.AnimationSteps,
+		radius:          float64(def.Production.Radius),
 	})
 	return false
 }
@@ -257,30 +252,23 @@ func (gs *GameState) setFieldBackedResourceBuilding(id ecs.EntityID, codID int, 
 }
 
 type placedOriginalProduction struct {
-	codID                  int
-	kind                   string
-	buildSample            string
-	productionKind         string
-	rawMaterial            string
-	produces               string
-	produceAmount          float64
-	inputs                 map[string]float64
-	depositResource        string
-	capacity               float64
-	interval               float64
-	animationFrameDuration float64
-	animationMode          AnimationMode
-	animationSteps         int
-	radius                 float64
+	codID           int
+	kind            string
+	buildSample     string
+	productionKind  string
+	rawMaterial     string
+	produces        string
+	produceAmount   float64
+	inputs          map[string]float64
+	depositResource string
+	capacity        float64
+	interval        float64
+	animationMode   AnimationMode
+	animationSteps  int
+	radius          float64
 }
 
 func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedOriginalProduction) {
-	if recipe.animationFrameDuration > 0 {
-		if vis, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id); ok {
-			vis.AnimationFrameDuration = recipe.animationFrameDuration
-			ecs.SetComponent(gs.World, id, *vis)
-		}
-	}
 	gs.World.Set(id, OriginalBuildingComp{
 		CODID:          recipe.codID,
 		Kind:           recipe.kind,
@@ -427,8 +415,8 @@ func (gs *GameState) PlaceCultivatedTree(x, y int) ecs.EntityID {
 			Resource:        gs.producerTargetResource(woodcutterID),
 			State:           FieldInitial,
 			Stage:           0,
-			MaxStage:        gs.FieldConfig.MaxStage,
-			GrowthDuration:  gs.FieldConfig.GrowthDuration,
+			MaxStage:        gs.FieldConfig.TreeMaxStage,
+			GrowthDuration:  gs.FieldConfig.TreeGrowthDuration,
 			HarvestDuration: gs.FieldConfig.HarvestDuration,
 		},
 		IslandComp{IslandID: islandID},
@@ -452,7 +440,6 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 	if _, isField := ecs.GetComponent[FieldComp](gs.World, id); isField || isTree {
 		gs.removeFieldTarget(id)
 	}
-	gs.invalidateBuildingAnimationTimers()
 	gs.producerCollectorsDirty = true
 
 	ic, hasIsland := ecs.GetComponent[IslandComp](gs.World, id)

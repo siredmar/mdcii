@@ -66,17 +66,19 @@ func (gs *GameState) AtlasBuildingIDForType(btype core.BuildingType) (int, bool)
 
 func DefaultFieldConfig() FieldConfig {
 	return FieldConfig{
-		FarmType:        core.Farm,
-		FarmCODID:       2001,
-		WoodcutterCODID: 2001,
-		FieldCODID:      2001,
-		Resource:        "Grain",
-		ResourceOutput:  "Grain",
-		TreeResource:    "Tree",
-		TreeOutput:      "Wood",
-		MaxStage:        4,
-		GrowthDuration:  8,
-		HarvestDuration: 2,
+		FarmType:           core.Farm,
+		FarmCODID:          2001,
+		WoodcutterCODID:    2001,
+		FieldCODID:         2001,
+		Resource:           "Grain",
+		ResourceOutput:     "Grain",
+		TreeResource:       "Tree",
+		TreeOutput:         "Wood",
+		MaxStage:           4,
+		GrowthDuration:     8,
+		TreeMaxStage:       4,
+		TreeGrowthDuration: 8,
+		HarvestDuration:    2,
 	}
 }
 
@@ -124,6 +126,18 @@ func (gs *GameState) SetFieldConfig(config FieldConfig) {
 		config.GrowthDuration = base.GrowthDuration
 		if config.GrowthDuration <= 0 {
 			config.GrowthDuration = 1
+		}
+	}
+	if config.TreeMaxStage <= 0 {
+		config.TreeMaxStage = config.MaxStage
+		if config.TreeMaxStage <= 0 {
+			config.TreeMaxStage = base.TreeMaxStage
+		}
+	}
+	if config.TreeGrowthDuration <= 0 {
+		config.TreeGrowthDuration = config.GrowthDuration
+		if config.TreeGrowthDuration <= 0 {
+			config.TreeGrowthDuration = base.TreeGrowthDuration
 		}
 	}
 	if config.HarvestDuration <= 0 {

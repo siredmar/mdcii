@@ -51,7 +51,7 @@ func TestSaveLoadContinuesOriginalProduction(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	producerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		BuildingVisualComp{AtlasID: 521, AnimationFrameDuration: 1},
+		BuildingVisualComp{AtlasID: 521},
 		BuildingAnimationComp{},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
 		OriginalProductionComp{
@@ -106,7 +106,7 @@ func TestSaveLoadPreservesProductionAnimationMode(t *testing.T) {
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
 			Interval:      2,
-			AnimationMode: AnimationOnProduce,
+			AnimationMode: AnimationByResourceStock,
 		},
 	)
 
@@ -123,25 +123,28 @@ func TestSaveLoadPreservesProductionAnimationMode(t *testing.T) {
 	if !ok {
 		t.Fatal("missing loaded production component")
 	}
-	if prod.AnimationMode != AnimationOnProduce {
-		t.Fatalf("loaded animation mode = %v, want on-produce", prod.AnimationMode)
+	if prod.AnimationMode != AnimationByResourceStock {
+		t.Fatalf("loaded animation mode = %v, want resource-stock", prod.AnimationMode)
 	}
 }
 
 func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+		core.House: {AnimationTime: 130},
+	})
+	gs.AdvanceAnimationTimers(0.4)
 	gs.World.Spawn(
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{
-			AtlasID:                2001,
-			AnimationFrame:         3,
-			AnimationElapsed:       0.42,
-			AnimationFrameDuration: 0.13,
-			AnchorOffsetX:          1,
-			AnchorOffsetY:          2,
-			DrawOffsetY:            -4,
-			HasAnchorOffset:        true,
+			AtlasID:         2001,
+			AnimationFrame:  3,
+			AnchorOffsetX:   1,
+			AnchorOffsetY:   2,
+			DrawOffsetY:     -4,
+			HasAnchorOffset: true,
 		},
-		BuildingAnimationComp{},
+		BuildingAnimationComp{TimerID: 130, StartedTick: 1},
 	)
 
 	path := filepath.Join(t.TempDir(), "game.json")
@@ -157,11 +160,22 @@ func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 	if len(ids) != 1 {
 		t.Fatalf("loaded animated visual count = %d, want 1", len(ids))
 	}
+	if tick, ok := loaded.AnimationTimerTick(130); !ok || tick != 3 {
+		t.Fatalf("loaded timer 130 tick = %d found=%v, want 3", tick, ok)
+	}
+	animation, ok := ecs.GetComponent[BuildingAnimationComp](loaded.World, ids[0])
+	if !ok || animation.TimerID != 130 || animation.StartedTick != 1 {
+		t.Fatalf("loaded animation = %+v found=%v, want timer 130 started at tick 1", animation, ok)
+	}
+	loaded.AdvanceAnimationTimers(0.12)
+	if tick, _ := loaded.AnimationTimerTick(130); tick != 4 {
+		t.Fatalf("loaded timer tick after preserved 10ms remainder + 120ms = %d, want 4", tick)
+	}
 	vis, ok := ecs.GetComponent[BuildingVisualComp](loaded.World, ids[0])
 	if !ok {
 		t.Fatal("missing visual component")
 	}
-	if vis.AtlasID != 2001 || vis.AnimationFrame != 3 || vis.AnimationElapsed != 0.42 || vis.AnimationFrameDuration != 0.13 || vis.AnchorOffsetX != 1 || vis.AnchorOffsetY != 2 || vis.DrawOffsetY != -4 || !vis.HasAnchorOffset {
+	if vis.AtlasID != 2001 || vis.AnimationFrame != 3 || vis.AnchorOffsetX != 1 || vis.AnchorOffsetY != 2 || vis.DrawOffsetY != -4 || !vis.HasAnchorOffset {
 		t.Fatalf("loaded visual = %+v, want saved animation state", *vis)
 	}
 }

@@ -244,7 +244,7 @@ func (a *App) appendSelectedBuildingOverlay(overlay *render.Overlay, camera rend
 			status = "producing"
 		}
 		mode := "cont"
-		if production.AnimationMode == game.AnimationOnProduce {
+		if production.AnimationMode == game.AnimationByResourceStock {
 			mode = "step"
 		}
 		a.appendOverlayText(overlay, fmt.Sprintf("%s %s %.0f%% [%s]", status, production.Produces, productionProgressPercent(production), mode), x, y)

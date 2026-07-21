@@ -14,13 +14,20 @@ type MapGenerator func(width, height int, seed int64) *mapgen.Map
 
 // SaveData is the top-level serialization format.
 type SaveData struct {
-	MapSeed   int64             `json:"map_seed"`
-	MapWidth  int               `json:"map_width"`
-	MapHeight int               `json:"map_height"`
-	MapTiles  []mapgen.TileType `json:"map_tiles,omitempty"`
-	Rotation  int               `json:"rotation"`
-	BuildRot  int               `json:"build_rotation"`
-	Entities  []SavedEntity     `json:"entities"`
+	MapSeed         int64                 `json:"map_seed"`
+	MapWidth        int                   `json:"map_width"`
+	MapHeight       int                   `json:"map_height"`
+	MapTiles        []mapgen.TileType     `json:"map_tiles,omitempty"`
+	Rotation        int                   `json:"rotation"`
+	BuildRot        int                   `json:"build_rotation"`
+	AnimationTimers []SavedAnimationTimer `json:"animation_timers,omitempty"`
+	Entities        []SavedEntity         `json:"entities"`
+}
+
+type SavedAnimationTimer struct {
+	ID           AnimationTimerID `json:"id"`
+	Tick         uint64           `json:"tick"`
+	ElapsedNanos int64            `json:"elapsed_nanos,omitempty"`
 }
 
 // SavedEntity stores one entity and all its components.
@@ -32,12 +39,13 @@ type SavedEntity struct {
 // SaveGame serializes the full game state to a JSON file.
 func (gs *GameState) SaveGame(filename string) error {
 	sd := SaveData{
-		MapSeed:   gs.Map.Seed,
-		MapWidth:  gs.Map.Width,
-		MapHeight: gs.Map.Height,
-		MapTiles:  flattenMapTiles(gs.Map),
-		Rotation:  gs.Rotation,
-		BuildRot:  gs.BuildRotation,
+		MapSeed:         gs.Map.Seed,
+		MapWidth:        gs.Map.Width,
+		MapHeight:       gs.Map.Height,
+		MapTiles:        flattenMapTiles(gs.Map),
+		Rotation:        gs.Rotation,
+		BuildRot:        gs.BuildRotation,
+		AnimationTimers: gs.savedAnimationTimers(),
 	}
 
 	for _, id := range gs.World.AllEntities() {
@@ -95,6 +103,7 @@ func LoadGameWithGenerator(filename string, generator MapGenerator) (*GameState,
 	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
 	gs.Rotation = sd.Rotation
 	gs.BuildRotation = sd.BuildRot
+	gs.restoreAnimationTimers(sd.AnimationTimers)
 
 	for _, se := range sd.Entities {
 		id := ecs.EntityID(se.ID)
@@ -114,6 +123,7 @@ func LoadGameWithGenerator(filename string, generator MapGenerator) (*GameState,
 	gs.RebuildBuildingOccupancy()
 	gs.RebuildRoadIndex()
 	gs.RefreshRoadConnections()
+	gs.normalizeLoadedBuildingAnimations()
 
 	return gs, nil
 }

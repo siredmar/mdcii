@@ -110,6 +110,47 @@ func TestIsland5(t *testing.T) {
 	assert.Equal(i.Duerrcnt, 0)
 }
 
+func TestIsland5BaseAndOverlayFields(t *testing.T) {
+	size := IslandDimensions{Width: 2, Height: 1}
+	base := NewEmptyIslandHouse(size)
+	base.Fields[0] = Field{Id: 166, Posx: 0, Posy: 0}
+	base.Fields[1] = Field{Id: 700, Posx: 1, Posy: 0}
+	overlay := NewEmptyIslandHouse(size)
+	overlay.Fields[1] = Field{Id: 606, Posx: 1, Posy: 0}
+
+	island := &Island5{}
+	island.Width = size.Width
+	island.Height = size.Height
+	island.Layers.Final = []*IslandHouse{base, overlay}
+
+	if !island.HasSeparatedLayers() {
+		t.Fatal("expected separated island layers")
+	}
+	if got := island.BaseField(1, 0).Id; got != 700 {
+		t.Fatalf("base field ID = %d, want 700", got)
+	}
+	if got, ok := island.OverlayField(1, 0); !ok || got.Id != 606 {
+		t.Fatalf("overlay field = %+v, %v, want ID 606", got, ok)
+	}
+	if got, ok := island.OverlayField(0, 0); ok || got.Id != 0xFFFF {
+		t.Fatalf("empty overlay field = %+v, %v, want empty", got, ok)
+	}
+}
+
+func TestIsland5BaseFieldFallsBackToMergedTop(t *testing.T) {
+	size := IslandDimensions{Width: 1, Height: 1}
+	top := NewEmptyIslandHouse(size)
+	top.Fields[0] = Field{Id: 809, Posx: 0, Posy: 0}
+	island := &Island5{Layers: layers{Top: top}}
+
+	if got := island.BaseField(0, 0).Id; got != 809 {
+		t.Fatalf("fallback base field ID = %d, want 809", got)
+	}
+	if _, ok := island.OverlayField(0, 0); ok {
+		t.Fatal("merged-only island must not expose an overlay")
+	}
+}
+
 func TestIsland5FromIsland4(t *testing.T) {
 	assert := assert.New(t)
 	data := []byte{

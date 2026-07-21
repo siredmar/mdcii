@@ -81,6 +81,34 @@ func (i *Island5) AddIslandHouse(house IslandHouse) {
 	i.Layers.IslandHouse = append(i.Layers.IslandHouse, &house)
 }
 
+// HasSeparatedLayers reports whether the parsed island still exposes its
+// natural terrain and save-game overlay as separate layers.
+func (i *Island5) HasSeparatedLayers() bool {
+	return len(i.Layers.Final) >= 2 && i.Layers.Final[0] != nil && i.Layers.Final[1] != nil
+}
+
+// BaseField returns the island's natural terrain field. Hand-built fixtures
+// that only provide the merged top layer retain their previous behavior.
+func (i *Island5) BaseField(x, y int) Field {
+	if i.HasSeparatedLayers() {
+		return i.Layers.Final[0].Get(x, y)
+	}
+	if i.Layers.Top != nil {
+		return i.Layers.Top.Get(x, y)
+	}
+	return Field{Id: 0xFFFF, Posx: x, Posy: y}
+}
+
+// OverlayField returns a save-game modification at the requested tile. The
+// boolean is false for empty overlay cells and for merged-only fixtures.
+func (i *Island5) OverlayField(x, y int) (Field, bool) {
+	if !i.HasSeparatedLayers() {
+		return Field{Id: 0xFFFF, Posx: x, Posy: y}, false
+	}
+	field := i.Layers.Final[1].Get(x, y)
+	return field, field.Id != 0xFFFF
+}
+
 func (i *Island5) IslandFileName() string {
 	return fmt.Sprintf("%s/%s%02d.scp", IslandClimateMap[i.Climate], IslandSizeMap[i.Size], i.FileNumber)
 }

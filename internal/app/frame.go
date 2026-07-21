@@ -2,7 +2,6 @@ package app
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
@@ -194,7 +193,7 @@ func (a *App) buildPreviewItem(camera render.Camera) (render.DrawItem, bool) {
 		Kind:  render.ItemBuilding,
 		Depth: game.BuildingDrawDepth(position, building, a.state.Map.Width, a.state.Map.Height, camera.Rotation) + 0.01,
 		Layer: 2, TileVX: viewX, TileVY: viewY, AtlasID: atlasID,
-		Frame: int(time.Now().UnixMilli() / 120), HasVisual: hasVisual,
+		Frame: 0, HasVisual: hasVisual,
 		BuildingRot: a.state.BuildRotation, ViewRotation: camera.Rotation,
 		BuildingType: int(a.state.SelectedBuildingType), IsTree: a.state.SelectedBuildingType == core.Tree,
 		TintR: tintR, TintG: tintG, TintB: tintB, TintA: 0xB3,

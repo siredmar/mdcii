@@ -283,6 +283,21 @@ func TestBuildPreviewCarriesValidAndInvalidGhostTint(t *testing.T) {
 	}
 }
 
+func TestBuildPreviewUsesInitialAnimationFrame(t *testing.T) {
+	application := testApp(30, 30)
+	application.Update(0, Input{SelectBuild: true, BuildType: core.House})
+	cursorX, cursorY := application.screenPointForTile(12, 12)
+	application.input = Input{CursorX: cursorX, CursorY: cursorY}
+
+	preview, ok := application.buildPreviewItem(application.Camera())
+	if !ok {
+		t.Fatal("build preview is missing")
+	}
+	if preview.Frame != 0 {
+		t.Fatalf("build preview frame = %d, want initial frame 0", preview.Frame)
+	}
+}
+
 func TestBuildPreviewFootprintTilesRemainRowMajor(t *testing.T) {
 	application := testApp(30, 30)
 	application.state.Mode = game.ModeBuild

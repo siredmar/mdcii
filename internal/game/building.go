@@ -444,14 +444,16 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 	if !gs.World.Alive(id) {
 		return
 	}
-	gs.InvalidateFieldTargets()
-	gs.invalidateBuildingAnimationTimers()
-	gs.producerCollectorsDirty = true
-
 	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
 	if !ok {
 		return
 	}
+	isTree := gs.isTreeEntity(id)
+	if _, isField := ecs.GetComponent[FieldComp](gs.World, id); isField || isTree {
+		gs.removeFieldTarget(id)
+	}
+	gs.invalidateBuildingAnimationTimers()
+	gs.producerCollectorsDirty = true
 
 	ic, hasIsland := ecs.GetComponent[IslandComp](gs.World, id)
 
@@ -474,7 +476,7 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 		}
 	}
 
-	if gs.isTreeEntity(id) {
+	if isTree {
 		if pos, ok := ecs.GetComponent[PositionComp](gs.World, id); ok {
 			width, height := bc.Width, bc.Height
 			if width <= 0 {
@@ -488,7 +490,6 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 				return true
 			})
 		}
-		gs.fieldBackedTilesNormalized = false
 	}
 
 	gs.removeBuildingOccupancy(id)

@@ -422,6 +422,26 @@ func (gs *GameState) InvalidateFieldTargets() {
 	gs.fieldTargetIndexDirty = true
 }
 
+func (gs *GameState) removeFieldTarget(fieldID ecs.EntityID) {
+	if gs.fieldTargetIndexDirty {
+		return
+	}
+	for _, producerID := range ecs.Query1[FieldTargetComp](gs.World) {
+		targets, ok := ecs.GetComponent[FieldTargetComp](gs.World, producerID)
+		if !ok {
+			continue
+		}
+		for i, targetID := range targets.FieldIDs {
+			if targetID != fieldID {
+				continue
+			}
+			targets.FieldIDs = append(targets.FieldIDs[:i], targets.FieldIDs[i+1:]...)
+			ecs.SetComponent(gs.World, producerID, *targets)
+			break
+		}
+	}
+}
+
 func (gs *GameState) EnsureFieldTargetIndex() {
 	if !gs.fieldTargetIndexDirty {
 		return
@@ -431,12 +451,13 @@ func (gs *GameState) EnsureFieldTargetIndex() {
 
 func (gs *GameState) RebuildFieldTargetIndex() {
 	producers := ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World)
+	fields := ecs.Query2[FieldComp, PositionComp](gs.World)
 	for _, producerID := range producers {
 		if !gs.IsFieldBackedProducer(producerID) {
 			continue
 		}
 		targets := FieldTargetComp{}
-		for _, fieldID := range ecs.Query2[FieldComp, PositionComp](gs.World) {
+		for _, fieldID := range fields {
 			if gs.CanProducerHarvestField(producerID, fieldID) {
 				targets.FieldIDs = append(targets.FieldIDs, fieldID)
 			}

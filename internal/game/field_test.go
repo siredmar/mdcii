@@ -732,6 +732,9 @@ func TestFieldTargetIndexRegistersMatchingFieldsAndUpdatesOnChanges(t *testing.T
 	}
 
 	gs.DeleteBuilding(fieldID)
+	if gs.fieldTargetIndexDirty {
+		t.Fatal("deleting field dirtied index instead of removing target incrementally")
+	}
 	targets = gs.FieldTargetsForProducer(farmID)
 	if containsEntity(targets, fieldID) || !containsEntity(targets, field2ID) {
 		t.Fatalf("targets after field delete = %v, want only %d", targets, field2ID)
@@ -749,6 +752,32 @@ func TestProducerTargetsUseVisualFootprintRadius(t *testing.T) {
 	targets := gs.FieldTargetsForProducer(farmID)
 	if !containsEntity(targets, fieldID) {
 		t.Fatalf("targets = %v, want visual-radius field %d", targets, fieldID)
+	}
+}
+
+func TestDeletingUnrelatedBuildingKeepsFieldTargetIndexValid(t *testing.T) {
+	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
+	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
+	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
+	houseID := gs.PlaceBuilding(core.House, 1, 1)
+
+	gs.EnsureFieldTargetIndex()
+	if gs.fieldTargetIndexDirty {
+		t.Fatal("field target index remains dirty after rebuild")
+	}
+
+	gs.DeleteBuilding(houseID)
+	if gs.fieldTargetIndexDirty {
+		t.Fatal("deleting unrelated building invalidated field target index")
+	}
+	if targets := gs.FieldTargetsForProducer(farmID); len(targets) != 1 || targets[0] != fieldID {
+		t.Fatalf("targets after unrelated delete = %v, want [%d]", targets, fieldID)
+	}
+
+	gs.DeleteBuilding(farmID)
+	if gs.fieldTargetIndexDirty {
+		t.Fatal("deleting field-backed producer invalidated field target index")
 	}
 }
 
@@ -846,6 +875,9 @@ func TestDeletedMapForestTreeDoesNotRespawnAsWoodcutterTarget(t *testing.T) {
 	targets := gs.FieldTargetsForProducer(woodcutterID)
 	treeID := fieldTargetAtPosition(t, gs, targets, 7, 5)
 	gs.DeleteBuilding(treeID)
+	if gs.fieldTargetIndexDirty {
+		t.Fatal("deleting tree dirtied index instead of removing target incrementally")
+	}
 
 	targets = gs.FieldTargetsForProducer(woodcutterID)
 	if containsEntity(targets, treeID) || fieldTargetAtPositionOrZero(gs, targets, 7, 5) != 0 {

@@ -55,7 +55,7 @@ func (a *App) handleInput(dt float64, input Input) {
 		if a.debugOverlay {
 			a.handleDebugOverlayWorldClick()
 		} else {
-			a.selectTileUnderCursor()
+			a.handleWorldClick()
 		}
 	}
 	if input.ToggleResources {
@@ -156,15 +156,12 @@ func (a *App) cursorMapTile() (tx, ty int, worldX, worldY float64) {
 	return tx, ty, worldX, worldY
 }
 
-func (a *App) selectTileUnderCursor() {
+func (a *App) handleWorldClick() {
 	tx, ty, worldX, worldY := a.cursorMapTile()
 	if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
-		a.selectedTileActive = false
 		a.clearEntitySelection()
 		return
 	}
-	a.selectedTileActive = true
-	a.selectedTileX, a.selectedTileY = tx, ty
 
 	switch a.state.Mode {
 	case game.ModeBuild:

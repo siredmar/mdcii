@@ -81,18 +81,6 @@ func (a *App) overlay(camera render.Camera) *render.Overlay {
 			R: 0, G: 0xE0, B: 0, A: 0xFF,
 		}},
 	}
-	if a.selectedTileActive {
-		overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
-			TileX: a.selectedTileX, TileY: a.selectedTileY,
-			R: 0x40, G: 0xA0, B: 0xFF, A: 0x70,
-		})
-		statusBounds := gameui.StatusPanelRect()
-		overlay.Text = append(overlay.Text, render.ScreenText{
-			X: 16, Y: statusBounds.Y + statusBounds.H + 4,
-			Text: fmt.Sprintf("selected tile %d,%d", a.selectedTileX, a.selectedTileY),
-			Size: 12, R: 0xD0, G: 0xD0, B: 0xD0, A: 0xFF,
-		})
-	}
 	a.appendRadiusOverlay(overlay, camera)
 	a.appendEditPreview(overlay)
 	a.appendDebugWorldOverlay(overlay)

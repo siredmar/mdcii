@@ -124,9 +124,6 @@ type App struct {
 	terrainRevision  uint64
 	input            Input
 
-	selectedTileActive bool
-	selectedTileX      int
-	selectedTileY      int
 	showResources      bool
 	debugOverlay       bool
 	debugSelectedTileX int

@@ -3,6 +3,7 @@ package app
 import (
 	"math"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
@@ -57,6 +58,32 @@ func TestUpdateBuildsAtCursorAndHonorsUICapture(t *testing.T) {
 	}
 	if application.terrainRevision != 1 {
 		t.Fatalf("world edit terrain revision = %d, want 1", application.terrainRevision)
+	}
+}
+
+func TestWorldClickSelectsTileOnlyWithDebugOverlay(t *testing.T) {
+	application := testApp(30, 30)
+	cursorX, cursorY := application.screenPointForTile(12, 12)
+
+	application.Update(0, Input{CursorX: cursorX, CursorY: cursorY, PrimaryPressed: true})
+	overlay := application.overlay(application.Camera())
+	if len(overlay.TileDiamonds) != 0 {
+		t.Fatalf("normal world click rendered tile selection: %+v", overlay.TileDiamonds)
+	}
+	for _, text := range overlay.Text {
+		if strings.Contains(text.Text, "selected tile") {
+			t.Fatalf("normal world click rendered tile selection text %q", text.Text)
+		}
+	}
+
+	application.Update(0, Input{ToggleDebug: true})
+	application.Update(0, Input{CursorX: cursorX, CursorY: cursorY, PrimaryPressed: true})
+	if !application.debugSelectedTile || application.debugSelectedTileX != 12 || application.debugSelectedTileY != 12 {
+		t.Fatalf("debug tile selection = active:%v tile:(%d,%d), want active at (12,12)", application.debugSelectedTile, application.debugSelectedTileX, application.debugSelectedTileY)
+	}
+	overlay = application.overlay(application.Camera())
+	if !containsTileDiamond(overlay.TileDiamonds, 12, 12) {
+		t.Fatalf("debug tile selection is not rendered: %+v", overlay.TileDiamonds)
 	}
 }
 
@@ -474,6 +501,15 @@ func (a *App) screenPointForTile(tileX, tileY int) (float64, float64) {
 }
 
 func near(left, right float64) bool { return math.Abs(left-right) < 1e-9 }
+
+func containsTileDiamond(diamonds []render.TileDiamond, tileX, tileY int) bool {
+	for _, diamond := range diamonds {
+		if diamond.TileX == tileX && diamond.TileY == tileY {
+			return true
+		}
+	}
+	return false
+}
 
 func testBuildingCatalog() buildingcatalog.Catalog {
 	catalog, err := buildingcatalog.DefaultWithResidenceCODIDs([]int{7101, 7102, 7103})

@@ -98,6 +98,45 @@ func TestBuildMenuSelectionPlacesRepeatedlyUntilRightClick(t *testing.T) {
 	}
 }
 
+func TestResidencePlacementRandomizesBarracksCODID(t *testing.T) {
+	application := testApp(40, 30)
+	application.Update(0, Input{ToggleBuildMenu: true})
+	application.Update(0, Input{SelectCategory: true, CategoryID: buildingcatalog.CategoryPublic})
+	application.Update(0, Input{SelectBuilding: true, BuildingID: buildingcatalog.BuildingResidence})
+
+	seen := make(map[int]bool)
+	for i := 0; i < 12; i++ {
+		previewType := application.state.SelectedBuildingType
+		tileX, tileY := 4+i*2, 12
+		x, y := application.screenPointForTile(tileX, tileY)
+		application.Update(0, Input{CursorX: x, CursorY: y, PrimaryPressed: true})
+
+		entityID, found := application.state.GetBuildingAtTile(tileX, tileY)
+		if !found {
+			t.Fatalf("barracks %d was not placed", i)
+		}
+		building, ok := ecs.GetComponent[game.BuildingComp](application.state.World, entityID)
+		if !ok {
+			t.Fatalf("placed entity %d has no building component", entityID)
+		}
+		if building.Type != previewType {
+			t.Fatalf("placed type = %d, preview type = %d", building.Type, previewType)
+		}
+		codID, ok := core.CODIDForBuildingType(building.Type)
+		if !ok || codID < 622 || codID > 624 {
+			t.Fatalf("placed barracks COD ID = %d, want 622, 623, or 624", codID)
+		}
+		visual, ok := ecs.GetComponent[game.BuildingVisualComp](application.state.World, entityID)
+		if !ok || visual.AtlasID != codID {
+			t.Fatalf("placed barracks visual = %+v, want atlas ID %d", visual, codID)
+		}
+		seen[codID] = true
+	}
+	if len(seen) != 3 {
+		t.Fatalf("placed barracks variants = %v, want COD IDs 622, 623, and 624", seen)
+	}
+}
+
 func TestEveryCatalogBuildingCanEnterPlacementAndBePlaced(t *testing.T) {
 	for _, category := range buildingcatalog.Default().OrderedCategories() {
 		for _, building := range category.Buildings {
@@ -106,7 +145,7 @@ func TestEveryCatalogBuildingCanEnterPlacementAndBePlaced(t *testing.T) {
 				application.Update(0, Input{ToggleBuildMenu: true})
 				application.Update(0, Input{SelectCategory: true, CategoryID: category.ID})
 				application.Update(0, Input{SelectBuilding: true, BuildingID: building.ID})
-				if application.state.Mode != game.ModeBuild || application.state.SelectedBuildingType != building.Placement.BuildingType {
+				if application.state.Mode != game.ModeBuild || !hasPlacementType(building, application.state.SelectedBuildingType) {
 					t.Fatalf("mode/type = %v/%v", application.state.Mode, application.state.SelectedBuildingType)
 				}
 				x, y := application.screenPointForTile(10, 10)
@@ -381,11 +420,16 @@ func testApp(width, height int) *App {
 	buildings := buildingcatalog.Default()
 	for _, category := range buildings.OrderedCategories() {
 		for _, building := range category.Buildings {
-			core.RegisterBuildingDef(core.BuildingDef{
-				Type: building.Placement.BuildingType, Name: string(building.ID),
-				Width: 1, Height: 1, CODID: building.Graphic.AtlasID,
-			})
+			for _, variant := range building.PlacementVariants() {
+				core.RegisterBuildingDef(core.BuildingDef{
+					Type: variant.Placement.BuildingType, Name: string(building.ID),
+					Width: 1, Height: 1, CODID: variant.Graphic.AtlasID,
+				})
+			}
 		}
+	}
+	if err := configureBuildingVisuals(state, buildings, func(int) bool { return true }); err != nil {
+		panic(err)
 	}
 	texts, err := localization.Load("en")
 	if err != nil {
@@ -403,3 +447,12 @@ func (a *App) screenPointForTile(tileX, tileY int) (float64, float64) {
 }
 
 func near(left, right float64) bool { return math.Abs(left-right) < 1e-9 }
+
+func hasPlacementType(building buildingcatalog.Building, buildingType core.BuildingType) bool {
+	for _, variant := range building.PlacementVariants() {
+		if variant.Placement.BuildingType == buildingType {
+			return true
+		}
+	}
+	return false
+}

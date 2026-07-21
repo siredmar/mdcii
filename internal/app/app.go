@@ -3,6 +3,7 @@ package app
 
 import (
 	"fmt"
+	"math/rand"
 	"time"
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
@@ -113,6 +114,7 @@ type App struct {
 	buildingAccess  buildingcatalog.AccessPolicy
 	buildMenu       buildmenu.State
 	texts           localization.Catalog
+	placementRNG    *rand.Rand
 
 	camX, camY       float64
 	zoom             float64
@@ -205,6 +207,10 @@ func newApp(state *game.GameState, atlasObj *atlas.TextureAtlas, buildings build
 	if scale <= 0 {
 		scale = 1
 	}
+	seed := state.Map.Seed
+	if seed == 0 {
+		seed = time.Now().UnixNano()
+	}
 	a := &App{
 		state:           state,
 		systems:         game.NewSchedule(production.New(), buildinganimation.New(), logistics.New(), shipping.New()),
@@ -215,6 +221,7 @@ func newApp(state *game.GameState, atlasObj *atlas.TextureAtlas, buildings build
 		buildingCatalog: buildings,
 		buildingAccess:  buildingcatalog.AllAccessible{},
 		texts:           texts,
+		placementRNG:    rand.New(rand.NewSource(seed)),
 		zoom:            1,
 		screenW:         width,
 		screenH:         height,
@@ -362,7 +369,9 @@ func configureBuildingVisuals(state *game.GameState, buildings buildingcatalog.C
 	visuals := game.DefaultBuildingVisualCatalog()
 	for _, category := range buildings.OrderedCategories() {
 		for _, building := range category.Buildings {
-			visuals[building.Placement.BuildingType] = game.BuildingVisualDef{AtlasID: building.Graphic.AtlasID}
+			for _, variant := range building.PlacementVariants() {
+				visuals[variant.Placement.BuildingType] = game.BuildingVisualDef{AtlasID: variant.Graphic.AtlasID}
+			}
 		}
 	}
 	if err := visuals.ValidateAtlasIDs(has); err != nil {

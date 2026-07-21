@@ -3,6 +3,7 @@ package app
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
@@ -95,7 +96,7 @@ func (a *App) handleMenuInput(input Input) {
 	if input.SelectBuilding {
 		if a.buildMenu.SelectBuilding(a.buildingCatalog, a.buildingAccess, input.BuildingID) {
 			building, _ := a.buildingCatalog.Building(input.BuildingID)
-			a.enterBuildMode(building.Placement.BuildingType)
+			a.enterBuildMode(a.randomPlacementType(building))
 		}
 	}
 	if input.SelectDemolition {
@@ -123,6 +124,22 @@ func (a *App) enterBuildMode(buildingType core.BuildingType) {
 	a.state.Mode = game.ModeBuild
 	a.state.SelectedBuildingType = buildingType
 	a.clearEntitySelection()
+}
+
+func (a *App) randomPlacementType(building buildingcatalog.Building) core.BuildingType {
+	variants := building.PlacementVariants()
+	if len(variants) == 1 || a.placementRNG == nil {
+		return variants[0].Placement.BuildingType
+	}
+	return variants[a.placementRNG.Intn(len(variants))].Placement.BuildingType
+}
+
+func (a *App) selectNextPlacementVariant() {
+	building, ok := a.buildingCatalog.Building(a.buildMenu.SelectedBuilding)
+	if !ok {
+		return
+	}
+	a.state.SelectedBuildingType = a.randomPlacementType(building)
 }
 
 func (a *App) clearEntitySelection() {
@@ -154,6 +171,7 @@ func (a *App) selectTileUnderCursor() {
 		if a.state.CanPlaceBuilding(a.state.SelectedBuildingType, tx, ty) {
 			a.state.PlaceBuilding(a.state.SelectedBuildingType, tx, ty)
 			a.invalidateWorld()
+			a.selectNextPlacementVariant()
 		}
 	case game.ModeRoad:
 		if a.state.PlaceRoad(tx, ty) != 0 {

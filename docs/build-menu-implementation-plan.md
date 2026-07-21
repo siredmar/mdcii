@@ -89,7 +89,13 @@ These IDs are the only values passed by menu actions. Localized names never iden
         MenuPosition MenuPosition
         Placement    PlacementRef
         Graphic      GraphicRef
+        Variants     []BuildingVariant
         Costs        []MaterialCost
+    }
+
+    type BuildingVariant struct {
+        Placement PlacementRef
+        Graphic   GraphicRef
     }
 
     type Category struct {
@@ -180,9 +186,9 @@ The default catalog contains every building from the requirements:
 
 Before UI integration, map every entry to:
 
-- one concrete model.BuildingType;
-- the correct Anno COD ID where applicable;
-- one valid atlas graphic;
+- one or more concrete placement variants, each pairing a model.BuildingType with its graphic;
+- the correct Anno COD ID for each variant where applicable;
+- one valid atlas graphic per variant;
 - a positive footprint registered in model.BuildingDefs;
 - a placement kind.
 
@@ -194,9 +200,9 @@ The existing six-field BuildMenuTypes and separate assets/building-visuals.json 
 
 ### Residential progression boundary
 
-The build catalog contains exactly one residential definition with BuildingID residence. The English text is Barracks and the German text is Baracke.
+The build catalog contains exactly one residential definition with BuildingID residence. The English text is Barracks and the German text is Baracke. It has three placement variants backed by original COD IDs 622, 623, and 624; these variants do not create additional menu buttons.
 
-Placement always creates this basic residence. More advanced residential appearances/statuses are not additional BuildingIDs and never create extra build-menu buttons.
+Placement always creates one of these basic barracks variants. More advanced residential appearances/statuses are not additional BuildingIDs and never create extra build-menu buttons.
 
 Prepare an optional progression reference without implementing progression:
 
@@ -209,6 +215,7 @@ Prepare an optional progression reference without implementing progression:
         ID          BuildingID
         Placement   PlacementRef
         Graphic     GraphicRef
+        Variants    []BuildingVariant
         Costs       []MaterialCost
         Progression *ProgressionRef
     }
@@ -421,10 +428,11 @@ The palette is ordinary sidebar content/popover, not an ImGui modal. It must not
 
 1. ImGui emits a typed BuildingID.
 2. internal/app resolves it through Catalog.Building.
-3. PlacementRef selects build, road, bridge, area, or field behavior.
-4. GameState stores the concrete model.BuildingType.
-5. Preview/rendering resolves GraphicRef.AtlasID from the same catalog definition.
-6. Placement writes the same type/graphic pair used by the preview.
+3. The application chooses a placement variant; entries without explicit variants use their primary PlacementRef and GraphicRef.
+4. PlacementRef selects build, road, bridge, area, or field behavior.
+5. GameState stores the concrete model.BuildingType.
+6. Preview/rendering resolves GraphicRef.AtlasID from the selected variant.
+7. Placement writes the same type/graphic pair used by the preview. After a successful repeated placement, the next variant is chosen.
 
 This removes numeric shortcut arrays and localized-name switches. Keyboard shortcuts, if retained, map directly to BuildingID constants and use the same action path as ImGui.
 

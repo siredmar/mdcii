@@ -28,18 +28,6 @@ func TestDefaultCatalogSupportsNamedAndIndexedAccess(t *testing.T) {
 	if !ok {
 		t.Fatal("indexed residence lookup failed")
 	}
-	if got, want := building.Placement.BuildingType, model.BuildingTypeForCODID(622); got != want {
-		t.Fatalf("residence type = %d, want %d", got, want)
-	}
-	variants := building.PlacementVariants()
-	if len(variants) != 3 {
-		t.Fatalf("residence variant count = %d, want 3", len(variants))
-	}
-	for i, codID := range []int{622, 623, 624} {
-		if got := variants[i]; got.Placement.BuildingType != model.BuildingTypeForCODID(codID) || got.Graphic.AtlasID != codID {
-			t.Fatalf("residence variant %d = %+v, want COD ID %d", i, got, codID)
-		}
-	}
 	if building.Progression == nil || building.Progression.InitialTier != "barracks" {
 		t.Fatalf("residence progression = %#v", building.Progression)
 	}
@@ -48,6 +36,27 @@ func TestDefaultCatalogSupportsNamedAndIndexedAccess(t *testing.T) {
 	}
 	if got := catalog.Categories.Public.Monument.MenuPosition; got != (MenuPosition{X: 2, Y: 3}) {
 		t.Fatalf("monument menu position = %+v, want (2,3)", got)
+	}
+}
+
+func TestDefaultWithResidenceCODIDsBuildsPlacementVariants(t *testing.T) {
+	codIDs := []int{7101, 7102, 7103}
+	catalog, err := DefaultWithResidenceCODIDs(codIDs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	building, ok := catalog.Building(BuildingResidence)
+	if !ok {
+		t.Fatal("indexed residence lookup failed")
+	}
+	variants := building.PlacementVariants()
+	if len(variants) != len(codIDs) {
+		t.Fatalf("residence variant count = %d, want %d", len(variants), len(codIDs))
+	}
+	for i, codID := range codIDs {
+		if got := variants[i]; got.Placement.BuildingType != model.BuildingTypeForCODID(codID) || got.Graphic.AtlasID != codID {
+			t.Fatalf("residence variant %d = %+v, want COD ID %d", i, got, codID)
+		}
 	}
 }
 

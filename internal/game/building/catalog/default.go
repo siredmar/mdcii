@@ -1,10 +1,25 @@
 package catalog
 
-import model "github.com/siredmar/mdcii-engine/internal/game/model"
+import (
+	"fmt"
+
+	model "github.com/siredmar/mdcii-engine/internal/game/model"
+)
 
 func Default() Catalog {
+	return defaultCatalog(fallbackResidence(BuildingResidence))
+}
+
+func DefaultWithResidenceCODIDs(codIDs []int) (Catalog, error) {
+	if len(codIDs) == 0 {
+		return Catalog{}, fmt.Errorf("residence COD IDs are required")
+	}
+	return defaultCatalog(residence(BuildingResidence, codIDs[0], codIDs[1:]...)), nil
+}
+
+func defaultCatalog(residenceBuilding Building) Catalog {
 	public := Public{
-		Residence:     residence(BuildingResidence, 622, 623, 624),
+		Residence:     residenceBuilding,
 		Marketplace:   original(BuildingMarketplace, 809, PlacementBuilding),
 		Chapel:        original(BuildingChapel, 803, PlacementBuilding),
 		Tavern:        original(BuildingTavern, 807, PlacementBuilding),
@@ -135,6 +150,16 @@ func Default() Catalog {
 		military.Category, streets.Category, mining.Category,
 		production.Category, agriculture.Category, harbor.Category, public.Category,
 	})
+}
+
+func fallbackResidence(id BuildingID) Building {
+	building := Building{
+		ID:        id,
+		Placement: PlacementRef{BuildingType: model.House, Kind: PlacementBuilding},
+		Graphic:   GraphicRef{AtlasID: 606},
+	}
+	building.Progression = &ProgressionRef{Family: "residence", InitialTier: "barracks"}
+	return building
 }
 
 func original(id BuildingID, codID int, kind PlacementKind) Building {

@@ -13,7 +13,7 @@ The build menu is not a modal dialog. Entering build mode changes the content of
 ## Confirmed Product Decisions
 
 - Selecting and placing a building keeps the player in build mode, in the same category, with the same palette available.
-- Right-click must not leave build mode, change the active category, or clear the selected building. The building remains selected for repeated placement.
+- A building remains selected for repeated placement until right-click. Right-click clears the building selection and placement mode while keeping the build context, active category, and palette open.
 - Every catalog building is visible, selectable, previewable, and placeable initially. Visibility, locking, costs, and specialized placement rules come later.
 - English is the default language and command-line selection initially supports en and de.
 - There are seven building categories. The eighth grid cell is demolition, fixed at the upper right.
@@ -439,7 +439,7 @@ This removes numeric shortcut arrays and localized-name switches. Keyboard short
 | Palette open | Another building | Replace selection through the same ID lookup |
 | Palette open | Another category | Re-anchor and replace the palette with the new category; clear current placement |
 | Build context | Demolish | Close palette; clear building selection; enter delete mode; highlight demolition |
-| Palette open | Right-click | Keep build context, category, palette, and selected building unchanged for repeated placement |
+| Palette open, building selected | Right-click | Keep build context, category, and palette open; clear the selected building and return to normal world interaction |
 | Build context, no palette | Right-click | Stay in build context; no category change |
 | Palette open | Escape | Clear selection and collapse the palette; category/action grid remains visible |
 | Build context, no palette | Escape | Leave build context; restore normal sidebar; clear build/delete mode |
@@ -477,7 +477,7 @@ All buildings are visible/buildable in version one. The state machine still cons
 Recommended behavior:
 
 - Normal sidebar: preserve current right-drag camera pan.
-- Build context active: right-click never exits build mode and never changes the selected category, palette, or building selection. The selected building remains active for repeated placement.
+- Build context active: right-click ends the current building placement without closing the selected category or palette. With no selected building, it leaves the build-menu state unchanged.
 - Escape owns palette collapse and build-context exit.
 - Middle-drag remains available for camera panning while build context is active.
 - Menu actions are applied before world interactions.
@@ -597,7 +597,7 @@ Each commit compiles independently. Do not begin ImGui work until the catalog va
 - Roads, bridges, places, and fields need distinct placement kinds even if specialized gameplay rules remain minimal.
 - A separate visual manifest would duplicate GraphicRef; remove it after migration.
 - Locale files duplicate the category/building ID tree by language. Strict validation is mandatory.
-- Current right-click camera drag conflicts with menu navigation while open.
+- Right-drag camera movement stays disabled while the build context is active so a right-click can reliably end building placement.
 - The anchored palette must be clamped for small windows and HiDPI scaling while remaining visually tied to the clicked category row.
 - Very large configured grids can exceed the available vertical space; default dimensions must fit below the minimap and future overflow handling must preserve catalog positions.
 - German and English labels have different lengths. Fixed cell dimensions must remain identical across languages; wrapping/clipping cannot affect grid geometry.

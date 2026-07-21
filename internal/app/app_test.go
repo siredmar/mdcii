@@ -60,7 +60,7 @@ func TestUpdateBuildsAtCursorAndHonorsUICapture(t *testing.T) {
 	}
 }
 
-func TestBuildMenuSelectionPlacesRepeatedlyWithoutClosingPalette(t *testing.T) {
+func TestBuildMenuSelectionPlacesRepeatedlyUntilRightClick(t *testing.T) {
 	application := testApp(30, 30)
 	application.Update(0, Input{ToggleBuildMenu: true})
 	application.Update(0, Input{SelectCategory: true, CategoryID: buildingcatalog.CategoryPublic})
@@ -81,6 +81,14 @@ func TestBuildMenuSelectionPlacesRepeatedlyWithoutClosingPalette(t *testing.T) {
 	}
 	if got := application.BuildMenuState(); got != selected {
 		t.Fatalf("placement changed menu state: got %+v want %+v", got, selected)
+	}
+	application.Update(0, Input{SecondaryPressed: true})
+	got := application.BuildMenuState()
+	if !got.Active || got.Category != buildingcatalog.CategoryPublic || got.SelectedBuilding != "" {
+		t.Fatalf("right click closed build category or retained building: %+v", got)
+	}
+	if application.state.Mode != game.ModeNormal {
+		t.Fatalf("right click left game mode at %v, want normal", application.state.Mode)
 	}
 }
 

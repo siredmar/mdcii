@@ -212,6 +212,7 @@ func (v *gameViewport) input() appcore.Input {
 		CursorX: cursorX, CursorY: cursorY,
 		CursorOnUI:       pointerCaptured,
 		PrimaryPressed:   inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		SecondaryPressed: inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight),
 		RotateLeft:       inpututil.IsKeyJustPressed(ebiten.KeyQ),
 		RotateRight:      inpututil.IsKeyJustPressed(ebiten.KeyE),
 		Cancel:           inpututil.IsKeyJustPressed(ebiten.KeyEscape),

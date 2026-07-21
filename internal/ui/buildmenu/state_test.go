@@ -6,7 +6,7 @@ import (
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 )
 
-func TestSelectionStaysActiveForRepeatedPlacementAndRightClick(t *testing.T) {
+func TestRightClickClearsBuildingButKeepsCategoryOpen(t *testing.T) {
 	catalog := buildingcatalog.Default()
 	policy := buildingcatalog.AllAccessible{}
 	state := State{}
@@ -17,13 +17,14 @@ func TestSelectionStaysActiveForRepeatedPlacementAndRightClick(t *testing.T) {
 	if !state.SelectBuilding(catalog, policy, buildingcatalog.BuildingToolSmith) {
 		t.Fatal("select building failed")
 	}
-	want := state
-	state.RightClick()
-	if state != want {
-		t.Fatalf("right click changed state: got %+v want %+v", state, want)
+	if !state.RightClick() {
+		t.Fatal("right click did not clear selected building")
 	}
-	if !state.Active || state.Category != buildingcatalog.CategoryProduction || state.SelectedBuilding != buildingcatalog.BuildingToolSmith {
-		t.Fatalf("selection was not retained: %+v", state)
+	if !state.Active || state.Category != buildingcatalog.CategoryProduction || state.SelectedBuilding != "" {
+		t.Fatalf("right-click state = %+v", state)
+	}
+	if state.RightClick() {
+		t.Fatal("right click reported a change without a selected building")
 	}
 }
 

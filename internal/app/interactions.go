@@ -81,6 +81,9 @@ func (a *App) handleMenuInput(input Input) {
 		a.state.Mode = game.ModeNormal
 		return
 	}
+	if input.SecondaryPressed && a.buildMenu.RightClick() {
+		a.state.Mode = game.ModeNormal
+	}
 	if input.SelectCategory {
 		if a.buildMenu.SelectCategory(a.buildingCatalog, input.CategoryID) {
 			a.state.Mode = game.ModeNormal

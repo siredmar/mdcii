@@ -15,8 +15,8 @@ func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
 	native := nativeInput{
 		mouseX: 350, mouseY: 175,
 		wheelY: 1, dragX: 12, dragY: -8, dragging: true,
-		primaryPressed: true,
-		panLeft:        true, panDown: true,
+		primaryPressed: true, rightPressed: true,
+		panLeft: true, panDown: true,
 		rotateLeft: true, toggleDebug: true,
 		resetCamera: true, minimapClicked: true, minimapX: 0.25, minimapY: 0.75,
 		fps: 60,
@@ -37,7 +37,7 @@ func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
 	if input.PanX != -1 || input.PanY != 1 || input.DragX != 24 || input.DragY != -16 {
 		t.Fatalf("pan/drag = (%v,%v)/(%v,%v)", input.PanX, input.PanY, input.DragX, input.DragY)
 	}
-	if !input.PrimaryPressed || !input.RotateLeft || !input.ToggleDebug || input.FPS != 60 {
+	if !input.PrimaryPressed || !input.SecondaryPressed || !input.RotateLeft || !input.ToggleDebug || input.FPS != 60 {
 		t.Fatalf("button mapping incomplete: %+v", input)
 	}
 	if !input.ToggleBuildMenu || !input.SelectCategory || input.CategoryID != buildingcatalog.CategoryPublic ||

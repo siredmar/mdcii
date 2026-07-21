@@ -131,6 +131,7 @@ func (a *adapter) pollInput() appcore.Input {
 		dragY:           float64(delta.Y),
 		dragging:        rl.IsMouseButtonDown(rl.MouseButtonMiddle) || (!a.core.BuildMenuActive() && rl.IsMouseButtonDown(rl.MouseButtonRight)),
 		primaryPressed:  rl.IsMouseButtonPressed(rl.MouseButtonLeft),
+		rightPressed:    rl.IsMouseButtonPressed(rl.MouseButtonRight),
 		panLeft:         rl.IsKeyDown(rl.KeyA) || rl.IsKeyDown(rl.KeyLeft),
 		panRight:        rl.IsKeyDown(rl.KeyD) || rl.IsKeyDown(rl.KeyRight),
 		panUp:           rl.IsKeyDown(rl.KeyW) || rl.IsKeyDown(rl.KeyUp),
@@ -173,6 +174,7 @@ type nativeInput struct {
 	dragX, dragY    float64
 	dragging        bool
 	primaryPressed  bool
+	rightPressed    bool
 	panLeft         bool
 	panRight        bool
 	panUp           bool
@@ -206,6 +208,7 @@ func translateInput(native nativeInput, viewport imguiview.State, renderWidth, r
 		CursorOnUI:       !viewport.Hovered || viewport.ControlsHovered,
 		WheelY:           native.wheelY,
 		PrimaryPressed:   native.primaryPressed,
+		SecondaryPressed: native.rightPressed,
 		RotateLeft:       native.rotateLeft,
 		RotateRight:      native.rotateRight,
 		Cancel:           native.cancel,

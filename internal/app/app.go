@@ -61,6 +61,7 @@ type Input struct {
 	PanX, PanY       float64
 	DragX, DragY     float64
 	PrimaryPressed   bool
+	SecondaryPressed bool
 	RotateLeft       bool
 	RotateRight      bool
 	Cancel           bool

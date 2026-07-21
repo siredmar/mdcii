@@ -75,7 +75,13 @@ func (s *State) Escape() {
 	s.Close()
 }
 
-func (s *State) RightClick() {}
+func (s *State) RightClick() bool {
+	if !s.Active || s.SelectedBuilding == "" {
+		return false
+	}
+	s.CancelPlacement()
+	return true
+}
 
 func contains(category buildingcatalog.Category, id buildingcatalog.BuildingID) bool {
 	for _, building := range category.Buildings {

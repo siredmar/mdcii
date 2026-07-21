@@ -6,7 +6,9 @@ Buildings are entities in `ecs.World`.
 
 - `PositionComp`: top-left occupied map tile.
 - `BuildingComp`: gameplay type, rotated footprint, build state, world rotation.
-- `BuildingVisualComp`: texture-atlas building ID and animation clock.
+- `BuildingVisualComp`: texture-atlas building ID and base frame.
+- Optional `BuildingAnimationComp`: global timer ID and start tick for a
+  continuously animated visual.
 - Optional gameplay components: `StorageComp`, `ProducerComp`, `BuildRangeComp`, `HarborComp`, `SettlementComp`.
 
 `catalog.BuildingID` is the UI selection identity, while each catalog entry resolves to one or more placement variants pairing a `core.BuildingType` with a texture-atlas graphic. The typed catalog in `internal/game/building/catalog` is the source of truth for this mapping. Startup registers decoded `haeuser.cod` definitions, validates every footprint and atlas ID, and installs all catalog graphics in `GameState.BuildingVisuals`.
@@ -25,7 +27,27 @@ The build preview draws the same atlas-backed frame resolver as placed buildings
 
 ## Animation
 
-`UpdateBuildingAnimations` advances `BuildingVisualComp.AnimationFrame`. Rendering resolves the actual frame from `SpriteAtlas.Animations` by atlas ID and view-relative rotation.
+The decoded `haeuser.cod` animation flags select four behaviors. Buildings with
+`LagAniFlg` derive their frame from stored output resources. Buildings with
+`Anicontflg`, and animated buildings with `AnimTime=TIMENEVER`, run continuously.
+The remaining animated buildings with a positive `AnimTime` run only while
+production is active and show frame zero while idle. Buildings without animation
+frames remain static.
+
+Positive `AnimTime` values map building types to deduplicated global timer
+buckets (currently 90, 130, 150, 180, and 220 ms). Always-running `TIMENEVER`
+visuals normally share an 85 ms fallback bucket; marketplaces use a 45-second
+ambient frame timer. Each time-driven building stores only its bucket and start
+tick, so instances retain independent animation phases without per-entity
+elapsed timers. Rendering computes frames only for visible buildings.
+`AnimationByResourceStock` visuals store their current frame directly and do not
+consume a timer.
+
+Forest and farmland growth is separate from sprite animation clocks. For a
+`Kind=Forrest` entry with a non-zero `HAUS_PRODTYP.Interval`, that interval is
+the total time from the freshly cut/planted frame to the fully grown frame. The
+per-stage duration is `Interval / (AnimationAmount - 1)`. Catalog loading rejects
+such growth entries when `AnimationAmount` is not set.
 
 ## Rendering Order
 

@@ -41,13 +41,25 @@ type MenuPosition struct {
 	Y int
 }
 
+type BuildingVariant struct {
+	Placement PlacementRef
+	Graphic   GraphicRef
+}
+
 type Building struct {
 	ID           BuildingID
 	MenuPosition MenuPosition
 	Placement    PlacementRef
 	Graphic      GraphicRef
+	Variants     []BuildingVariant
 	Costs        []MaterialCost
 	Progression  *ProgressionRef
+}
+
+func (b Building) PlacementVariants() []BuildingVariant {
+	variants := make([]BuildingVariant, 1, len(b.Variants)+1)
+	variants[0] = BuildingVariant{Placement: b.Placement, Graphic: b.Graphic}
+	return append(variants, b.Variants...)
 }
 
 type Category struct {
@@ -138,11 +150,13 @@ func (c Catalog) Validate() error {
 				return fmt.Errorf("building catalog contains duplicate building %q", building.ID)
 			}
 			buildings[building.ID] = struct{}{}
-			if building.Graphic.AtlasID <= 0 {
-				return fmt.Errorf("building %q has invalid atlas id %d", building.ID, building.Graphic.AtlasID)
-			}
-			if building.Placement.BuildingType == 0 || building.Placement.Kind == "" {
-				return fmt.Errorf("building %q has incomplete placement metadata", building.ID)
+			for variantIndex, variant := range building.PlacementVariants() {
+				if variant.Graphic.AtlasID <= 0 {
+					return fmt.Errorf("building %q variant %d has invalid atlas id %d", building.ID, variantIndex, variant.Graphic.AtlasID)
+				}
+				if variant.Placement.BuildingType == 0 || variant.Placement.Kind == "" {
+					return fmt.Errorf("building %q variant %d has incomplete placement metadata", building.ID, variantIndex)
+				}
 			}
 			position := building.MenuPosition
 			if position.X < 0 || position.X >= category.Width || position.Y < 0 || position.Y >= category.Height {
@@ -160,12 +174,14 @@ func (c Catalog) Validate() error {
 func (c Catalog) ValidateRegisteredBuildingDefs() error {
 	for _, category := range c.ordered {
 		for _, building := range category.Buildings {
-			definition, ok := model.BuildingDefs[building.Placement.BuildingType]
-			if !ok {
-				return fmt.Errorf("building %q has no registered model definition", building.ID)
-			}
-			if definition.Width <= 0 || definition.Height <= 0 {
-				return fmt.Errorf("building %q has invalid footprint %dx%d", building.ID, definition.Width, definition.Height)
+			for variantIndex, variant := range building.PlacementVariants() {
+				definition, ok := model.BuildingDefs[variant.Placement.BuildingType]
+				if !ok {
+					return fmt.Errorf("building %q variant %d has no registered model definition", building.ID, variantIndex)
+				}
+				if definition.Width <= 0 || definition.Height <= 0 {
+					return fmt.Errorf("building %q variant %d has invalid footprint %dx%d", building.ID, variantIndex, definition.Width, definition.Height)
+				}
 			}
 		}
 	}

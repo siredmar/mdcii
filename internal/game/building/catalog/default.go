@@ -4,7 +4,7 @@ import model "github.com/siredmar/mdcii-engine/internal/game/model"
 
 func Default() Catalog {
 	public := Public{
-		Residence:     residence(BuildingResidence, 606),
+		Residence:     residence(BuildingResidence, 622, 623, 624),
 		Marketplace:   original(BuildingMarketplace, 809, PlacementBuilding),
 		Chapel:        original(BuildingChapel, 803, PlacementBuilding),
 		Tavern:        original(BuildingTavern, 807, PlacementBuilding),
@@ -148,8 +148,15 @@ func original(id BuildingID, codID int, kind PlacementKind) Building {
 	}
 }
 
-func residence(id BuildingID, codID int) Building {
-	building := original(id, codID, PlacementBuilding)
+func residence(id BuildingID, primaryCODID int, variantCODIDs ...int) Building {
+	building := original(id, primaryCODID, PlacementBuilding)
+	for _, codID := range variantCODIDs {
+		variant := original(id, codID, PlacementBuilding)
+		building.Variants = append(building.Variants, BuildingVariant{
+			Placement: variant.Placement,
+			Graphic:   variant.Graphic,
+		})
+	}
 	building.Progression = &ProgressionRef{Family: "residence", InitialTier: "barracks"}
 	return building
 }

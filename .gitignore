@@ -1,3 +1,4 @@
+imgui.ini
 assets/*.png
 assets/*.json
 !assets/building-visuals.json

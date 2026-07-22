@@ -8,17 +8,17 @@ import (
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 )
 
-const barracksBuildingGroup = 1
+const residenceBuildingGroup = 1
 
 func BuildMenuCatalog(codCatalog *buildingscod.Buildings) (buildingcatalog.Catalog, error) {
-	codIDs := barracksCODIDs(codCatalog)
+	codIDs := residenceCODIDs(codCatalog)
 	if len(codIDs) == 0 {
-		return buildingcatalog.Catalog{}, fmt.Errorf("haeuser.cod contains no residence with BGruppe %d", barracksBuildingGroup)
+		return buildingcatalog.Catalog{}, fmt.Errorf("haeuser.cod contains no residence with BGruppe %d", residenceBuildingGroup)
 	}
 	return buildingcatalog.DefaultWithResidenceCODIDs(codIDs)
 }
 
-func barracksCODIDs(codCatalog *buildingscod.Buildings) []int {
+func residenceCODIDs(codCatalog *buildingscod.Buildings) []int {
 	if codCatalog == nil {
 		return nil
 	}
@@ -27,7 +27,7 @@ func barracksCODIDs(codCatalog *buildingscod.Buildings) []int {
 	add := func(building *buildingscod.Building) {
 		if building == nil || building.Id <= 0 ||
 			building.HouseProduction.Kind != buildingscod.ProdtypResidence ||
-			building.HouseProduction.BGruppe != barracksBuildingGroup {
+			building.HouseProduction.BGruppe != residenceBuildingGroup {
 			return
 		}
 		seen[building.Id] = struct{}{}

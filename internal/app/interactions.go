@@ -17,13 +17,19 @@ func (a *App) handleInput(dt float64, input Input) {
 	if input.MinimapClicked {
 		a.WarpToMinimap(input.MinimapX, input.MinimapY)
 	}
-	if input.WheelY != 0 {
+	if input.WheelY != 0 && !input.CursorOnUI {
+		camera := a.Camera()
+		worldX := camera.X + input.CursorX/camera.Zoom
+		worldY := camera.Y + input.CursorY/camera.Zoom
 		if input.WheelY > 0 {
 			a.zoom *= 1.1
 		} else {
 			a.zoom /= 1.1
 		}
 		a.zoom = clamp(a.zoom, 0.25, 4)
+		zoom := a.Camera().Zoom
+		a.camX = worldX - input.CursorX/zoom
+		a.camY = worldY - input.CursorY/zoom
 	}
 
 	speed := 300 / a.zoom * dt

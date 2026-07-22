@@ -39,6 +39,49 @@ func TestUpdateConsumesRendererNeutralInput(t *testing.T) {
 	}
 }
 
+func TestZoomKeepsWorldPositionUnderMousePointer(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		wheelY      float64
+		deviceScale float64
+	}{
+		{name: "zoom in", wheelY: 1, deviceScale: 1},
+		{name: "zoom out", wheelY: -1, deviceScale: 1},
+		{name: "scaled render target", wheelY: 1, deviceScale: 2},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			application := testApp(30, 30)
+			application.Resize(1000, 600, test.deviceScale)
+			cursorX, cursorY := 173.0, 419.0
+			before := application.Camera()
+			worldX := before.X + cursorX/before.Zoom
+			worldY := before.Y + cursorY/before.Zoom
+
+			application.Update(0, Input{CursorX: cursorX, CursorY: cursorY, WheelY: test.wheelY})
+
+			after := application.Camera()
+			if got := after.X + cursorX/after.Zoom; !near(got, worldX) {
+				t.Fatalf("world x under cursor moved from %v to %v", worldX, got)
+			}
+			if got := after.Y + cursorY/after.Zoom; !near(got, worldY) {
+				t.Fatalf("world y under cursor moved from %v to %v", worldY, got)
+			}
+		})
+	}
+}
+
+func TestWheelOverUICannotZoomWorld(t *testing.T) {
+	application := testApp(30, 30)
+	before := application.Camera()
+
+	application.Update(0, Input{CursorX: 100, CursorY: 200, CursorOnUI: true, WheelY: 1})
+
+	after := application.Camera()
+	if after != before {
+		t.Fatalf("camera changed while wheel was captured by UI: before=%+v after=%+v", before, after)
+	}
+}
+
 func TestUpdateAdvancesGlobalAnimationTimersOnce(t *testing.T) {
 	application := testApp(30, 30)
 	application.state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{

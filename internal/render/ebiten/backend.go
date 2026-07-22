@@ -7,6 +7,7 @@ package ebiten
 
 import (
 	"image/color"
+	"strconv"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/vector"
@@ -107,7 +108,8 @@ func (b *Backend) resolveBuilding(it *render.DrawItem, cam Camera) (resolved, bo
 	} else if it.IsTree {
 		img = b.atlas.Tree[cam.Rotation]
 	} else if it.IsRoad {
-		img = b.atlas.Road["straight_h"]
+		connections := render.RoadConnectionsForView(it.RoadConnections, it.ViewRotation)
+		img = b.atlas.Road[strconv.Itoa(int(connections))]
 		hasTileAnchor = true
 	} else if imgs, ok := b.atlas.Buildings[core.BuildingType(it.BuildingType)]; ok {
 		viewRot := (it.BuildingRot - cam.Rotation + 4) % 4

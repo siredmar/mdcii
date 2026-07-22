@@ -102,7 +102,12 @@ func (a *App) handleMenuInput(input Input) {
 	if input.SelectBuilding {
 		if a.buildMenu.SelectBuilding(a.buildingCatalog, a.buildingAccess, input.BuildingID) {
 			building, _ := a.buildingCatalog.Building(input.BuildingID)
-			a.enterBuildMode(a.randomPlacementType(building))
+			buildingType := a.randomPlacementType(building)
+			if building.Placement.Kind == buildingcatalog.PlacementRoad {
+				a.enterRoadMode(buildingType)
+			} else {
+				a.enterBuildMode(buildingType)
+			}
 		}
 	}
 	if input.SelectDemolition {
@@ -115,8 +120,7 @@ func (a *App) handleMenuInput(input Input) {
 		a.enterBuildMode(input.BuildType)
 	}
 	if input.SelectRoad {
-		a.state.Mode = game.ModeRoad
-		a.clearEntitySelection()
+		a.enterRoadMode(core.Road)
 	}
 	if input.SelectDelete {
 		a.buildMenu.Enter()
@@ -128,6 +132,12 @@ func (a *App) handleMenuInput(input Input) {
 
 func (a *App) enterBuildMode(buildingType core.BuildingType) {
 	a.state.Mode = game.ModeBuild
+	a.state.SelectedBuildingType = buildingType
+	a.clearEntitySelection()
+}
+
+func (a *App) enterRoadMode(buildingType core.BuildingType) {
+	a.state.Mode = game.ModeRoad
 	a.state.SelectedBuildingType = buildingType
 	a.clearEntitySelection()
 }
@@ -177,7 +187,8 @@ func (a *App) handleWorldClick() {
 			a.selectNextPlacementVariant()
 		}
 	case game.ModeRoad:
-		if a.state.CanPlaceRoad(tx, ty) && a.state.PlaceRoad(tx, ty) != 0 {
+		if a.state.CanPlaceRoadType(a.state.SelectedBuildingType, tx, ty) &&
+			a.state.PlaceRoadType(a.state.SelectedBuildingType, tx, ty) != 0 {
 			a.invalidateWorld()
 		}
 	case game.ModeDelete:
@@ -210,7 +221,7 @@ func (a *App) deleteAtTile(tx, ty int) {
 	if !ok {
 		return
 	}
-	if building.Type == core.Road {
+	if isRoadEntity(a.state.World, id, building) {
 		if position, ok := ecs.GetComponent[game.PositionComp](a.state.World, id); ok {
 			a.state.DeleteRoad(position.X, position.Y)
 		}

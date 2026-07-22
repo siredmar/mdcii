@@ -432,6 +432,12 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 	if !gs.World.Alive(id) {
 		return
 	}
+	if _, isRoad := ecs.GetComponent[RoadComp](gs.World, id); isRoad {
+		if position, ok := ecs.GetComponent[PositionComp](gs.World, id); ok {
+			gs.DeleteRoad(position.X, position.Y)
+		}
+		return
+	}
 	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
 	if !ok {
 		return

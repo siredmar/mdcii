@@ -265,6 +265,9 @@ type BuildRangeComp struct {
 // RoadComp marks a tile as a road.
 type RoadComp struct {
 	Connections uint8 // bit flags: 1=N, 2=E, 4=S, 8=W
+	// BaseType preserves the selected road material while BuildingComp.Type is
+	// promoted between the straight, corner, T, and crossing COD variants.
+	BaseType core.BuildingType
 }
 
 // RoadConnectionComp records whether a building is reachable by road: true when

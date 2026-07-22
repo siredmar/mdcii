@@ -58,6 +58,9 @@ func (a *App) modeLabel() string {
 		}
 		return "build"
 	case game.ModeRoad:
+		if definition, ok := core.BuildingDefs[a.state.SelectedBuildingType]; ok {
+			return "road " + definition.Name
+		}
 		return "road"
 	case game.ModeDelete:
 		return "delete"
@@ -122,7 +125,7 @@ func (a *App) appendEditPreview(overlay *render.Overlay) {
 		return
 	}
 	if a.state.Mode == game.ModeRoad {
-		canPlace := a.state.CanPlaceRoad(tx, ty)
+		canPlace := a.state.CanPlaceRoadType(a.state.SelectedBuildingType, tx, ty)
 		r, g, b := previewColor(canPlace)
 		overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{TileX: tx, TileY: ty, R: r, G: g, B: b, A: 0x80})
 		a.appendOverlayText(overlay, "road: left-click place  Esc cancel", 16, 54)

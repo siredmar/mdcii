@@ -422,9 +422,14 @@ func TestCartOnlyServicesRoadConnectedProducers(t *testing.T) {
 
 func TestRebuildRoadIndexRestoresLookup(t *testing.T) {
 	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
-	// Spawn a road entity directly, bypassing PlaceRoad's index maintenance.
-	gs.World.Spawn(
+	// Spawn road entities directly, bypassing PlaceRoad's index maintenance.
+	first := gs.World.Spawn(
 		PositionComp{X: 2, Y: 2},
+		RoadComp{},
+		BuildingComp{Type: core.Road, Width: 1, Height: 1, Built: true},
+	)
+	gs.World.Spawn(
+		PositionComp{X: 3, Y: 2},
 		RoadComp{},
 		BuildingComp{Type: core.Road, Width: 1, Height: 1, Built: true},
 	)
@@ -435,5 +440,149 @@ func TestRebuildRoadIndexRestoresLookup(t *testing.T) {
 	gs.RebuildRoadIndex()
 	if !gs.HasRoad(2, 2) {
 		t.Fatal("RebuildRoadIndex should have indexed the spawned road")
+	}
+	road, _ := ecs.GetComponent[RoadComp](gs.World, first)
+	if road.Connections != ConnE {
+		t.Fatalf("rebuilt road connections = %04b, want east", road.Connections)
+	}
+}
+
+func TestRoadTopologyPromotesAndDemotesCODVariants(t *testing.T) {
+	const baseCODID = 9411
+	for offset := 0; offset < 4; offset++ {
+		buildingType := core.BuildingTypeForCODID(baseCODID + offset)
+		core.RegisterBuildingDef(core.BuildingDef{
+			Type: buildingType, Name: "test road", Width: 1, Height: 1,
+			CODID: baseCODID + offset, Kind: "Street",
+		})
+	}
+
+	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	baseType := core.BuildingTypeForCODID(baseCODID)
+	center := gs.PlaceRoadType(baseType, 4, 4)
+	gs.PlaceRoadType(baseType, 3, 4)
+	gs.PlaceRoadType(baseType, 5, 4)
+	assertRoadTopology(t, gs, center, ConnE|ConnW, baseCODID, 0)
+
+	gs.PlaceRoadType(baseType, 4, 3)
+	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnW, baseCODID+2, 3)
+
+	gs.PlaceRoadType(baseType, 4, 5)
+	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnS|ConnW, baseCODID+3, 0)
+
+	gs.DeleteRoad(4, 5)
+	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnW, baseCODID+2, 3)
+
+	gs.DeleteRoad(4, 3)
+	assertRoadTopology(t, gs, center, ConnE|ConnW, baseCODID, 0)
+
+	gs.DeleteRoad(5, 4)
+	assertRoadTopology(t, gs, center, ConnW, baseCODID, 0)
+	westID := gs.roadEntityAt(3, 4)
+	westRoad, _ := ecs.GetComponent[RoadComp](gs.World, westID)
+	if westRoad.Connections != ConnE {
+		t.Fatalf("west neighbor connections = %04b, want east", westRoad.Connections)
+	}
+}
+
+func TestRoadPathUsesReciprocalConnectionMasks(t *testing.T) {
+	gs := NewGameState(testMap(8, 4, mapgen.TileGrass))
+	left := gs.PlaceRoad(1, 1)
+	middle := gs.PlaceRoad(2, 1)
+	gs.PlaceRoad(3, 1)
+	from := mapgen.TileCoord{X: 1, Y: 1}
+	to := mapgen.TileCoord{X: 3, Y: 1}
+	if path := gs.FindPath(from, to); len(path) != 3 {
+		t.Fatalf("connected road path = %v, want three tiles", path)
+	}
+
+	middleRoad, _ := ecs.GetComponent[RoadComp](gs.World, middle)
+	middleRoad.Connections &^= ConnW
+	ecs.SetComponent(gs.World, middle, *middleRoad)
+	if path := gs.FindPath(from, to); path != nil {
+		t.Fatalf("one-way stale connection produced path %v", path)
+	}
+	leftRoad, _ := ecs.GetComponent[RoadComp](gs.World, left)
+	if leftRoad.Connections != ConnE {
+		t.Fatalf("left road connections changed unexpectedly: %04b", leftRoad.Connections)
+	}
+}
+
+func TestCartStopsBeforeDeletedRoadSegment(t *testing.T) {
+	gs := NewGameState(testMap(8, 4, mapgen.TileGrass))
+	gs.PlaceRoad(1, 1)
+	gs.PlaceRoad(2, 1)
+	gs.PlaceRoad(3, 1)
+	cartID := gs.World.Spawn(WorldPosComp{})
+	cart := &CartComp{
+		Path:  []mapgen.TileCoord{{X: 1, Y: 1}, {X: 2, Y: 1}, {X: 3, Y: 1}},
+		Speed: 1,
+	}
+	gs.cartMoveAlongPath(cartID, cart, 0.5)
+	gs.DeleteRoad(2, 1)
+	gs.cartMoveAlongPath(cartID, cart, 1)
+	if cart.PathIdx != 0 || cart.Progress != 0 {
+		t.Fatalf("cart advanced onto deleted road: index=%d progress=%v", cart.PathIdx, cart.Progress)
+	}
+}
+
+func TestRoadMutationInvalidatesHubReachability(t *testing.T) {
+	gs := NewGameState(testMap(8, 5, mapgen.TileGrass))
+	hub := gs.World.Spawn(
+		PositionComp{X: 1, Y: 2},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+	)
+	for x := 1; x <= 5; x++ {
+		gs.PlaceRoad(x, 1)
+	}
+	targetRoad := mapgen.TileCoord{X: 5, Y: 1}
+	if !gs.hubReachableRoadTiles(hub)[targetRoad] {
+		t.Fatal("connected branch missing from hub reachability")
+	}
+
+	gs.DeleteRoad(3, 1)
+	if gs.hubReachableRoadTiles(hub)[targetRoad] {
+		t.Fatal("hub reachability crossed demolished road")
+	}
+	gs.PlaceRoad(3, 1)
+	if !gs.hubReachableRoadTiles(hub)[targetRoad] {
+		t.Fatal("hub reachability did not recover after reconnecting road")
+	}
+}
+
+func TestRoadDemolitionRefreshesAdjacentBuildingConnection(t *testing.T) {
+	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	house := gs.World.Spawn(
+		PositionComp{X: 4, Y: 4},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		RoadConnectionComp{},
+	)
+	gs.indexBuildingOccupancy(house)
+	gs.PlaceRoad(4, 3)
+	connection, _ := ecs.GetComponent[RoadConnectionComp](gs.World, house)
+	if !connection.Connected {
+		t.Fatal("adjacent road did not connect building")
+	}
+	gs.DeleteRoad(4, 3)
+	connection, _ = ecs.GetComponent[RoadConnectionComp](gs.World, house)
+	if connection.Connected {
+		t.Fatal("building stayed connected after adjacent road demolition")
+	}
+}
+
+func assertRoadTopology(t *testing.T, gs *GameState, id ecs.EntityID, connections uint8, codID, rotation int) {
+	t.Helper()
+	road, ok := ecs.GetComponent[RoadComp](gs.World, id)
+	if !ok || road.Connections != connections {
+		t.Fatalf("RoadComp = %+v ok=%v, want connections %04b", road, ok, connections)
+	}
+	building, ok := ecs.GetComponent[BuildingComp](gs.World, id)
+	wantType := core.BuildingTypeForCODID(codID)
+	if !ok || building.Type != wantType || building.Rotation != rotation {
+		t.Fatalf("BuildingComp = %+v ok=%v, want type %d rotation %d", building, ok, wantType, rotation)
+	}
+	visual, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+	if !ok || visual.AtlasID != codID {
+		t.Fatalf("BuildingVisualComp = %+v ok=%v, want atlas %d", visual, ok, codID)
 	}
 }

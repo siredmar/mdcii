@@ -3,6 +3,7 @@ package sprite
 import (
 	"image/color"
 	"math"
+	"strconv"
 
 	animation "github.com/siredmar/mdcii-engine/internal/asset/ebiten/animation"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
@@ -479,24 +480,27 @@ func (a *SpriteAtlas) generateRoads() {
 	roadBase := color.RGBA{0x99, 0x88, 0x66, 0xff}
 	roadLine := color.RGBA{0x77, 0x66, 0x44, 0xff}
 
-	makeRoad := func() *ebiten.Image {
+	makeRoad := func(connections uint8) *ebiten.Image {
 		img := ebiten.NewImage(TileWidth, TileHeight)
 		drawIsoDiamond(img, HW, 0, TileWidth, TileHeight, roadBase)
-		// Cobblestone-like dots
-		for i := 0; i < 6; i++ {
-			x := float64(18 + (i%3)*10)
-			y := float64(10 + (i/3)*8)
-			vector.DrawFilledCircle(img, f32(x), f32(y), 1.2, roadLine, false)
+		endpoints := [...]struct{ x, y float32 }{
+			{x: HW, y: 0},
+			{x: TileWidth, y: HH},
+			{x: HW, y: TileHeight},
+			{x: 0, y: HH},
 		}
+		for direction, endpoint := range endpoints {
+			if connections&(1<<direction) != 0 {
+				vector.StrokeLine(img, HW, HH, endpoint.x, endpoint.y, 5, roadLine, false)
+			}
+		}
+		vector.DrawFilledCircle(img, HW, HH, 3, roadLine, false)
 		return img
 	}
 
-	a.Road["straight_h"] = makeRoad()
-	a.Road["straight_v"] = makeRoad()
-	a.Road["corner_ne"] = makeRoad()
-	a.Road["corner_nw"] = makeRoad()
-	a.Road["corner_se"] = makeRoad()
-	a.Road["corner_sw"] = makeRoad()
+	for connections := 0; connections < 16; connections++ {
+		a.Road[strconv.Itoa(connections)] = makeRoad(uint8(connections))
+	}
 }
 
 // ---------------------------------------------------------------------------

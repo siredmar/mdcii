@@ -139,11 +139,9 @@ func (gs *GameState) hubReachableRoadTiles(hubID ecs.EntityID) map[mapgen.TileCo
 		return set
 	}
 
-	reachable := roadpath.Reachable(
+	reachable := roadpath.ReachableConnected(
 		gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(hubID)),
-		func(tile mapgen.TileCoord) bool {
-			return gs.Map.InBounds(tile.X, tile.Y) && gs.HasRoad(tile.X, tile.Y)
-		},
+		gs.roadTilesConnected,
 	)
 	set := make(map[mapgen.TileCoord]bool, len(reachable))
 	for tile := range reachable {

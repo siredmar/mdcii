@@ -156,6 +156,23 @@ func TestBuildSceneGoldenSnapshot(t *testing.T) {
 	}
 }
 
+func TestBuildSceneCarriesRoadConnectionMasks(t *testing.T) {
+	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
+	gs.PlaceRoad(20, 20)
+	gs.PlaceRoad(21, 20)
+	scene := NewSceneBuilder(gs).Build(testCamera(gs), noShadow{})
+
+	connections := make(map[uint8]bool)
+	for _, item := range scene.Items {
+		if item.IsRoad {
+			connections[item.RoadConnections] = true
+		}
+	}
+	if !connections[game.ConnE] || !connections[game.ConnW] {
+		t.Fatalf("road masks in scene = %v, want reciprocal east/west", connections)
+	}
+}
+
 func buildTestProjection() isometric.Projection {
 	return isometric.Projection{TileWidth: float64(assetmodel.TileWidth), TileHeight: float64(assetmodel.TileHeight)}
 }

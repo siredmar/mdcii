@@ -213,6 +213,7 @@ func (gs *GameState) RebuildRoadIndex() {
 		}
 		gs.roadIndex[mapgen.TileCoord{X: pos.X, Y: pos.Y}] = id
 	}
+	gs.refreshAllRoadTopologies()
 }
 
 // IslandName returns the display name of the given island, or "" if unknown.

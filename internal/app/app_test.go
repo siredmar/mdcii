@@ -246,7 +246,11 @@ func TestEveryCatalogBuildingCanEnterPlacementAndBePlaced(t *testing.T) {
 				application.Update(0, Input{ToggleBuildMenu: true})
 				application.Update(0, Input{SelectCategory: true, CategoryID: category.ID})
 				application.Update(0, Input{SelectBuilding: true, BuildingID: building.ID})
-				if application.state.Mode != game.ModeBuild || !hasPlacementType(building, application.state.SelectedBuildingType) {
+				wantMode := game.ModeBuild
+				if building.Placement.Kind == buildingcatalog.PlacementRoad {
+					wantMode = game.ModeRoad
+				}
+				if application.state.Mode != wantMode || !hasPlacementType(building, application.state.SelectedBuildingType) {
 					t.Fatalf("mode/type = %v/%v", application.state.Mode, application.state.SelectedBuildingType)
 				}
 				x, y := application.screenPointForTile(10, 10)
@@ -254,8 +258,30 @@ func TestEveryCatalogBuildingCanEnterPlacementAndBePlaced(t *testing.T) {
 				if _, found := application.state.GetBuildingAtTile(10, 10); !found {
 					t.Fatal("selected catalog building was not placed")
 				}
+				if wantMode == game.ModeRoad && !application.state.HasRoad(10, 10) {
+					t.Fatal("selected road catalog entry did not join the road network")
+				}
 			})
 		}
+	}
+}
+
+func TestDemolitionRemovesCatalogRoadThroughRoadNetwork(t *testing.T) {
+	application := testApp(20, 20)
+	roadType := core.BuildingTypeForCODID(411)
+	center := application.state.PlaceRoadType(roadType, 10, 10)
+	application.state.PlaceRoadType(roadType, 11, 10)
+	application.state.PlaceRoadType(roadType, 10, 9)
+
+	application.state.Mode = game.ModeDelete
+	x, y := application.screenPointForTile(10, 9)
+	application.Update(0, Input{CursorX: x, CursorY: y, PrimaryPressed: true})
+	if application.state.HasRoad(10, 9) {
+		t.Fatal("demolition left catalog road in road index")
+	}
+	road, ok := ecs.GetComponent[game.RoadComp](application.state.World, center)
+	if !ok || road.Connections != game.ConnE {
+		t.Fatalf("center road after demolition = %+v ok=%v, want east-only", road, ok)
 	}
 }
 

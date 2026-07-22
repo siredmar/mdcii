@@ -6,6 +6,10 @@ import world "github.com/siredmar/mdcii-engine/internal/world"
 // Passable reports whether traversal may enter a tile.
 type Passable func(world.TileCoord) bool
 
+// Connected reports whether traversal may move directly from one cardinally
+// adjacent tile to another.
+type Connected func(from, to world.TileCoord) bool
+
 var cardinalDirections = [...]world.TileCoord{
 	{X: 0, Y: -1},
 	{X: 1, Y: 0},
@@ -25,6 +29,11 @@ func Shortest(from, to world.TileCoord, passable Passable) []world.TileCoord {
 	return ShortestBetween([]world.TileCoord{from}, []world.TileCoord{to}, passable)
 }
 
+// ShortestConnected is Shortest with edge-aware traversal.
+func ShortestConnected(from, to world.TileCoord, connected Connected) []world.TileCoord {
+	return ShortestBetweenConnected([]world.TileCoord{from}, []world.TileCoord{to}, connected)
+}
+
 // ShortestBetween returns the shortest cardinal path from any start to any
 // target in one traversal. Starts seed the queue in caller order; duplicate
 // starts and targets are ignored. Equal-length paths are resolved first by
@@ -33,6 +42,20 @@ func Shortest(from, to world.TileCoord, passable Passable) []world.TileCoord {
 // Starts are accepted without consulting passable, matching Shortest's
 // historical behavior. Every tile entered after a start must be passable.
 func ShortestBetween(starts, targets []world.TileCoord, passable Passable) []world.TileCoord {
+	if passable == nil {
+		return shortestBetween(starts, targets, nil)
+	}
+	return shortestBetween(starts, targets, func(_ world.TileCoord, to world.TileCoord) bool {
+		return passable(to)
+	})
+}
+
+// ShortestBetweenConnected is ShortestBetween with edge-aware traversal.
+func ShortestBetweenConnected(starts, targets []world.TileCoord, connected Connected) []world.TileCoord {
+	return shortestBetween(starts, targets, connected)
+}
+
+func shortestBetween(starts, targets []world.TileCoord, connected Connected) []world.TileCoord {
 	if len(starts) == 0 || len(targets) == 0 {
 		return nil
 	}
@@ -55,7 +78,7 @@ func ShortestBetween(starts, targets []world.TileCoord, passable Passable) []wor
 			return reconstruct(queue, index)
 		}
 	}
-	if passable == nil {
+	if connected == nil {
 		return nil
 	}
 
@@ -66,7 +89,7 @@ func ShortestBetween(starts, targets []world.TileCoord, passable Passable) []wor
 				X: current.position.X + direction.X,
 				Y: current.position.Y + direction.Y,
 			}
-			if _, seen := visited[next]; seen || !passable(next) {
+			if _, seen := visited[next]; seen || !connected(current.position, next) {
 				continue
 			}
 			visited[next] = struct{}{}
@@ -82,13 +105,30 @@ func ShortestBetween(starts, targets []world.TileCoord, passable Passable) []wor
 // Reachable returns every passable tile reachable by cardinal traversal from
 // the passable starts.
 func Reachable(starts []world.TileCoord, passable Passable) map[world.TileCoord]struct{} {
-	reachable := make(map[world.TileCoord]struct{})
 	if passable == nil {
+		return make(map[world.TileCoord]struct{})
+	}
+	passableStarts := make([]world.TileCoord, 0, len(starts))
+	for _, start := range starts {
+		if passable(start) {
+			passableStarts = append(passableStarts, start)
+		}
+	}
+	return ReachableConnected(passableStarts, func(_ world.TileCoord, to world.TileCoord) bool {
+		return passable(to)
+	})
+}
+
+// ReachableConnected returns every tile reachable through accepted cardinal
+// edges. Starts are accepted without consulting connected.
+func ReachableConnected(starts []world.TileCoord, connected Connected) map[world.TileCoord]struct{} {
+	reachable := make(map[world.TileCoord]struct{})
+	if connected == nil {
 		return reachable
 	}
 	queue := make([]world.TileCoord, 0, len(starts))
 	for _, start := range starts {
-		if _, seen := reachable[start]; seen || !passable(start) {
+		if _, seen := reachable[start]; seen {
 			continue
 		}
 		reachable[start] = struct{}{}
@@ -98,7 +138,7 @@ func Reachable(starts []world.TileCoord, passable Passable) map[world.TileCoord]
 		current := queue[index]
 		for _, direction := range cardinalDirections {
 			next := world.TileCoord{X: current.X + direction.X, Y: current.Y + direction.Y}
-			if _, seen := reachable[next]; seen || !passable(next) {
+			if _, seen := reachable[next]; seen || !connected(current, next) {
 				continue
 			}
 			reachable[next] = struct{}{}

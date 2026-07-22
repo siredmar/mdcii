@@ -25,12 +25,14 @@ type Shadower interface {
 // buildingEntry is the cached per-building render data (mirrors the former
 // cmd/mdcii buildingRenderEntry). It is rebuilt only when the world changes.
 type buildingEntry struct {
-	id          ecs.EntityID
-	pos         game.PositionComp
-	building    game.BuildingComp
-	visual      game.BuildingVisualComp
-	hasVisual   bool
-	nonBlocking bool
+	id              ecs.EntityID
+	pos             game.PositionComp
+	building        game.BuildingComp
+	visual          game.BuildingVisualComp
+	hasVisual       bool
+	nonBlocking     bool
+	isRoad          bool
+	roadConnections uint8
 }
 
 type tileKey struct{ X, Y int }
@@ -82,6 +84,11 @@ func (b *SceneBuilder) ensureIndex() {
 		}
 		x, y := b.anchorTile(id, pos, bc)
 		entry := buildingEntry{id: id, pos: *pos, building: *bc}
+		entry.isRoad = bc.Type == core.Road
+		if road, ok := ecs.GetComponent[game.RoadComp](world, id); ok {
+			entry.isRoad = true
+			entry.roadConnections = road.Connections
+		}
 		if vis, ok := ecs.GetComponent[game.BuildingVisualComp](world, id); ok {
 			entry.visual = *vis
 			entry.hasVisual = true
@@ -168,21 +175,22 @@ func (b *SceneBuilder) buildingItem(entry buildingEntry, cam render.Camera, shad
 		drawOffsetY = float64(entry.visual.DrawOffsetY)
 	}
 	return render.DrawItem{
-		Kind:         render.ItemBuilding,
-		Depth:        game.BuildingDrawDepth(pos, bc, b.state.Map.Width, b.state.Map.Height, cam.Rotation),
-		Layer:        layer,
-		TileVX:       vx,
-		TileVY:       vy,
-		DrawOffsetY:  drawOffsetY,
-		AtlasID:      entry.visual.AtlasID,
-		Frame:        frame,
-		HasVisual:    entry.hasVisual,
-		BuildingRot:  bc.Rotation,
-		ViewRotation: cam.Rotation,
-		BuildingType: int(bc.Type),
-		IsRoad:       b.isRoad(entry.id, &bc),
-		IsTree:       bc.Type == core.Tree,
-		Shadowed:     shadowed,
+		Kind:            render.ItemBuilding,
+		Depth:           game.BuildingDrawDepth(pos, bc, b.state.Map.Width, b.state.Map.Height, cam.Rotation),
+		Layer:           layer,
+		TileVX:          vx,
+		TileVY:          vy,
+		DrawOffsetY:     drawOffsetY,
+		AtlasID:         entry.visual.AtlasID,
+		Frame:           frame,
+		HasVisual:       entry.hasVisual,
+		BuildingRot:     bc.Rotation,
+		ViewRotation:    cam.Rotation,
+		BuildingType:    int(bc.Type),
+		IsRoad:          entry.isRoad,
+		RoadConnections: entry.roadConnections,
+		IsTree:          bc.Type == core.Tree,
+		Shadowed:        shadowed,
 	}
 }
 

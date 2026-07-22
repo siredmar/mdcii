@@ -37,17 +37,18 @@ type DrawItem struct {
 	// --- ItemBuilding ---
 	// View-space tile coordinates (already rotated); screen origin comes from
 	// an isometric Projection.Project call.
-	TileVX, TileVY int
-	DrawOffsetY    float64 // extra world-space vertical offset (visual)
-	AtlasID        int     // BuildingVisualComp.AtlasID
-	Frame          int     // live animation frame
-	HasVisual      bool
-	BuildingRot    int // BuildingComp.Rotation
-	ViewRotation   int // current world rotation (0-3)
-	BuildingType   int // core.BuildingType as int
-	IsRoad         bool
-	IsTree         bool
-	Shadowed       bool // outside the active radius overlay -> dim
+	TileVX, TileVY  int
+	DrawOffsetY     float64 // extra world-space vertical offset (visual)
+	AtlasID         int     // BuildingVisualComp.AtlasID
+	Frame           int     // live animation frame
+	HasVisual       bool
+	BuildingRot     int // BuildingComp.Rotation
+	ViewRotation    int // current world rotation (0-3)
+	BuildingType    int // core.BuildingType as int
+	IsRoad          bool
+	RoadConnections uint8 // N/E/S/W mask in map coordinates
+	IsTree          bool
+	Shadowed        bool // outside the active radius overlay -> dim
 	// Tint is optional. TintA == 0 means the backend's normal opaque color;
 	// previews use it for valid/invalid placement tinting.
 	TintR, TintG, TintB, TintA uint8
@@ -87,3 +88,13 @@ type Scene struct {
 // RadiusShadowScale is the brightness multiplier applied outside an active
 // influence radius.
 const RadiusShadowScale = 0.55
+
+// RoadConnectionsForView rotates an N/E/S/W mask from map coordinates into
+// the current camera view.
+func RoadConnectionsForView(mask uint8, viewRotation int) uint8 {
+	mask &= 0x0f
+	for turn := 0; turn < (viewRotation%4+4)%4; turn++ {
+		mask = mask>>1 | mask&1<<3
+	}
+	return mask
+}

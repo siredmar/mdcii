@@ -1,6 +1,8 @@
 package game
 
 import (
+	"math/bits"
+
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
@@ -16,29 +18,43 @@ const (
 )
 
 func (gs *GameState) CanPlaceRoad(x, y int) bool {
-	return gs.Map.InBounds(x, y) && gs.Map.IsLand(x, y) && !gs.HasRoad(x, y) && gs.BuildAreaContainsTile(x, y)
+	return gs.CanPlaceRoadType(core.Road, x, y)
+}
+
+// CanPlaceRoadType applies normal building occupancy and build-area rules to a
+// selected road material.
+func (gs *GameState) CanPlaceRoadType(btype core.BuildingType, x, y int) bool {
+	return gs.Map.InBounds(x, y) && gs.Map.IsLand(x, y) && !gs.HasRoad(x, y) && gs.CanPlaceBuilding(btype, x, y)
 }
 
 // PlaceRoad creates a road entity at (x, y) and updates neighbor connections.
 func (gs *GameState) PlaceRoad(x, y int) ecs.EntityID {
+	return gs.PlaceRoadType(core.Road, x, y)
+}
+
+// PlaceRoadType creates a road using the selected COD road material. Its
+// concrete BuildingComp.Type is then derived from the live connection mask.
+func (gs *GameState) PlaceRoadType(btype core.BuildingType, x, y int) ecs.EntityID {
 	if !gs.Map.InBounds(x, y) || !gs.Map.IsLand(x, y) {
 		return 0
 	}
 	if rid := gs.roadEntityAt(x, y); rid != 0 {
 		return rid
 	}
+	if occupant := gs.buildingAt(x, y); occupant != 0 {
+		building, ok := ecs.GetComponent[BuildingComp](gs.World, occupant)
+		if !ok || building.Type != core.Tree {
+			return 0
+		}
+	}
 
-	id := gs.World.Spawn(
-		PositionComp{X: x, Y: y},
-		RoadComp{Connections: 0},
-		BuildingComp{
-			Type:   core.Road,
-			Width:  1,
-			Height: 1,
-			Built:  true,
-		},
-	)
-	gs.indexBuildingOccupancy(id)
+	id := gs.PlaceBuildingRotated(btype, x, y, 0)
+	if id == 0 {
+		return 0
+	}
+	baseType, _ := roadVariantFamilyBase(btype)
+	gs.World.Set(id, RoadComp{BaseType: baseType})
+	gs.World.Remove(id, "game.RoadConnectionComp")
 
 	if gs.roadIndex != nil {
 		gs.roadIndex[mapgen.TileCoord{X: x, Y: y}] = id
@@ -73,8 +89,11 @@ func (gs *GameState) HasRoad(x, y int) bool {
 // FindPath uses BFS to find a path on road tiles from start to end.
 // Returns nil if no path exists.
 func (gs *GameState) FindPath(from, to mapgen.TileCoord) []mapgen.TileCoord {
-	return roadpath.Shortest(from, to, func(tile mapgen.TileCoord) bool {
-		return gs.Map.InBounds(tile.X, tile.Y) && (tile == to || gs.HasRoad(tile.X, tile.Y))
+	return roadpath.ShortestConnected(from, to, func(current, next mapgen.TileCoord) bool {
+		if next == to && !gs.HasRoad(to.X, to.Y) {
+			return gs.HasRoad(current.X, current.Y)
+		}
+		return gs.roadTilesConnected(current, next)
 	})
 }
 
@@ -109,45 +128,175 @@ func (gs *GameState) roadEntityAt(x, y int) ecs.EntityID {
 // updateRoadConnections recalculates connection flags for the road at (x, y)
 // and its four cardinal neighbors.
 func (gs *GameState) updateRoadConnections(x, y int) {
-	type neighbor struct {
-		dx, dy int
-		flag   uint8
-		opp    uint8
+	gs.refreshRoadTopologyAt(x, y)
+	for _, neighbor := range roadNeighbors {
+		gs.refreshRoadTopologyAt(x+neighbor.dx, y+neighbor.dy)
 	}
-	neighbors := [4]neighbor{
-		{0, -1, ConnN, ConnS},
-		{1, 0, ConnE, ConnW},
-		{0, 1, ConnS, ConnN},
-		{-1, 0, ConnW, ConnE},
-	}
+}
 
+type roadNeighbor struct {
+	dx, dy int
+	flag   uint8
+}
+
+var roadNeighbors = [...]roadNeighbor{
+	{dx: 0, dy: -1, flag: ConnN},
+	{dx: 1, dy: 0, flag: ConnE},
+	{dx: 0, dy: 1, flag: ConnS},
+	{dx: -1, dy: 0, flag: ConnW},
+}
+
+func (gs *GameState) refreshRoadTopologyAt(x, y int) {
 	id := gs.roadEntityAt(x, y)
-	if id != 0 {
-		var conn uint8
-		for _, nb := range neighbors {
-			if gs.roadEntityAt(x+nb.dx, y+nb.dy) != 0 {
-				conn |= nb.flag
-			}
+	if id == 0 {
+		return
+	}
+	road, ok := ecs.GetComponent[RoadComp](gs.World, id)
+	if !ok {
+		return
+	}
+	var connections uint8
+	for _, neighbor := range roadNeighbors {
+		if gs.roadEntityAt(x+neighbor.dx, y+neighbor.dy) != 0 {
+			connections |= neighbor.flag
 		}
-		ecs.SetComponent(gs.World, id, RoadComp{Connections: conn})
+	}
+	road.Connections = connections
+
+	building, hasBuilding := ecs.GetComponent[BuildingComp](gs.World, id)
+	if road.BaseType == 0 && hasBuilding {
+		road.BaseType, _ = roadVariantFamilyBase(building.Type)
+	}
+	ecs.SetComponent(gs.World, id, *road)
+	if !hasBuilding {
+		return
 	}
 
-	for _, nb := range neighbors {
-		nid := gs.roadEntityAt(x+nb.dx, y+nb.dy)
-		if nid == 0 {
-			continue
-		}
-		rc, ok := ecs.GetComponent[RoadComp](gs.World, nid)
-		if !ok {
-			continue
-		}
-		if id != 0 {
-			rc.Connections |= nb.opp
-		} else {
-			rc.Connections &^= nb.opp
-		}
-		ecs.SetComponent(gs.World, nid, *rc)
+	variant, rotation, supported := roadVariantForConnections(road.BaseType, connections)
+	if !supported {
+		return
 	}
+	building.Type = variant
+	building.Rotation = rotation
+	ecs.SetComponent(gs.World, id, *building)
+	if atlasID, ok := core.CODIDForBuildingType(variant); ok {
+		visual, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id)
+		if visual == nil {
+			visual = &BuildingVisualComp{}
+		}
+		visual.AtlasID = atlasID
+		ecs.SetComponent(gs.World, id, *visual)
+	}
+}
+
+func (gs *GameState) refreshAllRoadTopologies() {
+	for tile := range gs.roadIndex {
+		gs.refreshRoadTopologyAt(tile.X, tile.Y)
+	}
+}
+
+func roadVariantFamilyBase(buildingType core.BuildingType) (core.BuildingType, bool) {
+	if buildingType == core.Road {
+		return core.Road, true
+	}
+	codID, ok := core.CODIDForBuildingType(buildingType)
+	if !ok {
+		return buildingType, false
+	}
+	digit := codID % 10
+	if digit < 1 || digit > 4 {
+		return buildingType, false
+	}
+	baseID := codID - digit + 1
+	for offset := 0; offset < 4; offset++ {
+		definition, exists := core.BuildingDefs[core.BuildingTypeForCODID(baseID+offset)]
+		if !exists || definition.Kind != "Street" {
+			return buildingType, false
+		}
+	}
+	return core.BuildingTypeForCODID(baseID), true
+}
+
+func roadVariantForConnections(baseType core.BuildingType, connections uint8) (core.BuildingType, int, bool) {
+	baseType, supported := roadVariantFamilyBase(baseType)
+	if !supported {
+		return baseType, 0, false
+	}
+	offset := 0
+	switch bits.OnesCount8(connections & 0x0f) {
+	case 2:
+		if connections != ConnN|ConnS && connections != ConnE|ConnW {
+			offset = 1
+		}
+	case 3:
+		offset = 2
+	case 4:
+		offset = 3
+	}
+	if baseType != core.Road {
+		codID, _ := core.CODIDForBuildingType(baseType)
+		baseType = core.BuildingTypeForCODID(codID + offset)
+	}
+	return baseType, roadRotationForConnections(connections), true
+}
+
+func roadRotationForConnections(connections uint8) int {
+	switch connections & 0x0f {
+	case ConnN, ConnS, ConnN | ConnS:
+		return 1
+	case ConnE, ConnW, ConnE | ConnW:
+		return 0
+	case ConnN | ConnE:
+		return 0
+	case ConnE | ConnS:
+		return 1
+	case ConnS | ConnW:
+		return 2
+	case ConnW | ConnN:
+		return 3
+	case ConnN | ConnE | ConnS:
+		return 0
+	case ConnE | ConnS | ConnW:
+		return 1
+	case ConnS | ConnW | ConnN:
+		return 2
+	case ConnW | ConnN | ConnE:
+		return 3
+	case 0:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func (gs *GameState) roadTilesConnected(from, to mapgen.TileCoord) bool {
+	if !gs.Map.InBounds(from.X, from.Y) || !gs.Map.InBounds(to.X, to.Y) {
+		return false
+	}
+	fromID := gs.roadEntityAt(from.X, from.Y)
+	toID := gs.roadEntityAt(to.X, to.Y)
+	if fromID == 0 || toID == 0 {
+		return false
+	}
+	if from == to {
+		return true
+	}
+	var flag, opposite uint8
+	switch {
+	case to.X == from.X && to.Y == from.Y-1:
+		flag, opposite = ConnN, ConnS
+	case to.X == from.X+1 && to.Y == from.Y:
+		flag, opposite = ConnE, ConnW
+	case to.X == from.X && to.Y == from.Y+1:
+		flag, opposite = ConnS, ConnN
+	case to.X == from.X-1 && to.Y == from.Y:
+		flag, opposite = ConnW, ConnE
+	default:
+		return false
+	}
+	fromRoad, fromOK := ecs.GetComponent[RoadComp](gs.World, fromID)
+	toRoad, toOK := ecs.GetComponent[RoadComp](gs.World, toID)
+	return fromOK && toOK && fromRoad.Connections&flag != 0 && toRoad.Connections&opposite != 0
 }
 
 // buildingFootprint returns the tiles a building occupies. A building without a
@@ -268,8 +417,5 @@ func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []m
 	if len(targets) == 0 {
 		return nil
 	}
-	passable := func(tile mapgen.TileCoord) bool {
-		return gs.Map.InBounds(tile.X, tile.Y) && gs.HasRoad(tile.X, tile.Y)
-	}
-	return roadpath.ShortestBetween(origins, targets, passable)
+	return roadpath.ShortestBetweenConnected(origins, targets, gs.roadTilesConnected)
 }

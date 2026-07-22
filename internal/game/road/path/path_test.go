@@ -38,6 +38,22 @@ func TestShortestEdgeCases(t *testing.T) {
 	}
 }
 
+func TestConnectedTraversalUsesEdges(t *testing.T) {
+	from := world.TileCoord{X: 0, Y: 0}
+	middle := world.TileCoord{X: 1, Y: 0}
+	to := world.TileCoord{X: 2, Y: 0}
+	connected := func(left, right world.TileCoord) bool {
+		return (left == from && right == middle) || (left == middle && right == from)
+	}
+	if got := ShortestConnected(from, to, connected); got != nil {
+		t.Fatalf("path crossed rejected edge: %v", got)
+	}
+	reachable := ReachableConnected([]world.TileCoord{from}, connected)
+	if _, ok := reachable[middle]; !ok || len(reachable) != 2 {
+		t.Fatalf("reachable = %v, want from and middle", reachable)
+	}
+}
+
 func TestShortestBetweenPreservesSeedAndCardinalTieOrder(t *testing.T) {
 	starts := []world.TileCoord{
 		{X: 0, Y: 1},

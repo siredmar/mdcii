@@ -1469,9 +1469,17 @@ func (gs *GameState) cartMoveAlongPath(cartID ecs.EntityID, cart *CartComp, dt f
 	if len(cart.Path) == 0 || cart.PathIdx >= len(cart.Path) {
 		return
 	}
+	if cart.PathIdx < len(cart.Path)-1 && !gs.roadTilesConnected(cart.Path[cart.PathIdx], cart.Path[cart.PathIdx+1]) {
+		cart.Progress = 0
+		return
+	}
 
 	cart.Progress += cart.Speed * dt
 	for cart.Progress >= 1.0 && cart.PathIdx < len(cart.Path)-1 {
+		if !gs.roadTilesConnected(cart.Path[cart.PathIdx], cart.Path[cart.PathIdx+1]) {
+			cart.Progress = 0
+			return
+		}
 		cart.Progress -= 1.0
 		cart.PathIdx++
 	}

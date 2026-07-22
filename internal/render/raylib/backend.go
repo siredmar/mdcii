@@ -268,6 +268,21 @@ func (b *Backend) drawFallbackBuilding(it *render.DrawItem, d *resolved, cam ren
 			rl.NewVector2(x+hw, y+hh),
 			clr,
 		)
+		connections := render.RoadConnectionsForView(it.RoadConnections, it.ViewRotation)
+		center := rl.NewVector2(x, y+hh)
+		endpoints := [...]rl.Vector2{
+			rl.NewVector2(x, y),
+			rl.NewVector2(x+hw, y+hh),
+			rl.NewVector2(x, y+2*hh),
+			rl.NewVector2(x-hw, y+hh),
+		}
+		lineColor := drawItemTint(rl.NewColor(0x4F, 0x46, 0x35, 0xFF), it)
+		for direction, endpoint := range endpoints {
+			if connections&(1<<direction) != 0 {
+				rl.DrawLineEx(center, endpoint, float32(5*zoom), lineColor)
+			}
+		}
+		rl.DrawCircleV(center, float32(3*zoom), lineColor)
 		return
 	}
 

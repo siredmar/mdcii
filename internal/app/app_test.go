@@ -401,6 +401,46 @@ func TestValidBuildPreviewOmitsFootprintDiamonds(t *testing.T) {
 	}
 }
 
+func TestBuildModeShadowsOutsideCombinedHarborAndMarketplaceRanges(t *testing.T) {
+	application := testApp(30, 30)
+	for _, id := range ecs.Query1[game.BuildRangeComp](application.state.World) {
+		application.state.World.Despawn(id)
+	}
+	spawnAppBuildAreaHub(application, core.Harbor, 5, 5, 3)
+	spawnAppBuildAreaHub(application, core.Marketplace, 20, 20, 3)
+	application.state.Mode = game.ModeBuild
+	application.buildAreas = application.state.BuildAreas()
+
+	if application.BuildingShadowed(5, 5) {
+		t.Fatal("harbor range was shaded")
+	}
+	if application.BuildingShadowed(20, 20) {
+		t.Fatal("marketplace range was shaded")
+	}
+	if !application.BuildingShadowed(12, 12) {
+		t.Fatal("world outside the combined hub ranges was not shaded")
+	}
+}
+
+func TestBuildModeDrawsSelectedBuildingRadiusAsYellowBoundary(t *testing.T) {
+	application := testApp(30, 30)
+	application.state.Mode = game.ModeBuild
+	application.state.SelectedBuildingType = core.House
+	cursorX, cursorY := application.screenPointForTile(12, 12)
+	application.input = Input{CursorX: cursorX, CursorY: cursorY}
+
+	overlay := &render.Overlay{}
+	application.appendRadiusOverlay(overlay, application.Camera())
+	if len(overlay.TileEdges) == 0 {
+		t.Fatal("selected building radius has no boundary")
+	}
+	for _, edge := range overlay.TileEdges {
+		if edge.R != 0xFF || edge.G != 0xD0 || edge.B != 0x20 || edge.A != 0xFF {
+			t.Fatalf("radius edge color = (%d,%d,%d,%d), want yellow", edge.R, edge.G, edge.B, edge.A)
+		}
+	}
+}
+
 func TestInvalidBuildPreviewFootprintTilesRemainRowMajor(t *testing.T) {
 	application := testApp(30, 30)
 	application.state.Mode = game.ModeBuild
@@ -551,6 +591,12 @@ func testApp(width, height int) *App {
 		}
 	}
 	state := game.NewGameState(gameMap)
+	state.World.Spawn(
+		game.PositionComp{X: 0, Y: 0},
+		game.BuildingComp{Type: core.Harbor, Width: 1, Height: 1, Built: true},
+		game.IslandComp{IslandID: state.IslandIDAtTile(0, 0)},
+		game.BuildRangeComp{Range: width + height, CenterX: 0, CenterY: 0},
+	)
 	buildings := testBuildingCatalog()
 	for _, category := range buildings.OrderedCategories() {
 		for _, building := range category.Buildings {
@@ -570,6 +616,15 @@ func testApp(width, height int) *App {
 		panic(err)
 	}
 	return newApp(state, nil, buildings, texts, Options{})
+}
+
+func spawnAppBuildAreaHub(application *App, buildingType core.BuildingType, x, y, radius int) ecs.EntityID {
+	return application.state.World.Spawn(
+		game.PositionComp{X: x, Y: y},
+		game.BuildingComp{Type: buildingType, Width: 1, Height: 1, Built: true},
+		game.IslandComp{IslandID: application.state.IslandIDAtTile(x, y)},
+		game.BuildRangeComp{Range: radius, CenterX: x, CenterY: y},
+	)
 }
 
 func (a *App) screenPointForTile(tileX, tileY int) (float64, float64) {

@@ -131,6 +131,7 @@ type App struct {
 	debugSelectedTile  bool
 	debugSelectedField ecs.EntityID
 	debugSelectedProd  ecs.EntityID
+	buildAreas         []game.BuildArea
 }
 
 // New loads original assets and a save, or creates a generated world.
@@ -249,6 +250,7 @@ func (a *App) Update(dt float64, input Input) {
 // BuildFrame builds all backend-neutral draw data for the current state.
 func (a *App) BuildFrame() Frame {
 	cam := a.Camera()
+	a.buildAreas = a.state.BuildAreas()
 	scene := a.builder.Build(cam, a)
 	if item, ok := a.buildPreviewItem(cam); ok {
 		scene.Items = append(scene.Items, item)

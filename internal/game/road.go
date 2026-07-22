@@ -15,6 +15,10 @@ const (
 	ConnW
 )
 
+func (gs *GameState) CanPlaceRoad(x, y int) bool {
+	return gs.Map.InBounds(x, y) && gs.Map.IsLand(x, y) && !gs.HasRoad(x, y) && gs.BuildAreaContainsTile(x, y)
+}
+
 // PlaceRoad creates a road entity at (x, y) and updates neighbor connections.
 func (gs *GameState) PlaceRoad(x, y int) ecs.EntityID {
 	if !gs.Map.InBounds(x, y) || !gs.Map.IsLand(x, y) {

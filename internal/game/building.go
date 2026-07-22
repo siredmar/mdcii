@@ -17,11 +17,11 @@ import (
 func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 	if btype == core.Field {
 		_, ok := gs.FarmForFieldAt(x, y)
-		return ok
+		return ok && gs.footprintWithinBuildArea(x, y, 1, 1)
 	}
 	if btype == core.Tree {
 		_, ok := gs.WoodcutterForTreeAt(x, y)
-		return ok
+		return ok && gs.footprintWithinBuildArea(x, y, 1, 1)
 	}
 	def := core.BuildingDefs[btype]
 	width, height := RotatedFootprint(def.Width, def.Height, gs.BuildRotation)
@@ -45,7 +45,7 @@ func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 		return gs.adjacentToWater(x, y, width, height)
 	}
 
-	return true
+	return gs.footprintWithinBuildArea(x, y, width, height)
 }
 
 // PlaceBuilding creates a building entity at (x, y) and returns its ID.

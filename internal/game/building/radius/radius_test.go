@@ -35,6 +35,13 @@ func TestCoverageContainsTileWithCornerAllowance(t *testing.T) {
 	}
 }
 
+func TestCoverageTileBoundsIncludeFootprintAndCornerAllowance(t *testing.T) {
+	coverage, _ := NewCoverage(NewFootprint(4, 6, 2, 3), 2)
+	if got := coverage.TileBounds(); got != (TileBounds{MinX: 2, MinY: 4, MaxX: 7, MaxY: 10}) {
+		t.Fatalf("bounds = %+v", got)
+	}
+}
+
 func TestCoverageReachesFootprintByNearestEdges(t *testing.T) {
 	coverage, _ := NewCoverage(NewFootprint(1, 1, 2, 2), 3)
 	if !coverage.Reaches(NewFootprint(5, 2, 2, 2), 0) {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"math"
 
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
@@ -121,7 +122,7 @@ func (a *App) appendEditPreview(overlay *render.Overlay) {
 		return
 	}
 	if a.state.Mode == game.ModeRoad {
-		canPlace := a.state.Map.InBounds(tx, ty) && a.state.Map.IsLand(tx, ty) && !a.state.HasRoad(tx, ty)
+		canPlace := a.state.CanPlaceRoad(tx, ty)
 		r, g, b := previewColor(canPlace)
 		overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{TileX: tx, TileY: ty, R: r, G: g, B: b, A: 0x80})
 		a.appendOverlayText(overlay, "road: left-click place  Esc cancel", 16, 54)
@@ -191,9 +192,11 @@ func (a *App) buildPreviewItem(camera render.Camera) (render.DrawItem, bool) {
 }
 
 func (a *App) appendRadiusOverlay(overlay *render.Overlay, camera render.Camera) {
-	coverage, ok := a.radiusContext()
-	if !ok {
+	if a.state.Mode != game.ModeBuild && a.state.Mode != game.ModeRoad {
 		return
+	}
+	if a.buildAreas == nil {
+		a.buildAreas = a.state.BuildAreas()
 	}
 	rotation := a.state.Rotation
 	mapWidth, mapHeight := a.state.Map.Width, a.state.Map.Height
@@ -205,13 +208,59 @@ func (a *App) appendRadiusOverlay(overlay *render.Overlay, camera render.Camera)
 	for viewY := minVY; viewY <= maxVY; viewY++ {
 		for viewX := minVX; viewX <= maxVX; viewX++ {
 			mapX, mapY := renderplan.ViewTileToMapTile(viewX, viewY, mapWidth, mapHeight, (4-rotation)%4)
-			if coverage.ContainsTile(float64(mapX), float64(mapY)) {
+			if a.buildAreaContains(float64(mapX), float64(mapY)) {
 				continue
 			}
 			overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
 				TileX: mapX, TileY: mapY, R: 0, G: 0, B: 0, A: 0x35,
 			})
 		}
+	}
+
+	coverage, ok := a.radiusContext()
+	if !ok {
+		return
+	}
+	a.appendCoverageOutline(overlay, coverage)
+}
+
+func (a *App) appendCoverageOutline(overlay *render.Overlay, coverage buildingradius.Coverage) {
+	bounds := coverage.TileBounds()
+	directions := [][2]int{{0, -1}, {1, 0}, {0, 1}, {-1, 0}}
+	for y := bounds.MinY; y <= bounds.MaxY; y++ {
+		for x := bounds.MinX; x <= bounds.MaxX; x++ {
+			if !a.state.Map.InBounds(x, y) || !coverage.ContainsTile(float64(x), float64(y)) {
+				continue
+			}
+			for _, direction := range directions {
+				nx, ny := x+direction[0], y+direction[1]
+				if a.state.Map.InBounds(nx, ny) && coverage.ContainsTile(float64(nx), float64(ny)) {
+					continue
+				}
+				overlay.TileEdges = append(overlay.TileEdges, render.TileEdge{
+					TileX: x, TileY: y,
+					Edge:      a.tileEdgeFacing(x, y, nx, ny),
+					Thickness: 2 * a.deviceScale,
+					R:         0xFF, G: 0xD0, B: 0x20, A: 0xFF,
+				})
+			}
+		}
+	}
+}
+
+func (a *App) tileEdgeFacing(tileX, tileY, neighborX, neighborY int) uint8 {
+	rotation := (4 - a.state.Rotation) % 4
+	viewX, viewY := isometric.RotateTile(tileX, tileY, a.state.Map.Width, a.state.Map.Height, rotation)
+	neighborViewX, neighborViewY := isometric.RotateTile(neighborX, neighborY, a.state.Map.Width, a.state.Map.Height, rotation)
+	switch {
+	case neighborViewX == viewX && neighborViewY == viewY-1:
+		return 0
+	case neighborViewX == viewX+1 && neighborViewY == viewY:
+		return 1
+	case neighborViewX == viewX && neighborViewY == viewY+1:
+		return 2
+	default:
+		return 3
 	}
 }
 
@@ -246,18 +295,33 @@ func (a *App) radiusContext() (buildingradius.Coverage, bool) {
 }
 
 func (a *App) BuildingShadowed(centerX, centerY float64) bool {
-	coverage, ok := a.radiusContext()
-	return ok && !coverage.ContainsTile(centerX, centerY)
+	return (a.state.Mode == game.ModeBuild || a.state.Mode == game.ModeRoad) && !a.buildAreaContains(centerX, centerY)
 }
 
 func (a *App) WorldPointShadowed(worldX, worldY float64) bool {
-	coverage, ok := a.radiusContext()
-	if !ok {
+	if a.state.Mode != game.ModeBuild && a.state.Mode != game.ModeRoad {
 		return false
 	}
 	viewX, viewY := a.projection.Unproject(worldX, worldY, 0)
 	mapX, mapY := renderplan.ViewTileToMapTile(viewX, viewY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
-	return !coverage.ContainsTile(float64(mapX), float64(mapY))
+	return !a.buildAreaContains(float64(mapX), float64(mapY))
+}
+
+func (a *App) buildAreaContains(mapX, mapY float64) bool {
+	if a.buildAreas == nil {
+		a.buildAreas = a.state.BuildAreas()
+	}
+	tileX, tileY := int(math.Round(mapX)), int(math.Round(mapY))
+	if !a.state.Map.InBounds(tileX, tileY) || !a.state.Map.IsLand(tileX, tileY) {
+		return false
+	}
+	islandID := a.state.IslandIDAtTile(tileX, tileY)
+	for _, area := range a.buildAreas {
+		if area.IslandID == islandID && area.Coverage.ContainsTile(mapX, mapY) {
+			return true
+		}
+	}
+	return false
 }
 
 func previewColor(ok bool) (uint8, uint8, uint8) {

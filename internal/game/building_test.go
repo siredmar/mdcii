@@ -227,6 +227,7 @@ func TestAtlasBuildingAnchorOffsetsStayInsideRotatedFootprints(t *testing.T) {
 
 func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs.PlaceBuilding(core.Marketplace, 0, 0)
 	treeID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
@@ -250,6 +251,77 @@ func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 	if gs.CanPlaceBuilding(core.House, 4, 4) {
 		t.Fatal("house should not be placeable over an existing building")
 	}
+}
+
+func TestCanPlaceBuildingRequiresEntireFootprintInsideCombinedHubRanges(t *testing.T) {
+	gs := NewGameState(testMap(20, 8, mapgen.TileGrass))
+	spawnBuildAreaHub(gs, 2, 2, 2)
+	spawnBuildAreaHub(gs, 12, 2, 2)
+
+	if !gs.CanPlaceBuilding(core.House, 3, 2) {
+		t.Fatal("house fully inside the first hub range should be placeable")
+	}
+	if !gs.CanPlaceBuilding(core.House, 11, 2) {
+		t.Fatal("house fully inside the second hub range should be placeable")
+	}
+	if gs.CanPlaceBuilding(core.House, 4, 2) {
+		t.Fatal("house with part of its footprint outside all hub ranges should not be placeable")
+	}
+	if gs.CanPlaceBuilding(core.House, 7, 2) {
+		t.Fatal("house between the two hub ranges should not be placeable")
+	}
+}
+
+func TestBuildAreaDoesNotCrossIslandBoundary(t *testing.T) {
+	gameMap := testMap(11, 5, mapgen.TileGrass)
+	for y := 0; y < gameMap.Height; y++ {
+		gameMap.SetTile(5, y, mapgen.TileWater)
+	}
+	gs := NewGameState(gameMap)
+	spawnBuildAreaHub(gs, 4, 2, 10)
+
+	if !gs.BuildAreaContainsTile(4, 2) {
+		t.Fatal("hub island tile should be inside the build area")
+	}
+	if gs.BuildAreaContainsTile(6, 2) {
+		t.Fatal("nearby island borrowed the first island's build area")
+	}
+}
+
+func TestHarborCanBootstrapOutsideExistingBuildArea(t *testing.T) {
+	gameMap := testMap(8, 8, mapgen.TileGrass)
+	for x := 0; x < gameMap.Width; x++ {
+		gameMap.SetTile(x, 0, mapgen.TileWater)
+	}
+	gs := NewGameState(gameMap)
+
+	if !gs.CanPlaceBuilding(core.Harbor, 2, 1) {
+		t.Fatal("harbor should establish the first build area")
+	}
+	if gs.CanPlaceBuilding(core.House, 4, 4) {
+		t.Fatal("non-harbor building should require an existing build area")
+	}
+}
+
+func TestCanPlaceRoadRequiresBuildArea(t *testing.T) {
+	gs := NewGameState(testMap(12, 6, mapgen.TileGrass))
+	spawnBuildAreaHub(gs, 2, 2, 2)
+
+	if !gs.CanPlaceRoad(3, 2) {
+		t.Fatal("road inside a hub range should be placeable")
+	}
+	if gs.CanPlaceRoad(8, 2) {
+		t.Fatal("road outside all hub ranges should not be placeable")
+	}
+}
+
+func spawnBuildAreaHub(gs *GameState, x, y, radius int) ecs.EntityID {
+	return gs.World.Spawn(
+		PositionComp{X: x, Y: y},
+		BuildingComp{Type: core.Marketplace, Width: 1, Height: 1, Built: true},
+		IslandComp{IslandID: gs.IslandIDAtTile(x, y)},
+		BuildRangeComp{Range: radius, CenterX: x, CenterY: y},
+	)
 }
 
 func TestGetBuildingAtTileReturnsUniqueEntityForFullFootprint(t *testing.T) {

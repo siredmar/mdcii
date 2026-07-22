@@ -7,8 +7,18 @@ type Overlay struct {
 	MapWidth     int
 	MapHeight    int
 	TileDiamonds []TileDiamond
+	TileEdges    []TileEdge
 	Rects        []ScreenRect
 	Text         []ScreenText
+}
+
+// TileEdge is one edge of an isometric tile diamond. Edge 0 starts at the
+// top vertex; subsequent edges continue clockwise.
+type TileEdge struct {
+	TileX, TileY int
+	Edge         uint8
+	Thickness    float64
+	R, G, B, A   uint8
 }
 
 // TileDiamond is a filled isometric map-tile highlight.

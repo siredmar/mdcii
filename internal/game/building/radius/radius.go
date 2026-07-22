@@ -90,6 +90,16 @@ func (c Coverage) Reaches(target Footprint, allowance float64) bool {
 	return effective > 0 && c.Source.DistanceSquaredTo(target) <= effective*effective
 }
 
+func (c Coverage) TileBounds() TileBounds {
+	effective := c.Radius + TileCornerAllowance
+	return TileBounds{
+		MinX: int(math.Ceil(c.Source.MinX - effective)),
+		MinY: int(math.Ceil(c.Source.MinY - effective)),
+		MaxX: int(math.Floor(c.Source.MaxX + effective)),
+		MaxY: int(math.Floor(c.Source.MaxY + effective)),
+	}
+}
+
 type Circle struct {
 	Center Point
 	Radius float64

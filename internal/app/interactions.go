@@ -177,7 +177,7 @@ func (a *App) handleWorldClick() {
 			a.selectNextPlacementVariant()
 		}
 	case game.ModeRoad:
-		if a.state.PlaceRoad(tx, ty) != 0 {
+		if a.state.CanPlaceRoad(tx, ty) && a.state.PlaceRoad(tx, ty) != 0 {
 			a.invalidateWorld()
 		}
 	case game.ModeDelete:

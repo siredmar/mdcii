@@ -19,6 +19,9 @@ func (b *Backend) DrawOverlay(overlay *render.Overlay) {
 	for _, d := range overlay.TileDiamonds {
 		b.drawTileDiamond(d, cam, overlay.MapWidth, overlay.MapHeight)
 	}
+	for _, edge := range overlay.TileEdges {
+		b.drawTileEdge(edge, cam, overlay.MapWidth, overlay.MapHeight)
+	}
 	for _, r := range overlay.Rects {
 		rl.DrawRectangle(
 			int32(r.X), int32(r.Y), int32(r.W), int32(r.H),
@@ -32,6 +35,21 @@ func (b *Backend) DrawOverlay(overlay *render.Overlay) {
 		}
 		rl.DrawText(t.Text, int32(t.X), int32(t.Y), size, rl.NewColor(t.R, t.G, t.B, t.A))
 	}
+}
+
+func (b *Backend) drawTileEdge(edge render.TileEdge, cam render.Camera, mapW, mapH int) {
+	points := screenplan.TileDiamond(edge.TileX, edge.TileY, mapW, mapH, cam)
+	from := points[int(edge.Edge)%len(points)]
+	to := points[(int(edge.Edge)+1)%len(points)]
+	thickness := edge.Thickness
+	if thickness <= 0 {
+		thickness = 2
+	}
+	rl.DrawLineEx(
+		rl.NewVector2(float32(from.X), float32(from.Y)),
+		rl.NewVector2(float32(to.X), float32(to.Y)),
+		float32(thickness), rl.NewColor(edge.R, edge.G, edge.B, edge.A),
+	)
 }
 
 func (b *Backend) drawTileDiamond(d render.TileDiamond, cam render.Camera, mapW, mapH int) {

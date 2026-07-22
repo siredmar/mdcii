@@ -21,6 +21,9 @@ func (b *Backend) DrawOverlay(overlay *render.Overlay) {
 	for _, d := range overlay.TileDiamonds {
 		b.drawOverlayTileDiamond(d, cam, overlay.MapWidth, overlay.MapHeight)
 	}
+	for _, edge := range overlay.TileEdges {
+		b.drawOverlayTileEdge(edge, cam, overlay.MapWidth, overlay.MapHeight)
+	}
 	for _, r := range overlay.Rects {
 		vector.DrawFilledRect(
 			b.target,
@@ -32,6 +35,21 @@ func (b *Backend) DrawOverlay(overlay *render.Overlay) {
 	for _, t := range overlay.Text {
 		ebitentext.Draw(b.target, t.Text, t.X, t.Y, t.Size, color.RGBA{t.R, t.G, t.B, t.A})
 	}
+}
+
+func (b *Backend) drawOverlayTileEdge(edge render.TileEdge, cam render.Camera, mapW, mapH int) {
+	points := screenplan.TileDiamond(edge.TileX, edge.TileY, mapW, mapH, cam)
+	from := points[int(edge.Edge)%len(points)]
+	to := points[(int(edge.Edge)+1)%len(points)]
+	thickness := edge.Thickness
+	if thickness <= 0 {
+		thickness = 2
+	}
+	vector.StrokeLine(
+		b.target,
+		float32(from.X), float32(from.Y), float32(to.X), float32(to.Y),
+		float32(thickness), color.RGBA{edge.R, edge.G, edge.B, edge.A}, false,
+	)
 }
 
 func (b *Backend) drawOverlayTileDiamond(d render.TileDiamond, cam render.Camera, mapW, mapH int) {

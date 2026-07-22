@@ -3,6 +3,7 @@ package game
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
+	"github.com/siredmar/mdcii-engine/internal/game/building/requirements"
 	roadpath "github.com/siredmar/mdcii-engine/internal/game/road/path"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -95,6 +96,11 @@ func (gs *GameState) buildingWithinRadius(aID, bID ecs.EntityID, radius float64)
 //     tile adjacent to its footprint that is reachable, over the road network,
 //     from the hub.
 func (gs *GameState) hubReaches(hubID, targetID ecs.EntityID) bool {
+	if provider, providerOK := ecs.GetComponent[ServiceProviderComp](gs.World, hubID); providerOK && provider.Provides.Has(requirements.ServiceGoodsTransport) {
+		if _, targetOK := ecs.GetComponent[BuildingRequirementsComp](gs.World, targetID); targetOK {
+			return gs.ProviderCanServe(hubID, targetID, requirements.ServiceGoodsTransport)
+		}
+	}
 	if !gs.hubCoversBuilding(hubID, targetID) {
 		return false
 	}

@@ -222,13 +222,15 @@ func (a *App) appendSelectedBuildingOverlay(overlay *render.Overlay, camera rend
 		a.appendOverlayText(overlay, fmt.Sprintf("COD %d %s", original.CODID, original.BuildSample), x, y)
 		y += 14
 	}
-	if connection, ok := ecs.GetComponent[game.RoadConnectionComp](a.state.World, a.state.SelectedBuilding); ok {
-		status := "NOT road-connected"
-		if connection.Connected {
-			status = "road-connected"
+	if state, ok := ecs.GetComponent[game.BuildingRequirementsComp](a.state.World, a.state.SelectedBuilding); ok {
+		services := state.Required | state.InRange | state.Reachable | state.Satisfied
+		for _, service := range services.Services() {
+			status := fmt.Sprintf("%s req=%t range=%t road=%t ok=%t",
+				service, state.Required.Has(service), state.InRange.Has(service),
+				state.Reachable.Has(service), state.Satisfied.Has(service))
+			a.appendOverlayText(overlay, status, x, y)
+			y += 14
 		}
-		a.appendOverlayText(overlay, status, x, y)
-		y += 14
 	}
 	if building, ok := ecs.GetComponent[game.BuildingComp](a.state.World, a.state.SelectedBuilding); ok && !isRoadEntity(a.state.World, a.state.SelectedBuilding, building) {
 		radius := 0.0

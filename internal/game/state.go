@@ -3,6 +3,7 @@ package game
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game/building/occupancy"
+	"github.com/siredmar/mdcii-engine/internal/game/building/requirements"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -62,12 +63,18 @@ type GameState struct {
 	buildingOccupancy *occupancy.Index
 
 	producerCollectorsDirty bool
+	cartDispatchCursor      int
+	lastCartServiceTarget   ecs.EntityID
 
 	// hubReach caches, per hub building, the set of road tiles reachable from
 	// that hub's footprint. Used to decide which producers a hub's carts can
 	// service (road connectivity, not a Euclidean radius). Invalidated whenever
 	// the road network changes; rebuilt lazily.
 	hubReach map[ecs.EntityID]map[mapgen.TileCoord]bool
+
+	requirementCatalog       requirements.Catalog
+	requirementRegistrations *requirements.RegistrationIndex
+	roadNetworks             map[mapgen.TileCoord]uint32
 
 	fieldBackedTilesNormalized bool
 	fieldTargetIndexDirty      bool
@@ -105,15 +112,17 @@ func NewGameState(gameMap *mapgen.GameMap) *GameState {
 // NewGameStateWithOptions creates a new game state from a map.
 func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *GameState {
 	gs := &GameState{
-		World:                   ecs.NewWorld(),
-		Map:                     gameMap,
-		BuildingVisuals:         DefaultBuildingVisualCatalog(),
-		FieldConfig:             DefaultFieldConfig(),
-		Islands:                 make(map[int]*IslandInfo),
-		roadIndex:               make(map[mapgen.TileCoord]ecs.EntityID),
-		buildingOccupancy:       occupancy.New(),
-		fieldTargetIndexDirty:   true,
-		producerCollectorsDirty: true,
+		World:                    ecs.NewWorld(),
+		Map:                      gameMap,
+		BuildingVisuals:          DefaultBuildingVisualCatalog(),
+		FieldConfig:              DefaultFieldConfig(),
+		Islands:                  make(map[int]*IslandInfo),
+		roadIndex:                make(map[mapgen.TileCoord]ecs.EntityID),
+		requirementRegistrations: requirements.NewRegistrationIndex(),
+		roadNetworks:             make(map[mapgen.TileCoord]uint32),
+		buildingOccupancy:        occupancy.New(),
+		fieldTargetIndexDirty:    true,
+		producerCollectorsDirty:  true,
 	}
 
 	gs.IslandIDs = make([][]int, gameMap.Height)
@@ -143,6 +152,9 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 	}
 	gs.RebuildBuildingOccupancy()
 	gs.ConfigureBuildingAnimationTimers(core.BuildingDefs)
+	if err := gs.ConfigureDefaultBuildingRequirements(); err != nil {
+		panic(err)
+	}
 
 	return gs
 }
@@ -214,6 +226,7 @@ func (gs *GameState) RebuildRoadIndex() {
 		gs.roadIndex[mapgen.TileCoord{X: pos.X, Y: pos.Y}] = id
 	}
 	gs.refreshAllRoadTopologies()
+	gs.roadNetworkChanged()
 }
 
 // IslandName returns the display name of the given island, or "" if unknown.

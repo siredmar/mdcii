@@ -25,9 +25,11 @@ func TestSystemInitializeRebuildsRoadState(t *testing.T) {
 	if !state.HasRoad(2, 2) {
 		t.Fatal("road spawned outside PlaceRoad was not indexed")
 	}
-	connection, ok := ecs.GetComponent[game.RoadConnectionComp](state.World, buildingID)
-	if !ok || !connection.Connected {
-		t.Fatalf("road connection = %+v ok=%v, want connected", connection, ok)
+	if !state.IsBuildingRoadConnected(buildingID) {
+		t.Fatal("building should be physically adjacent to rebuilt road")
+	}
+	if _, legacy := ecs.GetComponent[game.RoadConnectionComp](state.World, buildingID); legacy {
+		t.Fatal("initializer retained legacy RoadConnectionComp")
 	}
 }
 

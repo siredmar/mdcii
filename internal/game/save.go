@@ -122,7 +122,7 @@ func LoadGameWithGenerator(filename string, generator MapGenerator) (*GameState,
 	// repopulate their derived indexes before computing road connectivity.
 	gs.RebuildBuildingOccupancy()
 	gs.RebuildRoadIndex()
-	gs.RefreshRoadConnections()
+	gs.RebuildBuildingRequirements()
 	gs.normalizeLoadedBuildingAnimations()
 
 	return gs, nil
@@ -161,31 +161,33 @@ func mapFromSaveData(sd SaveData, generator MapGenerator) (*mapgen.GameMap, erro
 
 // componentRegistry maps serialized type names to their reflect.Type for deserialization.
 var componentRegistry = map[string]reflect.Type{
-	"game.PositionComp":           reflect.TypeOf(PositionComp{}),
-	"game.WorldPosComp":           reflect.TypeOf(WorldPosComp{}),
-	"game.BuildingComp":           reflect.TypeOf(BuildingComp{}),
-	"game.BuildingVisualComp":     reflect.TypeOf(BuildingVisualComp{}),
-	"game.FieldComp":              reflect.TypeOf(FieldComp{}),
-	"game.FieldWorkerComp":        reflect.TypeOf(FieldWorkerComp{}),
-	"game.FieldTargetComp":        reflect.TypeOf(FieldTargetComp{}),
-	"game.ProducerReadyQueueComp": reflect.TypeOf(ProducerReadyQueueComp{}),
-	"game.NonBlockingComp":        reflect.TypeOf(NonBlockingComp{}),
-	"game.BuildingAnimationComp":  reflect.TypeOf(BuildingAnimationComp{}),
-	"game.OriginalBuildingComp":   reflect.TypeOf(OriginalBuildingComp{}),
-	"game.IslandResourceComp":     reflect.TypeOf(IslandResourceComp{}),
-	"game.BuildingResourceComp":   reflect.TypeOf(BuildingResourceComp{}),
-	"game.OriginalProductionComp": reflect.TypeOf(OriginalProductionComp{}),
-	"game.IslandComp":             reflect.TypeOf(IslandComp{}),
-	"game.BuildRangeComp":         reflect.TypeOf(BuildRangeComp{}),
-	"game.ProducerComp":           reflect.TypeOf(ProducerComp{}),
-	"game.StorageComp":            reflect.TypeOf(StorageComp{}),
-	"game.CartComp":               reflect.TypeOf(CartComp{}),
-	"game.HarborComp":             reflect.TypeOf(HarborComp{}),
-	"game.ShipComp":               reflect.TypeOf(ShipComp{}),
-	"game.SelectableComp":         reflect.TypeOf(SelectableComp{}),
-	"game.RoadComp":               reflect.TypeOf(RoadComp{}),
-	"game.RoadConnectionComp":     reflect.TypeOf(RoadConnectionComp{}),
-	"game.SettlementComp":         reflect.TypeOf(SettlementComp{}),
+	"game.PositionComp":             reflect.TypeOf(PositionComp{}),
+	"game.WorldPosComp":             reflect.TypeOf(WorldPosComp{}),
+	"game.BuildingComp":             reflect.TypeOf(BuildingComp{}),
+	"game.BuildingVisualComp":       reflect.TypeOf(BuildingVisualComp{}),
+	"game.FieldComp":                reflect.TypeOf(FieldComp{}),
+	"game.FieldWorkerComp":          reflect.TypeOf(FieldWorkerComp{}),
+	"game.FieldTargetComp":          reflect.TypeOf(FieldTargetComp{}),
+	"game.ProducerReadyQueueComp":   reflect.TypeOf(ProducerReadyQueueComp{}),
+	"game.NonBlockingComp":          reflect.TypeOf(NonBlockingComp{}),
+	"game.BuildingAnimationComp":    reflect.TypeOf(BuildingAnimationComp{}),
+	"game.OriginalBuildingComp":     reflect.TypeOf(OriginalBuildingComp{}),
+	"game.IslandResourceComp":       reflect.TypeOf(IslandResourceComp{}),
+	"game.BuildingResourceComp":     reflect.TypeOf(BuildingResourceComp{}),
+	"game.OriginalProductionComp":   reflect.TypeOf(OriginalProductionComp{}),
+	"game.IslandComp":               reflect.TypeOf(IslandComp{}),
+	"game.BuildRangeComp":           reflect.TypeOf(BuildRangeComp{}),
+	"game.ProducerComp":             reflect.TypeOf(ProducerComp{}),
+	"game.StorageComp":              reflect.TypeOf(StorageComp{}),
+	"game.CartComp":                 reflect.TypeOf(CartComp{}),
+	"game.HarborComp":               reflect.TypeOf(HarborComp{}),
+	"game.ShipComp":                 reflect.TypeOf(ShipComp{}),
+	"game.SelectableComp":           reflect.TypeOf(SelectableComp{}),
+	"game.RoadComp":                 reflect.TypeOf(RoadComp{}),
+	"game.RoadConnectionComp":       reflect.TypeOf(RoadConnectionComp{}),
+	"game.BuildingRequirementsComp": reflect.TypeOf(BuildingRequirementsComp{}),
+	"game.ServiceProviderComp":      reflect.TypeOf(ServiceProviderComp{}),
+	"game.SettlementComp":           reflect.TypeOf(SettlementComp{}),
 }
 
 // unmarshalComponent deserializes a component by its type name.

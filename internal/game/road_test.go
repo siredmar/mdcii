@@ -199,10 +199,8 @@ func TestBuildingRoadConnectivityByEdge(t *testing.T) {
 		t.Fatal("building should be road-connected once a road touches an edge")
 	}
 
-	// The stored component should have been refreshed by PlaceRoad.
-	rc, ok := ecs.GetComponent[RoadConnectionComp](gs.World, id)
-	if !ok || !rc.Connected {
-		t.Fatalf("RoadConnectionComp = %+v ok=%v, want connected", rc, ok)
+	if _, legacy := ecs.GetComponent[RoadConnectionComp](gs.World, id); legacy {
+		t.Fatal("new building retained legacy RoadConnectionComp")
 	}
 }
 
@@ -555,17 +553,14 @@ func TestRoadDemolitionRefreshesAdjacentBuildingConnection(t *testing.T) {
 	house := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		RoadConnectionComp{},
 	)
 	gs.indexBuildingOccupancy(house)
 	gs.PlaceRoad(4, 3)
-	connection, _ := ecs.GetComponent[RoadConnectionComp](gs.World, house)
-	if !connection.Connected {
+	if !gs.IsBuildingRoadConnected(house) {
 		t.Fatal("adjacent road did not connect building")
 	}
 	gs.DeleteRoad(4, 3)
-	connection, _ = ecs.GetComponent[RoadConnectionComp](gs.World, house)
-	if connection.Connected {
+	if gs.IsBuildingRoadConnected(house) {
 		t.Fatal("building stayed connected after adjacent road demolition")
 	}
 }

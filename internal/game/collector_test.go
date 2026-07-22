@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building/requirements"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -183,6 +184,63 @@ func TestHubCollectsInRadiusProducerToColonyStorage(t *testing.T) {
 	}
 }
 
+func TestHubResumesCollectionAfterRoadReconnect(t *testing.T) {
+	gs := NewGameState(testMap(20, 10, mapgen.TileGrass))
+	gs.DebugInfiniteResources = false
+
+	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
+	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
+	producer := gs.World.Spawn(
+		PositionComp{X: 8, Y: 5},
+		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		IslandComp{IslandID: 1},
+		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
+		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+	)
+	for x := marketPos.X; x <= 8; x++ {
+		gs.PlaceRoad(x, 5)
+	}
+	gs.RefreshRoadConnections()
+
+	// Let the market cart claim the producer, then break its active route.
+	gs.UpdateCarts(0.5)
+	var cartID ecs.EntityID
+	for _, id := range ecs.Query1[CartComp](gs.World) {
+		cart, _ := ecs.GetComponent[CartComp](gs.World, id)
+		if cart.OwnerID == marketID && cart.TargetID == producer {
+			cartID = id
+			break
+		}
+	}
+	if cartID == 0 {
+		t.Fatal("market cart did not claim the producer before disconnect")
+	}
+	gs.DeleteRoad(5, 5)
+	disconnectedCart, _ := ecs.GetComponent[CartComp](gs.World, cartID)
+	if disconnectedCart.State != CartIdle || disconnectedCart.TargetID != 0 {
+		t.Fatalf("disconnected cargo-free cart retained stale claim: state %d target %d", disconnectedCart.State, disconnectedCart.TargetID)
+	}
+	for range 40 {
+		gs.UpdateCarts(0.5)
+	}
+
+	beforeReconnect, _ := ecs.GetComponent[BuildingResourceComp](gs.World, producer)
+	stockBeforeReconnect := beforeReconnect.Outbox["Wood"]
+	// Reconnect through a different route. The cart's original path still points
+	// at the deleted tile and must not keep the producer claimed forever.
+	gs.PlaceRoad(4, 6)
+	gs.PlaceRoad(5, 6)
+	gs.PlaceRoad(6, 6)
+	for range 300 {
+		gs.UpdateCarts(0.5)
+	}
+
+	afterReconnect, _ := ecs.GetComponent[BuildingResourceComp](gs.World, producer)
+	if got := afterReconnect.Outbox["Wood"]; got >= stockBeforeReconnect {
+		t.Fatalf("market did not resume collection after road reconnect: outbox %.0f, before reconnect %.0f", got, stockBeforeReconnect)
+	}
+}
+
 // Acceptance: a cart does not deliver goods to another market. A cart owned by
 // market A collects from an in-range producer and returns the goods to A's own
 // storage, never to market B — even when B is within reach.
@@ -223,11 +281,11 @@ func TestCartReturnsGoodsToHomeMarketNotOtherMarket(t *testing.T) {
 	}
 }
 
-// Acceptance: a production building in range of multiple markets is served by
-// one eligible market, and that market's cart returns the goods to its own home
-// market. Here only market A has a cart lane wired; the building sits in both
-// radii, and the goods end up in the market whose cart actually did the run.
-func TestProducerInRangeOfTwoMarketsServedByOne(t *testing.T) {
+// Acceptance: every reachable market is registered for a production building,
+// while one shared claim prevents two carts collecting the same output batch.
+// Successive batches rotate across eligible carts instead of always favoring
+// the lowest entity ID.
+func TestProducerInRangeOfTwoMarketsSharesServiceAcrossTrips(t *testing.T) {
 	gs := NewGameState(testMap(24, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
@@ -249,6 +307,10 @@ func TestProducerInRangeOfTwoMarketsServedByOne(t *testing.T) {
 		gs.PlaceRoad(x, 5)
 	}
 	gs.RefreshRoadConnections()
+	providers := gs.EvaluateBuildingService(producer, requirements.ServiceGoodsTransport).Providers
+	if !containsEntity(providers, marketA) || !containsEntity(providers, marketB) || len(providers) != 2 {
+		t.Fatalf("goods transport providers = %v, want both markets %d and %d", providers, marketA, marketB)
+	}
 
 	for i := 0; i < 400; i++ {
 		gs.UpdateCarts(0.5)
@@ -267,6 +329,106 @@ func TestProducerInRangeOfTwoMarketsServedByOne(t *testing.T) {
 	if collected <= 0 {
 		t.Fatalf("one market should have collected the goods into its home storage, got A=%.0f B=%.0f",
 			stA.Wares[core.Wood], stB.Wares[core.Wood])
+	}
+
+	res.Outbox["Wood"] = 5
+	ecs.SetComponent(gs.World, producer, *res)
+	for i := 0; i < 400; i++ {
+		gs.UpdateCarts(0.5)
+	}
+	stA, _ = ecs.GetComponent[StorageComp](gs.World, marketA)
+	stB, _ = ecs.GetComponent[StorageComp](gs.World, marketB)
+	if stA.Wares[core.Wood] <= 0 || stB.Wares[core.Wood] <= 0 {
+		t.Fatalf("eligible markets did not share successive trips: A=%.0f B=%.0f",
+			stA.Wares[core.Wood], stB.Wares[core.Wood])
+	}
+}
+
+func TestHubCollectionRotatesAcrossContinuouslyStockedBuildings(t *testing.T) {
+	gs := NewGameStateWithOptions(testMap(16, 8, mapgen.TileGrass), GameStateOptions{})
+	gs.DebugInfiniteResources = false
+
+	ownerID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		IslandComp{IslandID: 1},
+		BuildRangeComp{Range: 20, CenterX: 1, CenterY: 1},
+	)
+	gs.AddIslandCapacityProvider(1)
+
+	var producers []ecs.EntityID
+	for _, x := range []int{3, 6, 9} {
+		producers = append(producers, gs.World.Spawn(
+			PositionComp{X: x, Y: 1},
+			BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+			IslandComp{IslandID: 1},
+			BuildingResourceComp{Outbox: map[string]float64{"Wood": 100}, Capacity: 100},
+			OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		))
+	}
+	for x := 1; x <= 9; x++ {
+		gs.PlaceRoad(x, 2)
+	}
+	gs.RefreshRoadConnections()
+
+	cart := &CartComp{OwnerID: ownerID}
+	cartID := gs.World.Spawn(*cart)
+	for i, want := range producers {
+		gs.cartFindProducer(cartID, cart)
+		if cart.TargetID != want {
+			t.Fatalf("collection assignment %d targeted %d, want next building %d", i, cart.TargetID, want)
+		}
+		cart.State = CartIdle
+		cart.TargetID = 0
+		cart.Path = nil
+	}
+}
+
+func TestHubDeliveryRotatesAcrossContinuouslyNeedyBuildings(t *testing.T) {
+	gs := NewGameStateWithOptions(testMap(16, 8, mapgen.TileGrass), GameStateOptions{})
+	gs.DebugInfiniteResources = false
+
+	ownerID := gs.World.Spawn(
+		PositionComp{X: 1, Y: 1},
+		IslandComp{IslandID: 1},
+		BuildRangeComp{Range: 20, CenterX: 1, CenterY: 1},
+	)
+	gs.AddIslandCapacityProvider(1)
+	gs.AddIslandWareName(1, "IronOre", 100)
+
+	var producers []ecs.EntityID
+	for _, x := range []int{3, 6, 9} {
+		producers = append(producers, gs.World.Spawn(
+			PositionComp{X: x, Y: 1},
+			BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+			IslandComp{IslandID: 1},
+			BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 100},
+			OriginalProductionComp{
+				Produces:      "Iron",
+				ProduceAmount: 1,
+				Inputs:        map[string]float64{"IronOre": 1},
+				Interval:      8,
+			},
+		))
+	}
+	for x := 1; x <= 9; x++ {
+		gs.PlaceRoad(x, 2)
+	}
+	gs.RefreshRoadConnections()
+
+	cart := &CartComp{OwnerID: ownerID}
+	cartID := gs.World.Spawn(*cart)
+	for i, want := range producers {
+		if !gs.cartFindDelivery(cartID, cart) {
+			t.Fatalf("delivery assignment %d found no target", i)
+		}
+		if cart.TargetID != want {
+			t.Fatalf("delivery assignment %d targeted %d, want next building %d", i, cart.TargetID, want)
+		}
+		cart.State = CartIdle
+		cart.TargetID = 0
+		cart.DeliverWare = ""
+		cart.DeliverAmount = 0
+		cart.Path = nil
 	}
 }
 

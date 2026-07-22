@@ -2,6 +2,7 @@ package game
 
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building/requirements"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -115,6 +116,7 @@ type OriginalBuildingComp struct {
 	Kind           string
 	BuildSample    string
 	ProductionKind string
+	BuildingGroup  int
 	Produces       string
 	RawMaterial    string
 	AnimationSteps int
@@ -270,12 +272,38 @@ type RoadComp struct {
 	BaseType core.BuildingType
 }
 
-// RoadConnectionComp records whether a building is reachable by road: true when
-// any tile orthogonally adjacent to its footprint holds a road. Carts (and
-// future road users like firefighters/doctors) only service connected
-// buildings. Recomputed whenever roads or buildings change.
+// RoadConnectionComp remains registered only to decode legacy native saves.
+// New gameplay code uses BuildingRequirementsComp.
 type RoadConnectionComp struct {
 	Connected bool
+}
+
+// BuildingRequirementsComp stores event-driven service facts for one building.
+// Required is policy state; the remaining sets are derived from live provider
+// registrations and road networks.
+type BuildingRequirementsComp struct {
+	Required  requirements.ServiceSet
+	InRange   requirements.ServiceSet
+	Reachable requirements.ServiceSet
+	Satisfied requirements.ServiceSet
+}
+
+func (c BuildingRequirementsComp) Applies(service requirements.Service) bool {
+	return c.Required.Has(service)
+}
+
+func (c BuildingRequirementsComp) Has(service requirements.Service) bool {
+	return c.Required.Has(service) && c.Satisfied.Has(service)
+}
+
+func (c BuildingRequirementsComp) Missing(service requirements.Service) bool {
+	return c.Required.Has(service) && !c.Satisfied.Has(service)
+}
+
+// ServiceProviderComp marks the services supplied by this building. Provider
+// range and transport data remain in their existing components.
+type ServiceProviderComp struct {
+	Provides requirements.ServiceSet
 }
 
 // SettlementComp tracks population on an island.

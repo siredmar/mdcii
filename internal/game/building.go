@@ -165,16 +165,14 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 		gs.World.Set(id, NewBuildRangeComp(def.Production.Radius, x, y, width, height))
 	}
 
-	// Record whether the freshly placed building already touches a road.
-	if btype != core.Road && btype != core.Tree {
-		gs.World.Set(id, RoadConnectionComp{Connected: gs.IsBuildingRoadConnected(id)})
-	}
-
 	if codFieldBacked || btype == core.Farm || btype == core.Woodcutter {
 		gs.fieldBackedTilesNormalized = false
 		gs.InvalidateFieldTargets()
 	}
 	gs.producerCollectorsDirty = true
+	if btype != core.Road && def.Kind != "Street" {
+		gs.requirementsBuildingPlaced(id)
+	}
 
 	return id
 }
@@ -185,6 +183,7 @@ func (gs *GameState) configurePlacedCODBuilding(id ecs.EntityID, def core.Buildi
 		Kind:           def.Kind,
 		BuildSample:    def.BuildSample,
 		ProductionKind: def.ProductionKind,
+		BuildingGroup:  def.BuildingGroup,
 		RawMaterial:    def.RawMaterial,
 		Produces:       def.Produces,
 		AnimationSteps: def.AnimationSteps,
@@ -485,6 +484,7 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 		}
 	}
 
+	gs.requirementsBuildingDeleted(id)
 	gs.removeBuildingOccupancy(id)
 	gs.World.Despawn(id)
 }

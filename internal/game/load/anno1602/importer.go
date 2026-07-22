@@ -138,6 +138,7 @@ func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool, growth
 		Kind:            string(b.Kind),
 		BuildSample:     string(b.BuildSample),
 		ProductionKind:  string(prod.Kind),
+		BuildingGroup:   prod.BGruppe,
 		RawMaterial:     rawMaterial,
 		Produces:        produces,
 		ProduceAmount:   produceAmount,
@@ -335,7 +336,9 @@ func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Bu
 	// repopulate their derived indexes before computing road connectivity.
 	state.RebuildBuildingOccupancy()
 	state.RebuildRoadIndex()
-	state.RefreshRoadConnections()
+	if err := state.ConfigureDefaultBuildingRequirements(); err != nil {
+		panic(err)
+	}
 	return state
 }
 
@@ -493,6 +496,7 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 			Kind:           codBuilding.Kind.String(),
 			BuildSample:    string(codBuilding.BuildSample),
 			ProductionKind: string(codBuilding.HouseProduction.Kind),
+			BuildingGroup:  codBuilding.HouseProduction.BGruppe,
 			Produces:       produces,
 			RawMaterial:    rawMaterial,
 			AnimationSteps: codBuilding.AnimationAmount,
@@ -514,7 +518,7 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 	if isRoad {
 		// Imported roads must participate in pathfinding just like
 		// player-placed ones. Connection flags are recomputed after
-		// import via RebuildRoadIndex/RefreshRoadConnections.
+		// import via RebuildRoadIndex/ConfigureDefaultBuildingRequirements.
 		components = append(components, game.RoadComp{})
 	}
 	if !importedVisualBlocksBuild(codBuilding.Kind) {

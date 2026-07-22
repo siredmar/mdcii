@@ -2,6 +2,7 @@ package game
 
 import (
 	"math"
+	"sort"
 	"strings"
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
@@ -1219,11 +1220,29 @@ func (gs *GameState) UpdateCarts(dt float64) {
 	gs.PrepareCartUpdates()
 
 	ids := ecs.Query1[CartComp](gs.World)
+	if len(ids) == 0 {
+		gs.cartDispatchCursor = 0
+		return
+	}
+	start := gs.cartDispatchCursor % len(ids)
 	claimed := gs.claimedCartTargets(0)
-	for _, id := range ids {
+	nextCursor := start
+	assigned := false
+	for offset := range ids {
+		index := (start + offset) % len(ids)
+		id := ids[index]
+		before, _ := ecs.GetComponent[CartComp](gs.World, id)
+		wasIdle := before != nil && before.State == CartIdle
 		if targetID, active := gs.UpdateCart(id, dt, claimed); active {
 			claimed[targetID] = true
+			if wasIdle {
+				assigned = true
+				nextCursor = (index + 1) % len(ids)
+			}
 		}
+	}
+	if assigned {
+		gs.cartDispatchCursor = nextCursor
 	}
 }
 
@@ -1257,78 +1276,95 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 		return
 	}
 
-	prodIDs := ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World)
-	for _, pid := range prodIDs {
+	gs.assignNextCartServiceTarget(gs.cartCollectionTargets(), func(pid ecs.EntityID) bool {
 		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
-			continue
+			return false
 		}
-		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, pid)
-		if !ok {
-			continue
+
+		ware := ""
+		if prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, pid); ok {
+			if res, exists := ecs.GetComponent[BuildingResourceComp](gs.World, pid); exists && res.Outbox[prod.Produces] >= 1.0 {
+				ware = prod.Produces
+			}
 		}
-		if gs.cartDepositSpace(cart.OwnerID, prod.Produces) < 1.0 {
-			continue
+		if ware == "" && gs.IsFieldBackedProducer(pid) {
+			if res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid); ok {
+				fieldWare, amount := fieldBackedOutboxWare(res)
+				if amount >= 1.0 {
+					ware = fieldWare
+				}
+			}
 		}
-		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
-		if !ok || res.Outbox[prod.Produces] < 1.0 {
-			continue
+		if ware == "" {
+			if producer, ok := ecs.GetComponent[ProducerComp](gs.World, pid); ok && producer.Stock >= 1.0 {
+				ware = core.WareNames[producer.Produces]
+			}
 		}
+		if ware == "" || gs.cartDepositSpace(cart.OwnerID, ware) < 1.0 {
+			return false
+		}
+
 		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
-		if path != nil {
-			cart.State = CartGoingToProducer
-			cart.TargetID = pid
-			cart.Path = path
-			cart.PathIdx = 0
-			cart.Progress = 0
-			return
+		if path == nil {
+			return false
 		}
+		cart.State = CartGoingToProducer
+		cart.TargetID = pid
+		cart.Path = path
+		cart.PathIdx = 0
+		cart.Progress = 0
+		return true
+	})
+}
+
+// cartCollectionTargets returns every kind of producer a hub cart can collect
+// from as one sorted, de-duplicated queue. Keeping the representations in one
+// queue prevents original, field-backed, or legacy producers from starving the
+// other kinds merely because their component query ran first.
+func (gs *GameState) cartCollectionTargets() []ecs.EntityID {
+	targets := make(map[ecs.EntityID]struct{})
+	for _, id := range ecs.Query3Unsorted[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World) {
+		targets[id] = struct{}{}
+	}
+	for _, id := range ecs.Query2Unsorted[BuildingResourceComp, PositionComp](gs.World) {
+		if gs.IsFieldBackedProducer(id) {
+			targets[id] = struct{}{}
+		}
+	}
+	for _, id := range ecs.Query2Unsorted[ProducerComp, PositionComp](gs.World) {
+		targets[id] = struct{}{}
 	}
 
-	for _, pid := range ecs.Query2[BuildingResourceComp, PositionComp](gs.World) {
-		if claimed[pid] || !gs.IsFieldBackedProducer(pid) || !gs.hubReaches(cart.OwnerID, pid) {
-			continue
-		}
-		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
-		if !ok {
-			continue
-		}
-		ware, amount := fieldBackedOutboxWare(res)
-		if ware == "" || amount < 1.0 || gs.cartDepositSpace(cart.OwnerID, ware) < 1.0 {
-			continue
-		}
-		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
-		if path != nil {
-			cart.State = CartGoingToProducer
-			cart.TargetID = pid
-			cart.Path = path
-			cart.PathIdx = 0
-			cart.Progress = 0
-			return
-		}
+	ids := make([]ecs.EntityID, 0, len(targets))
+	for id := range targets {
+		ids = append(ids, id)
 	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids
+}
 
-	prodIDs = ecs.Query2[ProducerComp, PositionComp](gs.World)
-	for _, pid := range prodIDs {
-		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
-			continue
-		}
-		p, ok := ecs.GetComponent[ProducerComp](gs.World, pid)
-		if !ok || p.Stock < 1.0 {
-			continue
-		}
-		if gs.cartDepositSpace(cart.OwnerID, core.WareNames[p.Produces]) < 1.0 {
-			continue
-		}
-		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
-		if path != nil {
-			cart.State = CartGoingToProducer
-			cart.TargetID = pid
-			cart.Path = path
-			cart.PathIdx = 0
-			cart.Progress = 0
-			return
+// assignNextCartServiceTarget walks a sorted target list starting immediately
+// after the building chosen by the previous dispatch. The cursor is shared by
+// all hub carts, while claimed targets remain excluded by the assignment
+// callback, so a busy building cannot monopolize successive trips.
+func (gs *GameState) assignNextCartServiceTarget(ids []ecs.EntityID, assign func(ecs.EntityID) bool) bool {
+	if len(ids) == 0 {
+		return false
+	}
+	start := sort.Search(len(ids), func(i int) bool {
+		return ids[i] > gs.lastCartServiceTarget
+	})
+	if start == len(ids) {
+		start = 0
+	}
+	for offset := range ids {
+		id := ids[(start+offset)%len(ids)]
+		if assign(id) {
+			gs.lastCartServiceTarget = id
+			return true
 		}
 	}
+	return false
 }
 
 // cartFindDelivery looks for a road-connected producer whose Inbox is short of
@@ -1353,31 +1389,31 @@ func (gs *GameState) cartFindDeliveryWithClaims(cart *CartComp, claimed map[ecs.
 	}
 
 	prodIDs := ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World)
-	for _, pid := range prodIDs {
+	return gs.assignNextCartServiceTarget(prodIDs, func(pid ecs.EntityID) bool {
 		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
-			continue
+			return false
 		}
 		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, pid)
 		if !ok || len(prod.Inputs) == 0 {
-			continue
+			return false
 		}
 		res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, pid)
 		if !ok {
-			continue
+			return false
 		}
 		ware, amount := gs.cartDeliveryNeed(prod, res, islandRes)
 		if ware == "" || amount <= 0 {
-			continue
+			return false
 		}
 		path := gs.FindRoadPathBetweenBuildings(cart.OwnerID, pid)
 		if path == nil {
-			continue
+			return false
 		}
 		// Reserve the load from island stock now so a second cart can't claim
 		// the same units before it's deposited.
 		loaded := gs.RemoveIslandWareName(ownerIsland.IslandID, ware, amount)
 		if loaded <= 0 {
-			continue
+			return false
 		}
 		cart.State = CartDeliveringToProducer
 		cart.TargetID = pid
@@ -1387,8 +1423,7 @@ func (gs *GameState) cartFindDeliveryWithClaims(cart *CartComp, claimed map[ecs.
 		cart.PathIdx = 0
 		cart.Progress = 0
 		return true
-	}
-	return false
+	})
 }
 
 // cartDeliveryNeed returns one input ware the producer is short of (Inbox below

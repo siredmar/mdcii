@@ -55,13 +55,15 @@ func (gs *GameState) PlaceRoadType(btype core.BuildingType, x, y int) ecs.Entity
 	baseType, _ := roadVariantFamilyBase(btype)
 	gs.World.Set(id, RoadComp{BaseType: baseType})
 	gs.World.Remove(id, "game.RoadConnectionComp")
+	gs.World.Remove(id, "game.BuildingRequirementsComp")
+	gs.World.Remove(id, "game.ServiceProviderComp")
 
 	if gs.roadIndex != nil {
 		gs.roadIndex[mapgen.TileCoord{X: x, Y: y}] = id
 	}
 	gs.invalidateHubReach()
 	gs.updateRoadConnections(x, y)
-	gs.refreshRoadConnectionsNear(x, y)
+	gs.roadNetworkChanged()
 	return id
 }
 
@@ -72,13 +74,14 @@ func (gs *GameState) DeleteRoad(x, y int) {
 		return
 	}
 	gs.removeBuildingOccupancy(id)
+	gs.requirementsBuildingDeleted(id)
 	gs.World.Despawn(id)
 	if gs.roadIndex != nil {
 		delete(gs.roadIndex, mapgen.TileCoord{X: x, Y: y})
 	}
 	gs.invalidateHubReach()
 	gs.updateRoadConnections(x, y)
-	gs.refreshRoadConnectionsNear(x, y)
+	gs.roadNetworkChanged()
 }
 
 // HasRoad returns true if there is a road at (x, y).
@@ -299,6 +302,46 @@ func (gs *GameState) roadTilesConnected(from, to mapgen.TileCoord) bool {
 	return fromOK && toOK && fromRoad.Connections&flag != 0 && toRoad.Connections&opposite != 0
 }
 
+func (gs *GameState) roadNetworkChanged() {
+	gs.requirementsRoadChanged()
+	gs.resetDisconnectedCartJobs()
+}
+
+// resetDisconnectedCartJobs releases target claims whose cargo-free route was
+// invalidated by a road mutation. The cart can select the same target again as
+// soon as any valid route exists. Jobs carrying or reserving wares retain their
+// state so a topology change cannot duplicate or lose resources.
+func (gs *GameState) resetDisconnectedCartJobs() {
+	for _, id := range ecs.Query1[CartComp](gs.World) {
+		cart, ok := ecs.GetComponent[CartComp](gs.World, id)
+		if !ok || !cartJobCanRestart(cart.State) || gs.cartPathConnected(cart.Path) {
+			continue
+		}
+		cart.State = CartIdle
+		cart.TargetID = 0
+		cart.Path = nil
+		cart.PathIdx = 0
+		cart.Progress = 0
+		ecs.SetComponent(gs.World, id, *cart)
+	}
+}
+
+func cartJobCanRestart(state CartState) bool {
+	return state == CartGoingToProducer || state == CartReturningEmpty || state == CartFetchingInput
+}
+
+func (gs *GameState) cartPathConnected(path []mapgen.TileCoord) bool {
+	if len(path) == 0 || !gs.roadTilesConnected(path[0], path[0]) {
+		return false
+	}
+	for index := 1; index < len(path); index++ {
+		if !gs.roadTilesConnected(path[index-1], path[index]) {
+			return false
+		}
+	}
+	return true
+}
+
 // buildingFootprint returns the tiles a building occupies. A building without a
 // PositionComp/BuildingComp yields nil.
 func (gs *GameState) buildingFootprint(id ecs.EntityID) []mapgen.TileCoord {
@@ -361,37 +404,10 @@ func (gs *GameState) IsBuildingRoadConnected(id ecs.EntityID) bool {
 	return len(gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(id))) > 0
 }
 
-// RefreshRoadConnections recomputes the RoadConnectionComp for every building
-// (any entity with a PositionComp + BuildingComp that is not itself a road).
-// Called after roads or buildings change, and after load/import.
+// RefreshRoadConnections is retained as a compatibility entry point. Building
+// road state is now represented by event-driven service requirements.
 func (gs *GameState) RefreshRoadConnections() {
-	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
-		if gs.isRoadEntity(id) {
-			continue
-		}
-		connected := gs.IsBuildingRoadConnected(id)
-		gs.World.Set(id, RoadConnectionComp{Connected: connected})
-	}
-}
-
-// refreshRoadConnectionsNear recomputes RoadConnectionComp for buildings whose
-// footprint touches a tile orthogonally adjacent to (x, y) — the only ones
-// whose connectivity a road change at (x, y) can flip.
-func (gs *GameState) refreshRoadConnectionsNear(x, y int) {
-	dirs := [4]mapgen.TileCoord{{X: 0, Y: -1}, {X: 1, Y: 0}, {X: 0, Y: 1}, {X: -1, Y: 0}}
-	refreshed := make(map[ecs.EntityID]bool)
-	for _, d := range dirs {
-		nx, ny := x+d.X, y+d.Y
-		id := gs.buildingAt(nx, ny)
-		if id == 0 || refreshed[id] {
-			continue
-		}
-		if gs.isRoadEntity(id) {
-			continue
-		}
-		refreshed[id] = true
-		gs.World.Set(id, RoadConnectionComp{Connected: gs.IsBuildingRoadConnected(id)})
-	}
+	gs.RebuildBuildingRequirements()
 }
 
 func (gs *GameState) isRoadEntity(id ecs.EntityID) bool {

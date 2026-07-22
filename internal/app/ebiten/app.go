@@ -206,8 +206,9 @@ func (v *gameViewport) ensureMinimapTexture() {
 }
 
 func (v *gameViewport) input() appcore.Input {
-	cursorX, cursorY := v.viewportCursor()
-	pointerCaptured := !v.imguiViewport.Hovered || v.imguiViewport.ControlsHovered || v.app.PointerCaptured(cursorX, cursorY)
+	mouseX, mouseY := ebiten.CursorPosition()
+	cursorX, cursorY := viewportPoint(float64(mouseX), float64(mouseY), v.imguiViewport, v.app.Camera().ScreenW, v.app.Camera().ScreenH)
+	pointerCaptured := !v.imguiViewport.ViewportContainsPoint(float64(mouseX), float64(mouseY)) || v.app.PointerCaptured(cursorX, cursorY)
 	input := appcore.Input{
 		CursorX: cursorX, CursorY: cursorY,
 		CursorOnUI:       pointerCaptured,
@@ -275,12 +276,6 @@ func (v *gameViewport) applyDrag(input *appcore.Input, cursorX, cursorY float64)
 	input.DragX = cursorX - v.lastMouseX
 	input.DragY = cursorY - v.lastMouseY
 	v.lastMouseX, v.lastMouseY = cursorX, cursorY
-}
-
-func (v *gameViewport) viewportCursor() (float64, float64) {
-	mouseX, mouseY := ebiten.CursorPosition()
-	camera := v.app.Camera()
-	return viewportPoint(float64(mouseX), float64(mouseY), v.imguiViewport, camera.ScreenW, camera.ScreenH)
 }
 
 func viewportPoint(mouseX, mouseY float64, viewport imguiview.State, renderWidth, renderHeight int) (float64, float64) {

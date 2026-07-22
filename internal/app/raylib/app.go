@@ -206,7 +206,7 @@ func translateInput(native nativeInput, viewport imguiview.State, renderWidth, r
 	input := appcore.Input{
 		CursorX:          cursorX,
 		CursorY:          cursorY,
-		CursorOnUI:       !viewport.Hovered || viewport.ControlsHovered,
+		CursorOnUI:       !viewport.ViewportContainsPoint(native.mouseX, native.mouseY),
 		WheelY:           native.wheelY,
 		PrimaryPressed:   native.primaryPressed,
 		SecondaryPressed: native.rightPressed,

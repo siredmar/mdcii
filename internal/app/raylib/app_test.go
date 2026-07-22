@@ -74,6 +74,25 @@ func TestTranslateInputCapturesShellControls(t *testing.T) {
 	}
 }
 
+func TestTranslateInputUsesViewportBoundsWhenHoverStateIsStale(t *testing.T) {
+	viewport := imguiview.State{
+		ImagePos:        imgui.Vec2{X: 100, Y: 50},
+		ImageSize:       imgui.Vec2{X: 500, Y: 250},
+		Hovered:         false,
+		ControlsHovered: true,
+	}
+	input := translateInput(nativeInput{
+		mouseX: 350, mouseY: 175, primaryPressed: true,
+	}, viewport, 1000, 500)
+
+	if input.CursorOnUI {
+		t.Fatal("current pointer inside game viewport was captured by stale UI hover state")
+	}
+	if !input.PrimaryPressed {
+		t.Fatal("first viewport press was lost")
+	}
+}
+
 func TestTranslateInputCarriesBuildMenuActions(t *testing.T) {
 	viewport := imguiview.State{
 		ToggleBuildMenu:  true,

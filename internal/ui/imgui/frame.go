@@ -39,6 +39,18 @@ type State struct {
 	SelectDemolition bool
 }
 
+// ViewportContainsPoint uses the rendered game-image bounds instead of ImGui
+// hover state, which may still describe the previous frame in some backends.
+func (s State) ViewportContainsPoint(x, y float64) bool {
+	if s.ImageSize.X <= 0 || s.ImageSize.Y <= 0 {
+		return s.Hovered && !s.ControlsHovered
+	}
+	left, top := float64(s.ImagePos.X), float64(s.ImagePos.Y)
+	right := left + float64(s.ImageSize.X)
+	bottom := top + float64(s.ImageSize.Y)
+	return x >= left && x <= right && y >= top && y <= bottom
+}
+
 func Draw(frame Frame) State {
 	if frame.Shell {
 		return drawShell(frame)

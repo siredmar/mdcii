@@ -13,6 +13,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/game"
 	buildinganimation "github.com/siredmar/mdcii-engine/internal/game/building/animation"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
+	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	gameload "github.com/siredmar/mdcii-engine/internal/game/load"
 	originalsave "github.com/siredmar/mdcii-engine/internal/game/load/anno1602"
 	"github.com/siredmar/mdcii-engine/internal/game/logistics"
@@ -132,6 +133,8 @@ type App struct {
 	debugSelectedField ecs.EntityID
 	debugSelectedProd  ecs.EntityID
 	buildAreas         []game.BuildArea
+	selectedRadius     buildingradius.Coverage
+	hasSelectedRadius  bool
 }
 
 // New loads original assets and a save, or creates a generated world.
@@ -251,6 +254,7 @@ func (a *App) Update(dt float64, input Input) {
 func (a *App) BuildFrame() Frame {
 	cam := a.Camera()
 	a.buildAreas = a.state.BuildAreas()
+	a.selectedRadius, a.hasSelectedRadius = a.selectedBuildingRadius()
 	scene := a.builder.Build(cam, a)
 	if item, ok := a.buildPreviewItem(cam); ok {
 		scene.Items = append(scene.Items, item)

@@ -49,7 +49,7 @@ type DrawItem struct {
 	IsTree         bool
 	Shadowed       bool // outside the active radius overlay -> dim
 	// Tint is optional. TintA == 0 means the backend's normal opaque color;
-	// previews use it for translucent valid/invalid placement ghosts.
+	// previews use it for valid/invalid placement tinting.
 	TintR, TintG, TintB, TintA uint8
 
 	// --- ItemShip ---

@@ -362,12 +362,12 @@ func TestBuildPreviewCarriesValidAndInvalidGhostTint(t *testing.T) {
 	cursorX, cursorY := application.screenPointForTile(12, 12)
 	application.input = Input{CursorX: cursorX, CursorY: cursorY}
 	valid, ok := application.buildPreviewItem(application.Camera())
-	if !ok || valid.TintR != 0xFF || valid.TintG != 0xFF || valid.TintA != 0xB3 {
+	if !ok || valid.TintR != 0xFF || valid.TintG != 0xFF || valid.TintA != 0xFF {
 		t.Fatalf("valid preview tint = %+v ok=%v", valid, ok)
 	}
 	application.state.PlaceBuilding(core.House, 12, 12)
 	invalid, ok := application.buildPreviewItem(application.Camera())
-	if !ok || invalid.TintR != 0xFF || invalid.TintG != 0x60 || invalid.TintB != 0x60 || invalid.TintA != 0xB3 {
+	if !ok || invalid.TintR != 0xFF || invalid.TintG != 0x60 || invalid.TintB != 0x60 || invalid.TintA != 0xFF {
 		t.Fatalf("invalid preview tint = %+v ok=%v", invalid, ok)
 	}
 }
@@ -438,6 +438,54 @@ func TestBuildModeDrawsSelectedBuildingRadiusAsYellowBoundary(t *testing.T) {
 		if edge.R != 0xFF || edge.G != 0xD0 || edge.B != 0x20 || edge.A != 0xFF {
 			t.Fatalf("radius edge color = (%d,%d,%d,%d), want yellow", edge.R, edge.G, edge.B, edge.A)
 		}
+	}
+}
+
+func TestSelectedMarketplaceHighlightsOnlyItsOwnRadius(t *testing.T) {
+	application := testApp(30, 30)
+	marketplace := spawnAppRangedBuilding(application, core.Marketplace, 5, 5, 3)
+	application.state.Mode = game.ModeNormal
+	application.state.SelectedBuilding = marketplace
+	frame := application.BuildFrame()
+
+	if application.BuildingShadowed(5, 5) {
+		t.Fatal("selected marketplace radius was shaded")
+	}
+	if !application.BuildingShadowed(12, 12) {
+		t.Fatal("world outside the selected marketplace radius was not shaded")
+	}
+	if len(frame.Overlay.TileEdges) != 0 {
+		t.Fatalf("selected existing marketplace rendered %d yellow radius edges", len(frame.Overlay.TileEdges))
+	}
+}
+
+func TestSelectedBuildingHighlightsItsOwnRadius(t *testing.T) {
+	application := testApp(30, 30)
+	house := spawnAppRangedBuilding(application, core.House, 10, 10, 2)
+	application.state.Mode = game.ModeNormal
+	application.state.SelectedBuilding = house
+	application.BuildFrame()
+
+	if application.BuildingShadowed(10, 10) {
+		t.Fatal("selected building radius was shaded")
+	}
+	if !application.BuildingShadowed(16, 10) {
+		t.Fatal("world outside the selected building radius was not shaded")
+	}
+}
+
+func TestSelectedBuildingWithoutRadiusDoesNotShadeWorld(t *testing.T) {
+	application := testApp(30, 30)
+	building := application.state.World.Spawn(
+		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
+		game.OriginalBuildingComp{CODID: 9999, Kind: "Decoration"},
+	)
+	application.state.Mode = game.ModeNormal
+	application.state.SelectedBuilding = building
+	application.BuildFrame()
+
+	if application.BuildingShadowed(20, 20) {
+		t.Fatal("selected radius-zero building shaded the world")
 	}
 }
 
@@ -619,6 +667,15 @@ func testApp(width, height int) *App {
 }
 
 func spawnAppBuildAreaHub(application *App, buildingType core.BuildingType, x, y, radius int) ecs.EntityID {
+	return application.state.World.Spawn(
+		game.PositionComp{X: x, Y: y},
+		game.BuildingComp{Type: buildingType, Width: 1, Height: 1, Built: true},
+		game.IslandComp{IslandID: application.state.IslandIDAtTile(x, y)},
+		game.BuildRangeComp{Range: radius, CenterX: x, CenterY: y},
+	)
+}
+
+func spawnAppRangedBuilding(application *App, buildingType core.BuildingType, x, y, radius int) ecs.EntityID {
 	return application.state.World.Spawn(
 		game.PositionComp{X: x, Y: y},
 		game.BuildingComp{Type: buildingType, Width: 1, Height: 1, Built: true},

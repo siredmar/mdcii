@@ -187,12 +187,13 @@ func (a *App) buildPreviewItem(camera render.Camera) (render.DrawItem, bool) {
 		Frame: 0, HasVisual: hasVisual,
 		BuildingRot: a.state.BuildRotation, ViewRotation: camera.Rotation,
 		BuildingType: int(a.state.SelectedBuildingType), IsTree: a.state.SelectedBuildingType == core.Tree,
-		TintR: tintR, TintG: tintG, TintB: tintB, TintA: 0xB3,
+		TintR: tintR, TintG: tintG, TintB: tintB, TintA: 0xFF,
 	}, true
 }
 
 func (a *App) appendRadiusOverlay(overlay *render.Overlay, camera render.Camera) {
-	if a.state.Mode != game.ModeBuild && a.state.Mode != game.ModeRoad {
+	buildAreaActive := a.state.Mode == game.ModeBuild || a.state.Mode == game.ModeRoad
+	if !buildAreaActive && !a.hasSelectedRadius {
 		return
 	}
 	if a.buildAreas == nil {
@@ -208,7 +209,11 @@ func (a *App) appendRadiusOverlay(overlay *render.Overlay, camera render.Camera)
 	for viewY := minVY; viewY <= maxVY; viewY++ {
 		for viewX := minVX; viewX <= maxVX; viewX++ {
 			mapX, mapY := renderplan.ViewTileToMapTile(viewX, viewY, mapWidth, mapHeight, (4-rotation)%4)
-			if a.buildAreaContains(float64(mapX), float64(mapY)) {
+			covered := a.hasSelectedRadius && a.selectedRadius.ContainsTile(float64(mapX), float64(mapY))
+			if buildAreaActive {
+				covered = a.buildAreaContains(float64(mapX), float64(mapY))
+			}
+			if covered {
 				continue
 			}
 			overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{
@@ -217,6 +222,9 @@ func (a *App) appendRadiusOverlay(overlay *render.Overlay, camera render.Camera)
 		}
 	}
 
+	if a.state.Mode != game.ModeBuild {
+		return
+	}
 	coverage, ok := a.radiusContext()
 	if !ok {
 		return
@@ -283,28 +291,42 @@ func (a *App) radiusContext() (buildingradius.Coverage, bool) {
 			buildingradius.NewFootprint(tx, ty, width, height),
 			float64(definition.Production.Radius),
 		)
-	case a.state.SelectedBuilding != 0:
-		building, buildingOK := ecs.GetComponent[game.BuildingComp](a.state.World, a.state.SelectedBuilding)
-		if !buildingOK || building.Type == core.Road {
-			return buildingradius.Coverage{}, false
-		}
-		return a.state.BuildingCoverage(a.state.SelectedBuilding)
+	case a.hasSelectedRadius:
+		return a.selectedRadius, true
 	default:
 		return buildingradius.Coverage{}, false
 	}
 }
 
+func (a *App) selectedBuildingRadius() (buildingradius.Coverage, bool) {
+	if a.state.SelectedBuilding == 0 {
+		return buildingradius.Coverage{}, false
+	}
+	building, ok := ecs.GetComponent[game.BuildingComp](a.state.World, a.state.SelectedBuilding)
+	if !ok || building.Type == core.Road {
+		return buildingradius.Coverage{}, false
+	}
+	return a.state.BuildingCoverage(a.state.SelectedBuilding)
+}
+
 func (a *App) BuildingShadowed(centerX, centerY float64) bool {
-	return (a.state.Mode == game.ModeBuild || a.state.Mode == game.ModeRoad) && !a.buildAreaContains(centerX, centerY)
+	if a.state.Mode == game.ModeBuild || a.state.Mode == game.ModeRoad {
+		return !a.buildAreaContains(centerX, centerY)
+	}
+	return a.hasSelectedRadius && !a.selectedRadius.ContainsTile(centerX, centerY)
 }
 
 func (a *App) WorldPointShadowed(worldX, worldY float64) bool {
-	if a.state.Mode != game.ModeBuild && a.state.Mode != game.ModeRoad {
+	buildAreaActive := a.state.Mode == game.ModeBuild || a.state.Mode == game.ModeRoad
+	if !buildAreaActive && !a.hasSelectedRadius {
 		return false
 	}
 	viewX, viewY := a.projection.Unproject(worldX, worldY, 0)
 	mapX, mapY := renderplan.ViewTileToMapTile(viewX, viewY, a.state.Map.Width, a.state.Map.Height, (4-a.state.Rotation)%4)
-	return !a.buildAreaContains(float64(mapX), float64(mapY))
+	if buildAreaActive {
+		return !a.buildAreaContains(float64(mapX), float64(mapY))
+	}
+	return !a.selectedRadius.ContainsTile(float64(mapX), float64(mapY))
 }
 
 func (a *App) buildAreaContains(mapX, mapY float64) bool {

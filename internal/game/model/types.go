@@ -70,6 +70,7 @@ type BuildingDef struct {
 	Kind           string
 	BuildSample    string
 	ProductionKind string
+	BuildingGroup  int
 	RawMaterial    string
 	Produces       string
 	ProduceAmount  float64

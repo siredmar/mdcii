@@ -658,8 +658,8 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 }
 
 // originalAnimationMode applies the animation flags in their gameplay order:
-// resource-stock visuals override looping modes; Anicontflg and TIMENEVER loop
-// continuously; positive animation times run only during active production.
+// ambient water and river visuals loop continuously, resource-stock visuals
+// follow inventory, and other positive animation times run during production.
 func originalAnimationMode(codBuilding *buildingscod.Building) game.AnimationMode {
 	if codBuilding.AnimationAmount == 0 {
 		return game.AnimationNone
@@ -673,6 +673,9 @@ func originalAnimationMode(codBuilding *buildingscod.Building) game.AnimationMod
 	if codBuilding.HouseProduction.LagAniFlg != 0 {
 		return game.AnimationByResourceStock
 	}
+	if ambientWaterVisualAnimates(codBuilding) {
+		return game.AnimationAlways
+	}
 	if codBuilding.HouseProduction.Anicontflg != 0 || codBuilding.AnimationTime == buildingscod.TIMENEVER {
 		return game.AnimationAlways
 	}
@@ -680,6 +683,25 @@ func originalAnimationMode(codBuilding *buildingscod.Building) game.AnimationMod
 		return game.AnimationDuringProduction
 	}
 	return game.AnimationNone
+}
+
+func ambientWaterVisualAnimates(codBuilding *buildingscod.Building) bool {
+	if codBuilding.AnimationTime <= 0 || codBuilding.AnimationAmount <= 1 {
+		return false
+	}
+	switch codBuilding.Kind {
+	case buildingscod.KindSea,
+		buildingscod.KindSurf,
+		buildingscod.KindBurnCorner,
+		buildingscod.KindEstuary,
+		buildingscod.KindSlopeSpring,
+		buildingscod.KindBeachMouth,
+		buildingscod.KindRiver,
+		buildingscod.KindRiverCorner:
+		return true
+	default:
+		return false
+	}
 }
 
 func importKontor2Stock(state *game.GameState, parser *gam.GamParser) {

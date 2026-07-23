@@ -173,6 +173,76 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	}
 }
 
+func TestGameStateFromParserAnimatesAmbientWaterVisuals(t *testing.T) {
+	const (
+		seaID   = 12_001
+		riverID = 12_002
+	)
+	size := chunks.IslandDimensions{Width: 2, Height: 1}
+	fields := chunks.NewEmptyIslandHouse(size)
+	fields.Fields[0] = chunks.Field{Id: seaID, Posx: 0, Posy: 0, AnimationCount: 4}
+	fields.Fields[1] = chunks.Field{Id: riverID, Posx: 1, Posy: 0, AnimationCount: 4}
+	island := &chunks.Island5{}
+	island.Width = size.Width
+	island.Height = size.Height
+	island.Layers.Top = fields
+
+	catalog := &buildingscod.Buildings{Buildings: map[int]*buildingscod.Building{
+		seaID: {
+			Id:              seaID,
+			Kind:            buildingscod.KindSea,
+			AnimationTime:   130,
+			AnimationAmount: 6,
+			Size:            buildingscod.BuildingSize{W: 1, H: 1},
+			HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypUnused},
+		},
+		riverID: {
+			Id:              riverID,
+			Kind:            buildingscod.KindRiver,
+			AnimationTime:   150,
+			AnimationAmount: 6,
+			Size:            buildingscod.BuildingSize{W: 1, H: 1},
+			HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypUnused},
+		},
+	}}
+	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
+
+	for _, test := range []struct {
+		codID   int
+		timerID game.AnimationTimerID
+	}{
+		{codID: seaID, timerID: 130},
+		{codID: riverID, timerID: 150},
+	} {
+		id := entityForOriginalCODID(t, state, test.codID)
+		visual, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
+		if !ok {
+			t.Fatalf("ambient water COD %d missing visual", test.codID)
+		}
+		if visual.AnimationFrame != 0 {
+			t.Fatalf("ambient water COD %d base frame = %d, want 0", test.codID, visual.AnimationFrame)
+		}
+		animation, ok := ecs.GetComponent[game.BuildingAnimationComp](state.World, id)
+		if !ok {
+			t.Fatalf("ambient water COD %d missing animation marker", test.codID)
+		}
+		if animation.TimerID != test.timerID {
+			t.Fatalf("ambient water COD %d timer = %d, want %d", test.codID, animation.TimerID, test.timerID)
+		}
+	}
+
+	state.AdvanceAnimationTimers(0.15)
+	for _, codID := range []int{seaID, riverID} {
+		id := entityForOriginalCODID(t, state, codID)
+		visual, _ := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
+		animation, _ := ecs.GetComponent[game.BuildingAnimationComp](state.World, id)
+		timerTick, _ := state.AnimationTimerTick(animation.TimerID)
+		if frame := buildinganimation.FrameAt(timerTick, *visual, *animation); frame != 1 {
+			t.Fatalf("ambient water COD %d frame after 150ms = %d, want 1", codID, frame)
+		}
+	}
+}
+
 func TestDeletingImportedBuildingsRevealsNaturalTerrainWithoutRestoringTrees(t *testing.T) {
 	size := chunks.IslandDimensions{Width: 5, Height: 1}
 	base := chunks.NewEmptyIslandHouse(size)
@@ -643,6 +713,29 @@ func TestOriginalResourceComponentsMapsAnimationModeFromCatalogFlags(t *testing.
 	}
 	if mode := originalAnimationMode(forestGrowth); mode != game.AnimationNone {
 		t.Fatalf("forest growth animation mode = %v, want field-driven none", mode)
+	}
+}
+
+func TestOriginalAnimationModeLoopsAmbientWaterKinds(t *testing.T) {
+	for _, kind := range []buildingscod.Kind{
+		buildingscod.KindSea,
+		buildingscod.KindSurf,
+		buildingscod.KindBurnCorner,
+		buildingscod.KindEstuary,
+		buildingscod.KindSlopeSpring,
+		buildingscod.KindBeachMouth,
+		buildingscod.KindRiver,
+		buildingscod.KindRiverCorner,
+	} {
+		building := &buildingscod.Building{
+			Kind:            kind,
+			AnimationTime:   150,
+			AnimationAmount: 6,
+			HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypUnused},
+		}
+		if mode := originalAnimationMode(building); mode != game.AnimationAlways {
+			t.Errorf("%s animation mode = %v, want always", kind, mode)
+		}
 	}
 }
 

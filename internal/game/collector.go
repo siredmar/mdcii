@@ -17,43 +17,45 @@ const defaultProducerRadius = 16.0
 // fetch required inputs from in-radius, road-connected source buildings into
 // the producer's own inbox. Idempotent; safe to call every tick.
 func (gs *GameState) ensureProducerCollectors() {
-	// Which producers already have a collector.
-	haveCollector := make(map[ecs.EntityID]bool)
-	for _, cid := range ecs.Query1[CartComp](gs.World) {
-		c, ok := ecs.GetComponent[CartComp](gs.World, cid)
-		if !ok || c.Kind != CartProducerCollector {
-			continue
+	for _, islandID := range gs.islandScopeIDs() {
+		scope := gs.IslandScope(islandID)
+		haveCollector := make(map[ecs.EntityID]bool)
+		for _, cid := range ecs.Query1In[CartComp](scope) {
+			cart, ok := ecs.GetComponent[CartComp](gs.World, cid)
+			if !ok || cart.Kind != CartProducerCollector {
+				continue
+			}
+			if !gs.World.Alive(cart.OwnerID) {
+				gs.World.Despawn(cid)
+				continue
+			}
+			haveCollector[cart.OwnerID] = true
 		}
-		// Drop orphaned collectors whose owner no longer exists.
-		if !gs.World.Alive(c.OwnerID) {
-			gs.World.Despawn(cid)
-			continue
-		}
-		haveCollector[c.OwnerID] = true
-	}
 
-	for _, id := range ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World) {
-		if haveCollector[id] {
-			continue
+		for _, id := range ecs.Query3In[OriginalProductionComp, BuildingResourceComp, PositionComp](scope) {
+			if haveCollector[id] {
+				continue
+			}
+			prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+			if !ok || len(prod.Inputs) == 0 {
+				continue
+			}
+			pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
+			if !ok {
+				continue
+			}
+			gs.World.Spawn(
+				WorldPosComp{X: float64(pos.X), Y: float64(pos.Y)},
+				PositionComp{X: pos.X, Y: pos.Y},
+				CartComp{
+					Kind:    CartProducerCollector,
+					OwnerID: id,
+					State:   CartIdle,
+					Speed:   2.0,
+				},
+				IslandComp{IslandID: islandID},
+			)
 		}
-		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
-		if !ok || len(prod.Inputs) == 0 {
-			continue
-		}
-		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		gs.World.Spawn(
-			WorldPosComp{X: float64(pos.X), Y: float64(pos.Y)},
-			PositionComp{X: pos.X, Y: pos.Y},
-			CartComp{
-				Kind:    CartProducerCollector,
-				OwnerID: id,
-				State:   CartIdle,
-				Speed:   2.0,
-			},
-		)
 	}
 	gs.producerCollectorsDirty = false
 }
@@ -70,6 +72,9 @@ func producerRadius(prod *OriginalProductionComp) float64 {
 // buildingWithinRadius preserves the producer collector's origin-to-origin
 // distance policy. Hub coverage uses footprint distance below.
 func (gs *GameState) buildingWithinRadius(aID, bID ecs.EntityID, radius float64) bool {
+	if !gs.entitiesShareIsland(aID, bID) {
+		return false
+	}
 	ap, ok := ecs.GetComponent[PositionComp](gs.World, aID)
 	if !ok {
 		return false
@@ -96,6 +101,9 @@ func (gs *GameState) buildingWithinRadius(aID, bID ecs.EntityID, radius float64)
 //     tile adjacent to its footprint that is reachable, over the road network,
 //     from the hub.
 func (gs *GameState) hubReaches(hubID, targetID ecs.EntityID) bool {
+	if !gs.entitiesShareIsland(hubID, targetID) {
+		return false
+	}
 	if provider, providerOK := ecs.GetComponent[ServiceProviderComp](gs.World, hubID); providerOK && provider.Provides.Has(requirements.ServiceGoodsTransport) {
 		if _, targetOK := ecs.GetComponent[BuildingRequirementsComp](gs.World, targetID); targetOK {
 			return gs.ProviderCanServe(hubID, targetID, requirements.ServiceGoodsTransport)
@@ -138,6 +146,9 @@ func (gs *GameState) hubCoversBuilding(hubID, targetID ecs.EntityID) bool {
 // footprint via a flood over connected road tiles. The result is cached per hub
 // and invalidated whenever the road network changes (see invalidateHubReach).
 func (gs *GameState) hubReachableRoadTiles(hubID ecs.EntityID) map[mapgen.TileCoord]bool {
+	if _, ok := gs.entityIslandScope(hubID); !ok {
+		return nil
+	}
 	if gs.hubReach == nil {
 		gs.hubReach = make(map[ecs.EntityID]map[mapgen.TileCoord]bool)
 	}
@@ -157,10 +168,19 @@ func (gs *GameState) hubReachableRoadTiles(hubID ecs.EntityID) map[mapgen.TileCo
 	return set
 }
 
-// invalidateHubReach clears the cached per-hub road-reachability sets. Called
-// whenever the road network changes.
-func (gs *GameState) invalidateHubReach() {
-	gs.hubReach = nil
+// invalidateHubReach clears cached hubs from one island. Island ID zero is the
+// bulk-rebuild path and clears every cached hub.
+func (gs *GameState) invalidateHubReach(islandID int) {
+	if islandID <= 0 {
+		gs.hubReach = nil
+		return
+	}
+	scope := gs.IslandScope(islandID)
+	for hubID := range gs.hubReach {
+		if scope.Contains(hubID) {
+			delete(gs.hubReach, hubID)
+		}
+	}
 }
 
 // updateProducerCollector drives one producer-owned collector cart: when idle,
@@ -237,8 +257,12 @@ func (gs *GameState) collectorFindSourceWithClaims(cart *CartComp, claimed map[e
 // marketplace/harbor hub holding the ware in island stock. Returns 0/nil if
 // none.
 func (gs *GameState) findInputSource(ownerID ecs.EntityID, ware string, radius float64, claimed map[ecs.EntityID]bool) (ecs.EntityID, []mapgen.TileCoord) {
+	scope, ok := gs.entityIslandScope(ownerID)
+	if !ok {
+		return 0, nil
+	}
 	// First choice: a producing building with the ware ready in its outbox.
-	for _, sid := range ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World) {
+	for _, sid := range ecs.Query3In[OriginalProductionComp, BuildingResourceComp, PositionComp](scope) {
 		if sid == ownerID || claimed[sid] {
 			continue
 		}
@@ -269,7 +293,7 @@ func (gs *GameState) findInputSource(ownerID ecs.EntityID, ware string, radius f
 	if !ok || islandRes.Wares[ware] < 1.0 {
 		return 0, nil
 	}
-	for _, hid := range ecs.Query2[HarborComp, PositionComp](gs.World) {
+	for _, hid := range ecs.Query2In[HarborComp, PositionComp](scope) {
 		if hid == ownerID || claimed[hid] {
 			continue
 		}

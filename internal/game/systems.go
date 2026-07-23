@@ -394,6 +394,7 @@ func (gs *GameState) EnsureFieldBackedTiles() {
 	if gs.fieldBackedTilesNormalized {
 		return
 	}
+	gs.RebuildIslandOwnership()
 	gs.ensureImportedFieldBackedTiles()
 	gs.fieldBackedTilesNormalized = true
 	gs.growingFieldsInitialized = false
@@ -408,7 +409,11 @@ func (gs *GameState) removeFieldTarget(fieldID ecs.EntityID) {
 	if gs.fieldTargetIndexDirty {
 		return
 	}
-	for _, producerID := range ecs.Query1[FieldTargetComp](gs.World) {
+	scope, ok := gs.entityIslandScope(fieldID)
+	if !ok {
+		return
+	}
+	for _, producerID := range ecs.Query1In[FieldTargetComp](scope) {
 		targets, ok := ecs.GetComponent[FieldTargetComp](gs.World, producerID)
 		if !ok {
 			continue
@@ -432,80 +437,85 @@ func (gs *GameState) EnsureFieldTargetIndex() {
 }
 
 func (gs *GameState) RebuildFieldTargetIndex() {
-	producers := ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World)
-	fields := ecs.Query2[FieldComp, PositionComp](gs.World)
-	for _, producerID := range producers {
-		if !gs.IsFieldBackedProducer(producerID) {
-			continue
-		}
-		targets := FieldTargetComp{}
-		for _, fieldID := range fields {
-			if gs.CanProducerHarvestField(producerID, fieldID) {
-				targets.FieldIDs = append(targets.FieldIDs, fieldID)
+	for _, islandID := range gs.islandScopeIDs() {
+		scope := gs.IslandScope(islandID)
+		producers := ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](scope)
+		fields := ecs.Query2In[FieldComp, PositionComp](scope)
+		for _, producerID := range producers {
+			if !gs.IsFieldBackedProducer(producerID) {
+				continue
 			}
+			targets := FieldTargetComp{}
+			for _, fieldID := range fields {
+				if gs.CanProducerHarvestField(producerID, fieldID) {
+					targets.FieldIDs = append(targets.FieldIDs, fieldID)
+				}
+			}
+			gs.World.Set(producerID, targets)
 		}
-		gs.World.Set(producerID, targets)
 	}
 	gs.fieldTargetIndexDirty = false
 }
 
 func (gs *GameState) ensureImportedFieldBackedTiles() {
-	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
-		if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField {
-			continue
-		}
-		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		orig, hasOriginal := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
-		if hasOriginal && gs.isLegacyTreeEntity(id) {
-			producerID := gs.nearestFieldBackedProducerForResource(gs.FieldConfig.TreeResource, pos.X, pos.Y)
-			if producerID == 0 {
+	for _, islandID := range gs.islandScopeIDs() {
+		for _, id := range ecs.Query2In[PositionComp, BuildingComp](gs.IslandScope(islandID)) {
+			if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField {
 				continue
 			}
-			gs.attachReadyTreeField(id, producerID)
-			continue
-		}
-		if hasOriginal && gs.isImportedRawMaterialFieldEntity(id, orig) {
-			resource := originalBuildingResource(orig)
-			if resource == "" {
+			pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
+			if !ok {
 				continue
 			}
-			maxStage := gs.importedFieldMaxStage(orig)
-			stage := gs.importedFieldStage(id, maxStage)
-			state := FieldInitial
-			if stage > 0 {
-				state = FieldGrowing
-			}
-			if stage >= maxStage || orig.ProductionKind == "RawMaterial" {
-				stage = maxStage
-				state = FieldReady
-			}
-			growthDuration := gs.importedFieldGrowthDuration(id)
-			farmID := gs.nearestFieldBackedProducerForResource(resource, pos.X, pos.Y)
-			gs.World.Set(id, FieldComp{
-				FarmID:          farmID,
-				Resource:        resource,
-				State:           state,
-				Stage:           stage,
-				MaxStage:        maxStage,
-				GrowthDuration:  growthDuration,
-				HarvestDuration: gs.FieldConfig.HarvestDuration,
-				SourceCODID:     orig.CODID,
-			})
-			if state == FieldReady {
-				gs.enqueueReadyField(farmID, id)
-			}
-			continue
-		}
-		if gs.isTreeEntity(id) {
-			producerID := gs.nearestFieldBackedProducerForResource(gs.FieldConfig.TreeResource, pos.X, pos.Y)
-			if producerID == 0 {
+			orig, hasOriginal := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
+			if hasOriginal && gs.isLegacyTreeEntity(id) {
+				producerID := gs.nearestFieldBackedProducerForResource(gs.FieldConfig.TreeResource, pos.X, pos.Y)
+				if producerID == 0 {
+					continue
+				}
+				gs.attachReadyTreeField(id, producerID)
 				continue
 			}
-			gs.attachReadyTreeField(id, producerID)
-			continue
+			if hasOriginal && gs.isImportedRawMaterialFieldEntity(id, orig) {
+				resource := originalBuildingResource(orig)
+				if resource == "" {
+					continue
+				}
+				maxStage := gs.importedFieldMaxStage(orig)
+				stage := gs.importedFieldStage(id, maxStage)
+				state := FieldInitial
+				if stage > 0 {
+					state = FieldGrowing
+				}
+				if stage >= maxStage || orig.ProductionKind == "RawMaterial" {
+					stage = maxStage
+					state = FieldReady
+				}
+				growthDuration := gs.importedFieldGrowthDuration(id)
+				farmID := gs.nearestFieldBackedProducerForResource(resource, pos.X, pos.Y)
+				gs.World.Set(id, FieldComp{
+					FarmID:          farmID,
+					Resource:        resource,
+					State:           state,
+					Stage:           stage,
+					MaxStage:        maxStage,
+					GrowthDuration:  growthDuration,
+					HarvestDuration: gs.FieldConfig.HarvestDuration,
+					SourceCODID:     orig.CODID,
+				})
+				if state == FieldReady {
+					gs.enqueueReadyField(farmID, id)
+				}
+				continue
+			}
+			if gs.isTreeEntity(id) {
+				producerID := gs.nearestFieldBackedProducerForResource(gs.FieldConfig.TreeResource, pos.X, pos.Y)
+				if producerID == 0 {
+					continue
+				}
+				gs.attachReadyTreeField(id, producerID)
+				continue
+			}
 		}
 	}
 	gs.ensureForestTileTreeFields()
@@ -515,66 +525,71 @@ func (gs *GameState) ensureForestTileTreeFields() {
 	if gs.Map == nil {
 		return
 	}
-	for _, woodcutterID := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
-		if gs.FieldBackedProducerName(woodcutterID) != core.BuildingDefs[core.Woodcutter].Name {
-			continue
-		}
-		br, ok := ecs.GetComponent[BuildRangeComp](gs.World, woodcutterID)
-		if !ok || br.Range <= 0 {
-			continue
-		}
-		circle, ok := buildRangeCircle(*br)
-		if !ok {
-			continue
-		}
-		bounds := circle.TileBounds()
-		minX, maxX := bounds.MinX, bounds.MaxX
-		minY, maxY := bounds.MinY, bounds.MaxY
-		if minX < 0 {
-			minX = 0
-		}
-		if minY < 0 {
-			minY = 0
-		}
-		if maxX >= gs.Map.Width {
-			maxX = gs.Map.Width - 1
-		}
-		if maxY >= gs.Map.Height {
-			maxY = gs.Map.Height - 1
-		}
-		for y := minY; y <= maxY; y++ {
-			for x := minX; x <= maxX; x++ {
-				if gs.Map.GetTile(x, y) != mapgen.TileForest || !gs.tileWithinProducerRange(woodcutterID, x, y) {
-					continue
-				}
-				if existingID := gs.fieldOrForestTileEntityAt(x, y); existingID != 0 {
-					if _, hasField := ecs.GetComponent[FieldComp](gs.World, existingID); !hasField {
-						gs.attachReadyTreeField(existingID, woodcutterID)
+	for _, islandID := range gs.islandScopeIDs() {
+		scope := gs.IslandScope(islandID)
+		for _, woodcutterID := range ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](scope) {
+			if gs.FieldBackedProducerName(woodcutterID) != core.BuildingDefs[core.Woodcutter].Name {
+				continue
+			}
+			br, ok := ecs.GetComponent[BuildRangeComp](gs.World, woodcutterID)
+			if !ok || br.Range <= 0 {
+				continue
+			}
+			circle, ok := buildRangeCircle(*br)
+			if !ok {
+				continue
+			}
+			bounds := circle.TileBounds()
+			minX, maxX := bounds.MinX, bounds.MaxX
+			minY, maxY := bounds.MinY, bounds.MaxY
+			if minX < 0 {
+				minX = 0
+			}
+			if minY < 0 {
+				minY = 0
+			}
+			if maxX >= gs.Map.Width {
+				maxX = gs.Map.Width - 1
+			}
+			if maxY >= gs.Map.Height {
+				maxY = gs.Map.Height - 1
+			}
+			for y := minY; y <= maxY; y++ {
+				for x := minX; x <= maxX; x++ {
+					if gs.IslandIDAtTile(x, y) != islandID ||
+						gs.Map.GetTile(x, y) != mapgen.TileForest ||
+						!gs.tileWithinProducerRange(woodcutterID, x, y) {
+						continue
 					}
-					continue
+					if existingID := gs.fieldOrForestTileEntityAt(x, y); existingID != 0 {
+						if _, hasField := ecs.GetComponent[FieldComp](gs.World, existingID); !hasField {
+							gs.attachReadyTreeField(existingID, woodcutterID)
+						}
+						continue
+					}
+					if gs.buildingAt(x, y) != 0 {
+						continue
+					}
+					treeID := gs.World.Spawn(
+						PositionComp{X: x, Y: y},
+						BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
+						BuildingVisualComp{AnimationFrame: 0},
+						IslandComp{IslandID: islandID},
+					)
+					gs.indexBuildingOccupancy(treeID)
+					gs.attachReadyTreeField(treeID, woodcutterID)
 				}
-				if gs.buildingAt(x, y) != 0 {
-					continue
-				}
-				islandID := 0
-				if y >= 0 && y < len(gs.IslandIDs) && x >= 0 && x < len(gs.IslandIDs[y]) {
-					islandID = gs.IslandIDs[y][x]
-				}
-				treeID := gs.World.Spawn(
-					PositionComp{X: x, Y: y},
-					BuildingComp{Type: core.Tree, Width: 1, Height: 1, Built: true},
-					BuildingVisualComp{AnimationFrame: 0},
-					IslandComp{IslandID: islandID},
-				)
-				gs.indexBuildingOccupancy(treeID)
-				gs.attachReadyTreeField(treeID, woodcutterID)
 			}
 		}
 	}
 }
 
 func (gs *GameState) fieldOrForestTileEntityAt(x, y int) ecs.EntityID {
-	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
+	islandID := gs.IslandIDAtTile(x, y)
+	if islandID <= 0 {
+		return 0
+	}
+	for _, id := range ecs.Query2In[PositionComp, BuildingComp](gs.IslandScope(islandID)) {
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 		if !ok {
 			continue
@@ -661,9 +676,13 @@ func (gs *GameState) nearestFieldBackedProducerForResource(resource string, x, y
 	if resource == "" {
 		return 0
 	}
+	islandID := gs.IslandIDAtTile(x, y)
+	if islandID <= 0 {
+		return 0
+	}
 	var best ecs.EntityID
 	bestDist := math.MaxFloat64
-	for _, id := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
+	for _, id := range ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](gs.IslandScope(islandID)) {
 		if !gs.IsFieldBackedProducer(id) || !gs.tileWithinProducerRange(id, x, y) || gs.producerTargetResource(id) != resource {
 			continue
 		}
@@ -764,10 +783,12 @@ func (gs *GameState) ensureGrowingFieldIndex() {
 		return
 	}
 	gs.growingFields = gs.growingFields[:0]
-	for _, id := range ecs.Query2Unsorted[FieldComp, BuildingVisualComp](gs.World) {
-		field, ok := ecs.GetComponent[FieldComp](gs.World, id)
-		if ok && !field.Harvesting && field.Stage < field.MaxStage {
-			gs.growingFields = append(gs.growingFields, id)
+	for _, islandID := range gs.islandScopeIDs() {
+		for _, id := range ecs.Query2UnsortedIn[FieldComp, BuildingVisualComp](gs.IslandScope(islandID)) {
+			field, ok := ecs.GetComponent[FieldComp](gs.World, id)
+			if ok && !field.Harvesting && field.Stage < field.MaxStage {
+				gs.growingFields = append(gs.growingFields, id)
+			}
 		}
 	}
 	gs.growingFieldsInitialized = true
@@ -784,7 +805,7 @@ func (gs *GameState) trackGrowingField(id ecs.EntityID) {
 // front, so tiles are serviced in the order they ripen and every ready tile
 // gets a turn before any is revisited.
 func (gs *GameState) enqueueReadyField(producerID, fieldID ecs.EntityID) {
-	if producerID == 0 || fieldID == 0 {
+	if producerID == 0 || fieldID == 0 || !gs.entitiesShareIsland(producerID, fieldID) {
 		return
 	}
 	queue, ok := ecs.GetComponent[ProducerReadyQueueComp](gs.World, producerID)
@@ -802,38 +823,42 @@ func (gs *GameState) enqueueReadyField(producerID, fieldID ecs.EntityID) {
 
 // DispatchFieldWorkers assigns idle field-backed producers their next ready tile.
 func (gs *GameState) DispatchFieldWorkers() {
-	busy := make(map[ecs.EntityID]bool)
-	for _, wid := range ecs.Query1[FieldWorkerComp](gs.World) {
-		worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
-		if ok {
-			busy[worker.FarmID] = true
+	for _, islandID := range gs.islandScopeIDs() {
+		scope := gs.IslandScope(islandID)
+		busy := make(map[ecs.EntityID]bool)
+		for _, wid := range ecs.Query1In[FieldWorkerComp](scope) {
+			worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
+			if ok && scope.Contains(worker.FarmID) {
+				busy[worker.FarmID] = true
+			}
 		}
-	}
-	for _, producerID := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
-		if busy[producerID] || !gs.IsFieldBackedProducer(producerID) {
-			continue
+		for _, producerID := range ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](scope) {
+			if busy[producerID] || !gs.IsFieldBackedProducer(producerID) {
+				continue
+			}
+			fieldID := gs.readyFieldForProducer(producerID)
+			if fieldID == 0 || !scope.Contains(fieldID) {
+				continue
+			}
+			startX, startY, ok := gs.buildingCenterScreen(producerID)
+			if !ok {
+				continue
+			}
+			wid := gs.World.Spawn(
+				WorldPosComp{X: startX, Y: startY},
+				FieldWorkerComp{FarmID: producerID, FieldID: fieldID, State: FieldWorkerGoingToField, Speed: 48},
+				IslandComp{IslandID: islandID},
+			)
+			field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
+			if !ok {
+				gs.World.Despawn(wid)
+				continue
+			}
+			field.Harvesting = true
+			field.WorkerID = wid
+			ecs.SetComponent(gs.World, fieldID, *field)
+			busy[producerID] = true
 		}
-		fieldID := gs.readyFieldForProducer(producerID)
-		if fieldID == 0 {
-			continue
-		}
-		startX, startY, ok := gs.buildingCenterScreen(producerID)
-		if !ok {
-			continue
-		}
-		wid := gs.World.Spawn(
-			WorldPosComp{X: startX, Y: startY},
-			FieldWorkerComp{FarmID: producerID, FieldID: fieldID, State: FieldWorkerGoingToField, Speed: 48},
-		)
-		field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
-		if !ok {
-			gs.World.Despawn(wid)
-			continue
-		}
-		field.Harvesting = true
-		field.WorkerID = wid
-		ecs.SetComponent(gs.World, fieldID, *field)
-		busy[producerID] = true
 	}
 }
 
@@ -900,14 +925,17 @@ func (gs *GameState) FieldTargetsForProducer(producerID ecs.EntityID) []ecs.Enti
 }
 
 func (gs *GameState) canProducerHarvestField(producerID, fieldID ecs.EntityID, field *FieldComp) bool {
-	if field == nil || !gs.IsFieldBackedProducer(producerID) || !gs.fieldWithinFarmRange(producerID, fieldID) {
+	if field == nil ||
+		!gs.entitiesShareIsland(producerID, fieldID) ||
+		!gs.IsFieldBackedProducer(producerID) ||
+		!gs.fieldWithinFarmRange(producerID, fieldID) {
 		return false
 	}
 	return gs.farmProducerMatchesResource(producerID, field.Resource)
 }
 
-func (gs *GameState) ensureReadyTreesForIdleWoodcutters(busy map[ecs.EntityID]bool) {
-	for _, woodcutterID := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
+func (gs *GameState) ensureReadyTreesForIdleWoodcutters(scope ecs.Scope, busy map[ecs.EntityID]bool) {
+	for _, woodcutterID := range ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](scope) {
 		if busy[woodcutterID] || gs.FieldBackedProducerName(woodcutterID) != core.BuildingDefs[core.Woodcutter].Name {
 			continue
 		}
@@ -923,7 +951,11 @@ func (gs *GameState) ensureReadyTreesForIdleWoodcutters(busy map[ecs.EntityID]bo
 }
 
 func (gs *GameState) readyTreeInProducerRange(producerID ecs.EntityID) ecs.EntityID {
-	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
+	scope, ok := gs.entityIslandScope(producerID)
+	if !ok {
+		return 0
+	}
+	for _, id := range ecs.Query2In[PositionComp, BuildingComp](scope) {
 		if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField {
 			continue
 		}
@@ -995,9 +1027,13 @@ func originalBuildingResource(orig *OriginalBuildingComp) string {
 }
 
 func (gs *GameState) nearestFieldBackedProducerForTile(name string, x, y int) ecs.EntityID {
+	islandID := gs.IslandIDAtTile(x, y)
+	if islandID <= 0 {
+		return 0
+	}
 	var best ecs.EntityID
 	bestDist := math.MaxFloat64
-	for _, id := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
+	for _, id := range ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](gs.IslandScope(islandID)) {
 		if !gs.IsFieldBackedProducer(id) || gs.FieldBackedProducerName(id) != name || !gs.tileWithinProducerRange(id, x, y) {
 			continue
 		}
@@ -1020,60 +1056,64 @@ func (gs *GameState) nearestFieldBackedProducerForTile(name string, x, y int) ec
 
 // AdvanceFieldWorkers advances worker travel, harvesting, and return phases.
 func (gs *GameState) AdvanceFieldWorkers(dt float64) {
-	for _, wid := range ecs.Query2[FieldWorkerComp, WorldPosComp](gs.World) {
-		worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
-		if !ok {
-			continue
-		}
-		wp, ok := ecs.GetComponent[WorldPosComp](gs.World, wid)
-		if !ok {
-			continue
-		}
-		switch worker.State {
-		case FieldWorkerGoingToField:
-			tx, ty, ok := gs.buildingCenterScreen(worker.FieldID)
-			if !ok {
+	for _, islandID := range gs.islandScopeIDs() {
+		scope := gs.IslandScope(islandID)
+		for _, wid := range ecs.Query2In[FieldWorkerComp, WorldPosComp](scope) {
+			worker, ok := ecs.GetComponent[FieldWorkerComp](gs.World, wid)
+			if !ok || !scope.Contains(worker.FarmID) || !scope.Contains(worker.FieldID) {
 				gs.World.Despawn(wid)
 				continue
 			}
-			if moveWorldPosToward(wp, tx, ty, worker.Speed*dt) {
-				worker.State = FieldWorkerHarvesting
-			}
-		case FieldWorkerHarvesting:
-			field, ok := ecs.GetComponent[FieldComp](gs.World, worker.FieldID)
+			wp, ok := ecs.GetComponent[WorldPosComp](gs.World, wid)
 			if !ok {
-				worker.State = FieldWorkerReturning
-				break
-			}
-			field.State = FieldHarvesting
-			field.HarvestElapsed += dt
-			if field.HarvestDuration <= 0 {
-				field.HarvestDuration = 1
-			}
-			if field.HarvestElapsed >= field.HarvestDuration {
-				worker.CarryingResource = gs.producerOutputResource(worker.FarmID)
-				worker.Amount = 1
-				field.State = FieldInitial
-				field.Stage = 0
-				field.GrowthElapsed = 0
-				field.HarvestElapsed = 0
-				field.Harvesting = false
-				field.WorkerID = 0
-				gs.trackGrowingField(worker.FieldID)
-				gs.setFieldAnimationFrame(worker.FieldID, 0)
-				worker.State = FieldWorkerReturning
-			}
-			ecs.SetComponent(gs.World, worker.FieldID, *field)
-		case FieldWorkerReturning:
-			tx, ty, ok := gs.buildingCenterScreen(worker.FarmID)
-			if !ok || moveWorldPosToward(wp, tx, ty, worker.Speed*dt) {
-				gs.depositFieldWorkerResource(worker)
-				gs.World.Despawn(wid)
 				continue
 			}
+			switch worker.State {
+			case FieldWorkerGoingToField:
+				tx, ty, ok := gs.buildingCenterScreen(worker.FieldID)
+				if !ok {
+					gs.World.Despawn(wid)
+					continue
+				}
+				if moveWorldPosToward(wp, tx, ty, worker.Speed*dt) {
+					worker.State = FieldWorkerHarvesting
+				}
+			case FieldWorkerHarvesting:
+				field, ok := ecs.GetComponent[FieldComp](gs.World, worker.FieldID)
+				if !ok {
+					worker.State = FieldWorkerReturning
+					break
+				}
+				field.State = FieldHarvesting
+				field.HarvestElapsed += dt
+				if field.HarvestDuration <= 0 {
+					field.HarvestDuration = 1
+				}
+				if field.HarvestElapsed >= field.HarvestDuration {
+					worker.CarryingResource = gs.producerOutputResource(worker.FarmID)
+					worker.Amount = 1
+					field.State = FieldInitial
+					field.Stage = 0
+					field.GrowthElapsed = 0
+					field.HarvestElapsed = 0
+					field.Harvesting = false
+					field.WorkerID = 0
+					gs.trackGrowingField(worker.FieldID)
+					gs.setFieldAnimationFrame(worker.FieldID, 0)
+					worker.State = FieldWorkerReturning
+				}
+				ecs.SetComponent(gs.World, worker.FieldID, *field)
+			case FieldWorkerReturning:
+				tx, ty, ok := gs.buildingCenterScreen(worker.FarmID)
+				if !ok || moveWorldPosToward(wp, tx, ty, worker.Speed*dt) {
+					gs.depositFieldWorkerResource(worker)
+					gs.World.Despawn(wid)
+					continue
+				}
+			}
+			ecs.SetComponent(gs.World, wid, *wp)
+			ecs.SetComponent(gs.World, wid, *worker)
 		}
-		ecs.SetComponent(gs.World, wid, *wp)
-		ecs.SetComponent(gs.World, wid, *worker)
 	}
 }
 
@@ -1219,30 +1259,33 @@ func (gs *GameState) UpdateCart(id ecs.EntityID, dt float64, claimedTargets map[
 func (gs *GameState) UpdateCarts(dt float64) {
 	gs.PrepareCartUpdates()
 
-	ids := ecs.Query1[CartComp](gs.World)
-	if len(ids) == 0 {
-		gs.cartDispatchCursor = 0
-		return
-	}
-	start := gs.cartDispatchCursor % len(ids)
-	claimed := gs.claimedCartTargets(0)
-	nextCursor := start
-	assigned := false
-	for offset := range ids {
-		index := (start + offset) % len(ids)
-		id := ids[index]
-		before, _ := ecs.GetComponent[CartComp](gs.World, id)
-		wasIdle := before != nil && before.State == CartIdle
-		if targetID, active := gs.UpdateCart(id, dt, claimed); active {
-			claimed[targetID] = true
-			if wasIdle {
-				assigned = true
-				nextCursor = (index + 1) % len(ids)
+	for _, islandID := range gs.islandScopeIDs() {
+		scope := gs.IslandScope(islandID)
+		ids := ecs.Query1In[CartComp](scope)
+		if len(ids) == 0 {
+			delete(gs.cartDispatchCursor, islandID)
+			continue
+		}
+		start := gs.cartDispatchCursor[islandID] % len(ids)
+		claimed := gs.claimedCartTargetsInScope(scope, 0)
+		nextCursor := start
+		assigned := false
+		for offset := range ids {
+			index := (start + offset) % len(ids)
+			id := ids[index]
+			before, _ := ecs.GetComponent[CartComp](gs.World, id)
+			wasIdle := before != nil && before.State == CartIdle
+			if targetID, active := gs.UpdateCart(id, dt, claimed); active {
+				claimed[targetID] = true
+				if wasIdle {
+					assigned = true
+					nextCursor = (index + 1) % len(ids)
+				}
 			}
 		}
-	}
-	if assigned {
-		gs.cartDispatchCursor = nextCursor
+		if assigned {
+			gs.cartDispatchCursor[islandID] = nextCursor
+		}
 	}
 }
 
@@ -1250,8 +1293,16 @@ func (gs *GameState) UpdateCarts(dt float64) {
 // non-idle cart other than excludeID. Used so two carts never head to the same
 // building for the same job.
 func (gs *GameState) claimedCartTargets(excludeID ecs.EntityID) map[ecs.EntityID]bool {
+	scope, ok := gs.entityIslandScope(excludeID)
+	if !ok {
+		return make(map[ecs.EntityID]bool)
+	}
+	return gs.claimedCartTargetsInScope(scope, excludeID)
+}
+
+func (gs *GameState) claimedCartTargetsInScope(scope ecs.Scope, excludeID ecs.EntityID) map[ecs.EntityID]bool {
 	claimed := make(map[ecs.EntityID]bool)
-	for _, id := range ecs.Query1[CartComp](gs.World) {
+	for _, id := range ecs.Query1In[CartComp](scope) {
 		if id == excludeID {
 			continue
 		}
@@ -1275,8 +1326,12 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 	if !gs.IsBuildingRoadConnected(cart.OwnerID) {
 		return
 	}
+	scope, ok := gs.entityIslandScope(cart.OwnerID)
+	if !ok {
+		return
+	}
 
-	gs.assignNextCartServiceTarget(gs.cartCollectionTargets(), func(pid ecs.EntityID) bool {
+	gs.assignNextCartServiceTarget(scope, gs.cartCollectionTargets(scope), func(pid ecs.EntityID) bool {
 		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
 			return false
 		}
@@ -1321,17 +1376,17 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 // from as one sorted, de-duplicated queue. Keeping the representations in one
 // queue prevents original, field-backed, or legacy producers from starving the
 // other kinds merely because their component query ran first.
-func (gs *GameState) cartCollectionTargets() []ecs.EntityID {
+func (gs *GameState) cartCollectionTargets(scope ecs.Scope) []ecs.EntityID {
 	targets := make(map[ecs.EntityID]struct{})
-	for _, id := range ecs.Query3Unsorted[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World) {
+	for _, id := range ecs.Query3UnsortedIn[OriginalProductionComp, BuildingResourceComp, PositionComp](scope) {
 		targets[id] = struct{}{}
 	}
-	for _, id := range ecs.Query2Unsorted[BuildingResourceComp, PositionComp](gs.World) {
+	for _, id := range ecs.Query2UnsortedIn[BuildingResourceComp, PositionComp](scope) {
 		if gs.IsFieldBackedProducer(id) {
 			targets[id] = struct{}{}
 		}
 	}
-	for _, id := range ecs.Query2Unsorted[ProducerComp, PositionComp](gs.World) {
+	for _, id := range ecs.Query2UnsortedIn[ProducerComp, PositionComp](scope) {
 		targets[id] = struct{}{}
 	}
 
@@ -1347,12 +1402,14 @@ func (gs *GameState) cartCollectionTargets() []ecs.EntityID {
 // after the building chosen by the previous dispatch. The cursor is shared by
 // all hub carts, while claimed targets remain excluded by the assignment
 // callback, so a busy building cannot monopolize successive trips.
-func (gs *GameState) assignNextCartServiceTarget(ids []ecs.EntityID, assign func(ecs.EntityID) bool) bool {
+func (gs *GameState) assignNextCartServiceTarget(scope ecs.Scope, ids []ecs.EntityID, assign func(ecs.EntityID) bool) bool {
 	if len(ids) == 0 {
 		return false
 	}
+	islandID := scope.ID().Value
+	lastTarget := gs.lastCartServiceTarget[islandID]
 	start := sort.Search(len(ids), func(i int) bool {
-		return ids[i] > gs.lastCartServiceTarget
+		return ids[i] > lastTarget
 	})
 	if start == len(ids) {
 		start = 0
@@ -1360,7 +1417,7 @@ func (gs *GameState) assignNextCartServiceTarget(ids []ecs.EntityID, assign func
 	for offset := range ids {
 		id := ids[(start+offset)%len(ids)]
 		if assign(id) {
-			gs.lastCartServiceTarget = id
+			gs.lastCartServiceTarget[islandID] = id
 			return true
 		}
 	}
@@ -1383,13 +1440,14 @@ func (gs *GameState) cartFindDeliveryWithClaims(cart *CartComp, claimed map[ecs.
 	if !ok {
 		return false
 	}
+	scope := gs.IslandScope(ownerIsland.IslandID)
 	islandRes, _, ok := gs.IslandResources(ownerIsland.IslandID)
 	if !ok {
 		return false
 	}
 
-	prodIDs := ecs.Query3[OriginalProductionComp, BuildingResourceComp, PositionComp](gs.World)
-	return gs.assignNextCartServiceTarget(prodIDs, func(pid ecs.EntityID) bool {
+	prodIDs := ecs.Query3In[OriginalProductionComp, BuildingResourceComp, PositionComp](scope)
+	return gs.assignNextCartServiceTarget(scope, prodIDs, func(pid ecs.EntityID) bool {
 		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
 			return false
 		}

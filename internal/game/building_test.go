@@ -1286,6 +1286,7 @@ func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 1},
+		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Iron": 1}, Capacity: 10},
 		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
@@ -1647,11 +1648,13 @@ func TestFieldOrForestTileEntityAtUsesHalfOpenFootprint(t *testing.T) {
 	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 5},
+		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.Field, Width: 2, Height: 3, Built: true},
 		FieldComp{},
 	)
 	oneByOneID := gs.World.Spawn(
 		PositionComp{X: 9, Y: 9},
+		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.Field, Width: 1, Height: 1, Built: true},
 		FieldComp{},
 	)

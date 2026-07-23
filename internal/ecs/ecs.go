@@ -16,6 +16,10 @@ type World struct {
 	nextID   EntityID
 	entities map[EntityID]map[reflect.Type]any
 	byType   map[reflect.Type]map[EntityID]bool
+	scopes   map[ScopeID]map[EntityID]bool
+	// entityScopes reference-counts scope membership supplied by components.
+	// Counts allow independent components to contribute the same scope.
+	entityScopes map[EntityID]map[ScopeID]int
 	// typeByName caches reflect.Type lookups by their reflect string name so
 	// queries don't linearly scan byType on every call.
 	typeByName map[string]reflect.Type
@@ -24,10 +28,12 @@ type World struct {
 // NewWorld creates a new empty ECS world.
 func NewWorld() *World {
 	return &World{
-		nextID:     1,
-		entities:   make(map[EntityID]map[reflect.Type]any),
-		byType:     make(map[reflect.Type]map[EntityID]bool),
-		typeByName: make(map[string]reflect.Type),
+		nextID:       1,
+		entities:     make(map[EntityID]map[reflect.Type]any),
+		byType:       make(map[reflect.Type]map[EntityID]bool),
+		scopes:       make(map[ScopeID]map[EntityID]bool),
+		entityScopes: make(map[EntityID]map[ScopeID]int),
+		typeByName:   make(map[string]reflect.Type),
 	}
 }
 
@@ -54,10 +60,12 @@ func (w *World) Spawn(components ...any) EntityID {
 	comps := make(map[reflect.Type]any, len(components))
 	w.entities[id] = comps
 
-	for _, c := range components {
-		t := reflect.TypeOf(c)
-		comps[t] = c
-		w.registerType(t)[id] = true
+	for _, component := range components {
+		comps[reflect.TypeOf(component)] = component
+	}
+	for componentType, component := range comps {
+		w.registerType(componentType)[id] = true
+		w.addComponentScopesLocked(id, component)
 	}
 
 	return id
@@ -88,6 +96,7 @@ func (w *World) Despawn(id EntityID) {
 	for t := range comps {
 		delete(w.byType[t], id)
 	}
+	w.removeEntityScopesLocked(id)
 	delete(w.entities, id)
 }
 
@@ -101,8 +110,12 @@ func (w *World) Set(id EntityID, comp any) {
 		return
 	}
 	t := reflect.TypeOf(comp)
+	if previous, exists := comps[t]; exists {
+		w.removeComponentScopesLocked(id, previous)
+	}
 	comps[t] = comp
 	w.registerType(t)[id] = true
+	w.addComponentScopesLocked(id, comp)
 }
 
 // Remove detaches a component from an entity by reflected type name.
@@ -116,6 +129,7 @@ func (w *World) Remove(id EntityID, typeName string) {
 	}
 	for t := range comps {
 		if t.String() == typeName {
+			w.removeComponentScopesLocked(id, comps[t])
 			delete(comps, t)
 			delete(w.byType[t], id)
 			return
@@ -168,18 +182,26 @@ func (w *World) queryTypesLocked(types ...reflect.Type) []EntityID {
 	}
 
 	sets := make([]map[EntityID]bool, 0, len(types))
-	smallest := 0
-	for i, componentType := range types {
+	for _, componentType := range types {
 		set := w.byType[componentType]
 		if len(set) == 0 {
 			return nil
 		}
 		sets = append(sets, set)
-		if len(set) < len(sets[smallest]) {
+	}
+	return intersectEntitySets(sets)
+}
+
+func intersectEntitySets(sets []map[EntityID]bool) []EntityID {
+	if len(sets) == 0 {
+		return nil
+	}
+	smallest := 0
+	for i := 1; i < len(sets); i++ {
+		if len(sets[i]) < len(sets[smallest]) {
 			smallest = i
 		}
 	}
-
 	// Iterate the smallest set and keep entities present in every other set.
 	// Membership is a single map lookup per set (no per-entity component map).
 	result := make([]EntityID, 0, len(sets[smallest]))

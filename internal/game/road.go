@@ -58,12 +58,18 @@ func (gs *GameState) PlaceRoadType(btype core.BuildingType, x, y int) ecs.Entity
 	gs.World.Remove(id, "game.BuildingRequirementsComp")
 	gs.World.Remove(id, "game.ServiceProviderComp")
 
+	islandID, _ := gs.entityIslandID(id)
 	if gs.roadIndex != nil {
-		gs.roadIndex[mapgen.TileCoord{X: x, Y: y}] = id
+		index := gs.roadIndex[islandID]
+		if index == nil {
+			index = make(map[mapgen.TileCoord]ecs.EntityID)
+			gs.roadIndex[islandID] = index
+		}
+		index[mapgen.TileCoord{X: x, Y: y}] = id
 	}
-	gs.invalidateHubReach()
+	gs.invalidateHubReach(islandID)
 	gs.updateRoadConnections(x, y)
-	gs.roadNetworkChanged()
+	gs.roadNetworkChanged(islandID)
 	return id
 }
 
@@ -73,15 +79,16 @@ func (gs *GameState) DeleteRoad(x, y int) {
 	if id == 0 {
 		return
 	}
+	islandID, _ := gs.entityIslandID(id)
 	gs.removeBuildingOccupancy(id)
 	gs.requirementsBuildingDeleted(id)
 	gs.World.Despawn(id)
 	if gs.roadIndex != nil {
-		delete(gs.roadIndex, mapgen.TileCoord{X: x, Y: y})
+		delete(gs.roadIndex[islandID], mapgen.TileCoord{X: x, Y: y})
 	}
-	gs.invalidateHubReach()
+	gs.invalidateHubReach(islandID)
 	gs.updateRoadConnections(x, y)
-	gs.roadNetworkChanged()
+	gs.roadNetworkChanged(islandID)
 }
 
 // HasRoad returns true if there is a road at (x, y).
@@ -92,6 +99,9 @@ func (gs *GameState) HasRoad(x, y int) bool {
 // FindPath uses BFS to find a path on road tiles from start to end.
 // Returns nil if no path exists.
 func (gs *GameState) FindPath(from, to mapgen.TileCoord) []mapgen.TileCoord {
+	if gs.IslandIDAtTile(from.X, from.Y) != gs.IslandIDAtTile(to.X, to.Y) {
+		return nil
+	}
 	return roadpath.ShortestConnected(from, to, func(current, next mapgen.TileCoord) bool {
 		if next == to && !gs.HasRoad(to.X, to.Y) {
 			return gs.HasRoad(current.X, current.Y)
@@ -102,20 +112,24 @@ func (gs *GameState) FindPath(from, to mapgen.TileCoord) []mapgen.TileCoord {
 
 // roadEntityAt returns the entity ID of a road at (x, y) or 0 if none.
 //
-// Backed by gs.roadIndex for O(1) lookup when the index is populated;
-// falls back to an O(n) scan otherwise (e.g. a state built without the
-// index, or before RebuildRoadIndex runs).
+// Backed by the tile's island road index for O(1) lookup when populated. A
+// fallback query is restricted to that same island scope.
 func (gs *GameState) roadEntityAt(x, y int) ecs.EntityID {
+	islandID := gs.IslandIDAtTile(x, y)
+	if islandID <= 0 {
+		return 0
+	}
 	if gs.roadIndex != nil {
-		if id, ok := gs.roadIndex[mapgen.TileCoord{X: x, Y: y}]; ok {
+		index := gs.roadIndex[islandID]
+		if id, ok := index[mapgen.TileCoord{X: x, Y: y}]; ok {
 			if gs.World.Alive(id) {
 				return id
 			}
-			delete(gs.roadIndex, mapgen.TileCoord{X: x, Y: y})
+			delete(index, mapgen.TileCoord{X: x, Y: y})
 		}
 		return 0
 	}
-	ids := ecs.Query2[PositionComp, RoadComp](gs.World)
+	ids := ecs.Query2In[PositionComp, RoadComp](gs.IslandScope(islandID))
 	for _, id := range ids {
 		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
 		if !ok {
@@ -193,8 +207,10 @@ func (gs *GameState) refreshRoadTopologyAt(x, y int) {
 }
 
 func (gs *GameState) refreshAllRoadTopologies() {
-	for tile := range gs.roadIndex {
-		gs.refreshRoadTopologyAt(tile.X, tile.Y)
+	for _, index := range gs.roadIndex {
+		for tile := range index {
+			gs.refreshRoadTopologyAt(tile.X, tile.Y)
+		}
 	}
 }
 
@@ -276,6 +292,10 @@ func (gs *GameState) roadTilesConnected(from, to mapgen.TileCoord) bool {
 	if !gs.Map.InBounds(from.X, from.Y) || !gs.Map.InBounds(to.X, to.Y) {
 		return false
 	}
+	fromIsland := gs.IslandIDAtTile(from.X, from.Y)
+	if fromIsland <= 0 || fromIsland != gs.IslandIDAtTile(to.X, to.Y) {
+		return false
+	}
 	fromID := gs.roadEntityAt(from.X, from.Y)
 	toID := gs.roadEntityAt(to.X, to.Y)
 	if fromID == 0 || toID == 0 {
@@ -302,17 +322,21 @@ func (gs *GameState) roadTilesConnected(from, to mapgen.TileCoord) bool {
 	return fromOK && toOK && fromRoad.Connections&flag != 0 && toRoad.Connections&opposite != 0
 }
 
-func (gs *GameState) roadNetworkChanged() {
-	gs.requirementsRoadChanged()
-	gs.resetDisconnectedCartJobs()
+func (gs *GameState) roadNetworkChanged(islandID int) {
+	gs.requirementsRoadChanged(islandID)
+	gs.resetDisconnectedCartJobs(islandID)
 }
 
 // resetDisconnectedCartJobs releases target claims whose cargo-free route was
 // invalidated by a road mutation. The cart can select the same target again as
 // soon as any valid route exists. Jobs carrying or reserving wares retain their
 // state so a topology change cannot duplicate or lose resources.
-func (gs *GameState) resetDisconnectedCartJobs() {
-	for _, id := range ecs.Query1[CartComp](gs.World) {
+func (gs *GameState) resetDisconnectedCartJobs(islandID int) {
+	ids := ecs.Query1[CartComp](gs.World)
+	if islandID > 0 {
+		ids = ecs.Query1In[CartComp](gs.IslandScope(islandID))
+	}
+	for _, id := range ids {
 		cart, ok := ecs.GetComponent[CartComp](gs.World, id)
 		if !ok || !cartJobCanRestart(cart.State) || gs.cartPathConnected(cart.Path) {
 			continue
@@ -424,6 +448,9 @@ func (gs *GameState) isRoadEntity(id ecs.EntityID) bool {
 // adjacent to the target. Returns nil when either building lacks a road
 // connection or no connecting road exists.
 func (gs *GameState) FindRoadPathBetweenBuildings(fromID, toID ecs.EntityID) []mapgen.TileCoord {
+	if !gs.entitiesShareIsland(fromID, toID) {
+		return nil
+	}
 	origins := gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(fromID))
 	if len(origins) == 0 {
 		return nil

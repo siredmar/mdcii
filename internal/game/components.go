@@ -131,6 +131,10 @@ type IslandResourceComp struct {
 	Providers int
 }
 
+func (c IslandResourceComp) ECSScopes() []ecs.ScopeID {
+	return islandECSScopes(c.IslandID)
+}
+
 // BuildingResourceComp stores per-building local production stock.
 //
 // Inbox holds delivered inputs the building consumes; Outbox holds finished
@@ -258,6 +262,10 @@ type IslandComp struct {
 	IslandID int
 }
 
+func (c IslandComp) ECSScopes() []ecs.ScopeID {
+	return islandECSScopes(c.IslandID)
+}
+
 // BuildRangeComp marks the build range of a building.
 type BuildRangeComp struct {
 	Range            int
@@ -310,6 +318,10 @@ type ServiceProviderComp struct {
 type SettlementComp struct {
 	IslandID   int
 	Population int
+}
+
+func (c SettlementComp) ECSScopes() []ecs.ScopeID {
+	return islandECSScopes(c.IslandID)
 }
 
 // HarborComp holds harbor-specific data.

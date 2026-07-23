@@ -32,45 +32,56 @@ func (gs *GameState) ConfigureBuildingRequirements(catalog requirements.Catalog)
 // service flags. It is used after bulk import/load; normal gameplay updates the
 // same state through structural event hooks.
 func (gs *GameState) RebuildBuildingRequirements() {
-	gs.requirementRegistrations = requirements.NewRegistrationIndex()
+	gs.RebuildIslandOwnership()
+	gs.requirementRegistrations = make(map[int]*requirements.RegistrationIndex)
 	gs.rebuildRequirementRoadNetworks()
 
-	buildingIDs := ecs.Query2[PositionComp, BuildingComp](gs.World)
-	for _, id := range buildingIDs {
+	for _, id := range ecs.Query1[RoadConnectionComp](gs.World) {
 		gs.World.Remove(id, "game.RoadConnectionComp")
+	}
+	for _, id := range ecs.Query1[ServiceProviderComp](gs.World) {
 		gs.World.Remove(id, "game.ServiceProviderComp")
-		if !gs.requirementTargetEntity(id) {
-			gs.World.Remove(id, "game.BuildingRequirementsComp")
-			continue
-		}
-		gs.World.Set(id, BuildingRequirementsComp{Required: gs.requiredServices(id)})
+	}
+	for _, id := range ecs.Query1[BuildingRequirementsComp](gs.World) {
+		gs.World.Remove(id, "game.BuildingRequirementsComp")
 	}
 
-	for _, id := range buildingIDs {
-		if !gs.requirementTargetEntity(id) {
-			continue
+	for _, islandID := range gs.islandScopeIDs() {
+		scope := gs.IslandScope(islandID)
+		buildingIDs := ecs.Query2In[PositionComp, BuildingComp](scope)
+		for _, id := range buildingIDs {
+			if gs.requirementTargetEntity(id) {
+				gs.World.Set(id, BuildingRequirementsComp{Required: gs.requiredServices(id)})
+			}
 		}
-		provides := gs.providedServices(id)
-		if provides != 0 {
-			gs.World.Set(id, ServiceProviderComp{Provides: provides})
+		for _, id := range buildingIDs {
+			if !gs.requirementTargetEntity(id) {
+				continue
+			}
+			if provides := gs.providedServices(id); provides != 0 {
+				gs.World.Set(id, ServiceProviderComp{Provides: provides})
+			}
 		}
-	}
-
-	for _, providerID := range ecs.Query1[ServiceProviderComp](gs.World) {
-		gs.registerRequirementProvider(providerID)
-	}
-	for _, id := range buildingIDs {
-		gs.refreshRequirementComponent(id)
+		for _, providerID := range ecs.Query1In[ServiceProviderComp](scope) {
+			gs.registerRequirementProvider(providerID)
+		}
+		for _, id := range buildingIDs {
+			gs.refreshRequirementComponent(id)
+		}
 	}
 }
 
 func (gs *GameState) Evaluate(target ecs.EntityID, service requirements.Service) requirements.Result {
-	counts := gs.requirementRegistrations.Counts(target, service)
+	index, ok := gs.requirementIndexForEntity(target, false)
+	if !ok {
+		return requirements.Result{}
+	}
+	counts := index.Counts(target, service)
 	return requirements.Result{
 		InRange:   counts.InRange > 0,
 		Reachable: counts.Reachable > 0,
 		Satisfied: counts.Satisfied > 0,
-		Providers: gs.requirementRegistrations.Providers(target, service, true),
+		Providers: index.Providers(target, service, true),
 	}
 }
 
@@ -80,7 +91,11 @@ func (gs *GameState) EvaluateBuildingService(target ecs.EntityID, service requir
 }
 
 func (gs *GameState) ProviderCanServe(provider, target ecs.EntityID, service requirements.Service) bool {
-	return gs.requirementRegistrations.ProviderCanServe(provider, target, service)
+	if !gs.entitiesShareIsland(provider, target) {
+		return false
+	}
+	index, ok := gs.requirementIndexForEntity(target, false)
+	return ok && index.ProviderCanServe(provider, target, service)
 }
 
 func (gs *GameState) BuildingHasService(target ecs.EntityID, service requirements.Service) bool {
@@ -89,7 +104,8 @@ func (gs *GameState) BuildingHasService(target ecs.EntityID, service requirement
 }
 
 func (gs *GameState) requirementsBuildingPlaced(id ecs.EntityID) {
-	if gs.requirementRegistrations == nil || !gs.requirementTargetEntity(id) {
+	_, indexed := gs.requirementIndexForEntity(id, true)
+	if !indexed || !gs.requirementTargetEntity(id) {
 		return
 	}
 	gs.World.Set(id, BuildingRequirementsComp{Required: gs.requiredServices(id)})
@@ -98,7 +114,8 @@ func (gs *GameState) requirementsBuildingPlaced(id ecs.EntityID) {
 		gs.World.Set(id, ServiceProviderComp{Provides: provides})
 	}
 
-	for _, providerID := range ecs.Query1[ServiceProviderComp](gs.World) {
+	scope, _ := gs.entityIslandScope(id)
+	for _, providerID := range ecs.Query1In[ServiceProviderComp](scope) {
 		if providerID != id {
 			gs.updateRequirementRegistration(providerID, id)
 		}
@@ -110,34 +127,47 @@ func (gs *GameState) requirementsBuildingPlaced(id ecs.EntityID) {
 }
 
 func (gs *GameState) requirementsBuildingDeleted(id ecs.EntityID) {
-	if gs.requirementRegistrations == nil {
+	index, ok := gs.requirementIndexForEntity(id, false)
+	if !ok {
 		return
 	}
 	affected := make(map[ecs.EntityID]struct{})
-	for _, change := range gs.requirementRegistrations.RemoveProvider(id) {
+	for _, change := range index.RemoveProvider(id) {
 		affected[change.Target] = struct{}{}
 	}
-	gs.requirementRegistrations.RemoveTarget(id)
+	index.RemoveTarget(id)
 	for target := range affected {
 		gs.refreshRequirementComponent(target)
 	}
 }
 
-func (gs *GameState) requirementsRoadChanged() {
-	if gs.requirementRegistrations == nil {
+func (gs *GameState) requirementsRoadChanged(islandID int) {
+	if islandID <= 0 {
+		gs.rebuildRequirementRoadNetworks()
+		for _, scopedIslandID := range gs.islandScopeIDs() {
+			gs.refreshRoadRequirementRegistrations(scopedIslandID)
+		}
 		return
 	}
-	gs.rebuildRequirementRoadNetworks()
+	gs.rebuildRequirementRoadNetwork(islandID)
+	gs.refreshRoadRequirementRegistrations(islandID)
+}
+
+func (gs *GameState) refreshRoadRequirementRegistrations(islandID int) {
+	index := gs.requirementRegistrations[islandID]
+	if index == nil {
+		return
+	}
 	affected := make(map[ecs.EntityID]struct{})
-	for _, entry := range gs.requirementRegistrations.Entries() {
+	for _, entry := range index.Entries() {
 		registration, ok := gs.requirementRegistration(entry.Provider, entry.Target, entry.Service)
 		if !ok {
-			if gs.requirementRegistrations.Remove(entry.Provider, entry.Target, entry.Service) {
+			if index.Remove(entry.Provider, entry.Target, entry.Service) {
 				affected[entry.Target] = struct{}{}
 			}
 			continue
 		}
-		if gs.requirementRegistrations.Set(entry.Provider, entry.Target, entry.Service, registration) {
+		if index.Set(entry.Provider, entry.Target, entry.Service, registration) {
 			affected[entry.Target] = struct{}{}
 		}
 	}
@@ -147,7 +177,11 @@ func (gs *GameState) requirementsRoadChanged() {
 }
 
 func (gs *GameState) registerRequirementProvider(providerID ecs.EntityID) {
-	for _, targetID := range ecs.Query1[BuildingRequirementsComp](gs.World) {
+	scope, ok := gs.entityIslandScope(providerID)
+	if !ok {
+		return
+	}
+	for _, targetID := range ecs.Query1In[BuildingRequirementsComp](scope) {
 		if targetID != providerID {
 			gs.updateRequirementRegistration(providerID, targetID)
 		}
@@ -155,6 +189,10 @@ func (gs *GameState) registerRequirementProvider(providerID ecs.EntityID) {
 }
 
 func (gs *GameState) updateRequirementRegistration(providerID, targetID ecs.EntityID) {
+	index, indexed := gs.requirementIndexForEntity(targetID, true)
+	if !indexed || !gs.entitiesShareIsland(providerID, targetID) {
+		return
+	}
 	provider, ok := ecs.GetComponent[ServiceProviderComp](gs.World, providerID)
 	if !ok {
 		return
@@ -162,16 +200,16 @@ func (gs *GameState) updateRequirementRegistration(providerID, targetID ecs.Enti
 	for _, service := range provider.Provides.Services() {
 		registration, registered := gs.requirementRegistration(providerID, targetID, service)
 		if !registered {
-			gs.requirementRegistrations.Remove(providerID, targetID, service)
+			index.Remove(providerID, targetID, service)
 			continue
 		}
-		gs.requirementRegistrations.Set(providerID, targetID, service, registration)
+		index.Set(providerID, targetID, service, registration)
 	}
 	gs.refreshRequirementComponent(targetID)
 }
 
 func (gs *GameState) requirementRegistration(providerID, targetID ecs.EntityID, service requirements.Service) (requirements.Registration, bool) {
-	if !gs.sameRequirementIsland(providerID, targetID) {
+	if !gs.entitiesShareIsland(providerID, targetID) {
 		return requirements.Registration{}, false
 	}
 	providerFacts := gs.requirementFacts(providerID)
@@ -205,9 +243,14 @@ func (gs *GameState) refreshRequirementComponent(id ecs.EntityID) {
 	if !gs.World.Alive(id) || !gs.requirementTargetEntity(id) {
 		return
 	}
+	index, ok := gs.requirementIndexForEntity(id, false)
+	if !ok {
+		gs.World.Remove(id, "game.BuildingRequirementsComp")
+		return
+	}
 	component := BuildingRequirementsComp{Required: gs.requiredServices(id)}
 	for service := requirements.Service(0); service < 64; service++ {
-		counts := gs.requirementRegistrations.Counts(id, service)
+		counts := index.Counts(id, service)
 		if counts.InRange > 0 {
 			component.InRange.Add(service)
 		}
@@ -328,34 +371,54 @@ func (gs *GameState) requirementTargetEntity(id ecs.EntityID) bool {
 	return building.Type != core.Tree && building.Type != core.Field
 }
 
-func (gs *GameState) sameRequirementIsland(aID, bID ecs.EntityID) bool {
-	a, aOK := ecs.GetComponent[IslandComp](gs.World, aID)
-	b, bOK := ecs.GetComponent[IslandComp](gs.World, bID)
-	if aOK && bOK {
-		return a.IslandID == b.IslandID
+func (gs *GameState) requirementIndexForEntity(id ecs.EntityID, create bool) (*requirements.RegistrationIndex, bool) {
+	islandID, ok := gs.entityIslandID(id)
+	if !ok {
+		return nil, false
 	}
-	return true
+	if gs.requirementRegistrations == nil && create {
+		gs.requirementRegistrations = make(map[int]*requirements.RegistrationIndex)
+	}
+	index := gs.requirementRegistrations[islandID]
+	if index == nil && create {
+		index = requirements.NewRegistrationIndex()
+		gs.requirementRegistrations[islandID] = index
+	}
+	return index, index != nil
 }
 
 func (gs *GameState) rebuildRequirementRoadNetworks() {
-	gs.roadNetworks = make(map[mapgen.TileCoord]uint32, len(gs.roadIndex))
+	gs.roadNetworks = make(map[int]map[mapgen.TileCoord]uint32)
+	for _, islandID := range gs.islandScopeIDs() {
+		gs.rebuildRequirementRoadNetwork(islandID)
+	}
+}
+
+func (gs *GameState) rebuildRequirementRoadNetwork(islandID int) {
+	scope := gs.IslandScope(islandID)
+	networks := make(map[mapgen.TileCoord]uint32)
+	gs.roadNetworks[islandID] = networks
 	var networkID uint32
-	for start := range gs.roadIndex {
-		if gs.roadNetworks[start] != 0 {
+	for start, roadID := range gs.roadIndex[islandID] {
+		if !scope.Contains(roadID) || networks[start] != 0 {
 			continue
 		}
 		networkID++
-		gs.roadNetworks[start] = networkID
+		networks[start] = networkID
 		queue := []mapgen.TileCoord{start}
 		for len(queue) != 0 {
 			current := queue[0]
 			queue = queue[1:]
 			for _, neighbor := range roadNeighbors {
 				next := mapgen.TileCoord{X: current.X + neighbor.dx, Y: current.Y + neighbor.dy}
-				if gs.roadNetworks[next] != 0 || !gs.roadTilesConnected(current, next) {
+				if networks[next] != 0 || !gs.roadTilesConnected(current, next) {
 					continue
 				}
-				gs.roadNetworks[next] = networkID
+				nextRoadID := gs.roadIndex[islandID][next]
+				if !scope.Contains(nextRoadID) {
+					continue
+				}
+				networks[next] = networkID
 				queue = append(queue, next)
 			}
 		}
@@ -363,17 +426,25 @@ func (gs *GameState) rebuildRequirementRoadNetworks() {
 }
 
 func (gs *GameState) requirementBuildingsShareRoadNetwork(aID, bID ecs.EntityID) bool {
-	if len(gs.roadNetworks) == 0 {
+	if !gs.entitiesShareIsland(aID, bID) {
 		return false
 	}
-	networks := make(map[uint32]struct{})
+	islandID, ok := gs.entityIslandID(aID)
+	if !ok {
+		return false
+	}
+	networks := gs.roadNetworks[islandID]
+	if len(networks) == 0 {
+		return false
+	}
+	connectedNetworks := make(map[uint32]struct{})
 	for _, tile := range gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(aID)) {
-		if network := gs.roadNetworks[tile]; network != 0 {
-			networks[network] = struct{}{}
+		if network := networks[tile]; network != 0 {
+			connectedNetworks[network] = struct{}{}
 		}
 	}
 	for _, tile := range gs.roadTilesAdjacentToFootprint(gs.buildingFootprint(bID)) {
-		if _, ok := networks[gs.roadNetworks[tile]]; ok && gs.roadNetworks[tile] != 0 {
+		if _, connected := connectedNetworks[networks[tile]]; connected && networks[tile] != 0 {
 			return true
 		}
 	}

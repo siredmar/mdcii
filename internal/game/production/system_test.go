@@ -19,6 +19,7 @@ func TestSystemOrchestratesProducerQueriesAndFieldPhases(t *testing.T) {
 	fieldID := state.World.Spawn(
 		game.FieldComp{State: game.FieldInitial, MaxStage: 2, GrowthDuration: 1},
 		game.BuildingVisualComp{},
+		game.IslandComp{IslandID: 1},
 	)
 
 	New().Update(state, 1)

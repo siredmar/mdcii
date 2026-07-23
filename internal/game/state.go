@@ -51,20 +51,19 @@ type GameState struct {
 	animationTimerByBuilding map[core.BuildingType]AnimationTimerID
 	animationModeByBuilding  map[core.BuildingType]AnimationMode
 
-	// roadIndex maps a tile to the road entity occupying it, giving O(1)
-	// road lookups for HasRoad/roadEntityAt (the BFS pathfinder queries these
-	// per neighbor). Maintained in PlaceRoad/DeleteRoad and rebuilt after a
-	// load or import via RebuildRoadIndex.
-	roadIndex map[mapgen.TileCoord]ecs.EntityID
+	// roadIndex maps island then tile to its road entity, giving O(1) scoped
+	// lookups for pathfinding. Maintained in PlaceRoad/DeleteRoad and rebuilt
+	// after a load or import via RebuildRoadIndex.
+	roadIndex map[int]map[mapgen.TileCoord]ecs.EntityID
 
-	// buildingOccupancy maps every tile in a blocking building's footprint to
-	// the entities occupying it. It is maintained by building mutation paths
-	// and rebuilt after loading or importing entities directly.
-	buildingOccupancy *occupancy.Index
+	// buildingOccupancy maps island then tile to the blocking buildings whose
+	// footprints occupy it. It is maintained by building mutation paths and
+	// rebuilt after loading or importing entities directly.
+	buildingOccupancy map[int]*occupancy.Index
 
 	producerCollectorsDirty bool
-	cartDispatchCursor      int
-	lastCartServiceTarget   ecs.EntityID
+	cartDispatchCursor      map[int]int
+	lastCartServiceTarget   map[int]ecs.EntityID
 
 	// hubReach caches, per hub building, the set of road tiles reachable from
 	// that hub's footprint. Used to decide which producers a hub's carts can
@@ -73,8 +72,8 @@ type GameState struct {
 	hubReach map[ecs.EntityID]map[mapgen.TileCoord]bool
 
 	requirementCatalog       requirements.Catalog
-	requirementRegistrations *requirements.RegistrationIndex
-	roadNetworks             map[mapgen.TileCoord]uint32
+	requirementRegistrations map[int]*requirements.RegistrationIndex
+	roadNetworks             map[int]map[mapgen.TileCoord]uint32
 
 	fieldBackedTilesNormalized bool
 	fieldTargetIndexDirty      bool
@@ -117,12 +116,14 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 		BuildingVisuals:          DefaultBuildingVisualCatalog(),
 		FieldConfig:              DefaultFieldConfig(),
 		Islands:                  make(map[int]*IslandInfo),
-		roadIndex:                make(map[mapgen.TileCoord]ecs.EntityID),
-		requirementRegistrations: requirements.NewRegistrationIndex(),
-		roadNetworks:             make(map[mapgen.TileCoord]uint32),
-		buildingOccupancy:        occupancy.New(),
+		roadIndex:                make(map[int]map[mapgen.TileCoord]ecs.EntityID),
+		requirementRegistrations: make(map[int]*requirements.RegistrationIndex),
+		roadNetworks:             make(map[int]map[mapgen.TileCoord]uint32),
+		buildingOccupancy:        make(map[int]*occupancy.Index),
 		fieldTargetIndexDirty:    true,
 		producerCollectorsDirty:  true,
+		cartDispatchCursor:       make(map[int]int),
+		lastCartServiceTarget:    make(map[int]ecs.EntityID),
 	}
 
 	gs.IslandIDs = make([][]int, gameMap.Height)
@@ -216,17 +217,22 @@ func (gs *GameState) DetectIslands() {
 // Call after LoadGame or an original-save import, where roads are spawned
 // directly rather than through PlaceRoad.
 func (gs *GameState) RebuildRoadIndex() {
-	gs.invalidateHubReach()
-	gs.roadIndex = make(map[mapgen.TileCoord]ecs.EntityID)
-	for _, id := range ecs.Query2[PositionComp, RoadComp](gs.World) {
-		pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
-		if !ok {
-			continue
+	gs.RebuildIslandOwnership()
+	gs.invalidateHubReach(0)
+	gs.roadIndex = make(map[int]map[mapgen.TileCoord]ecs.EntityID)
+	for _, islandID := range gs.islandScopeIDs() {
+		index := make(map[mapgen.TileCoord]ecs.EntityID)
+		gs.roadIndex[islandID] = index
+		for _, id := range ecs.Query2In[PositionComp, RoadComp](gs.IslandScope(islandID)) {
+			pos, ok := ecs.GetComponent[PositionComp](gs.World, id)
+			if !ok {
+				continue
+			}
+			index[mapgen.TileCoord{X: pos.X, Y: pos.Y}] = id
 		}
-		gs.roadIndex[mapgen.TileCoord{X: pos.X, Y: pos.Y}] = id
 	}
 	gs.refreshAllRoadTopologies()
-	gs.roadNetworkChanged()
+	gs.roadNetworkChanged(0)
 }
 
 // IslandName returns the display name of the given island, or "" if unknown.

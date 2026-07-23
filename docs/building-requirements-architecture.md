@@ -270,6 +270,35 @@ repair after examining `haeuser.json`.
 
 ## Runtime ECS components
 
+### Island ownership and query scopes
+
+Island ownership is an ECS scope rather than a game-system-specific filter.
+`ecs.ScopeID` identifies a scope by kind and value; `IslandComp` exposes
+`ScopeID{Kind: "island", Value: IslandID}` through the generic
+`ecs.ScopeProvider` contract. The world maintains forward and reverse scope
+indexes when components are spawned, replaced, removed, or despawned.
+
+Systems use typed scoped queries such as `Query2In` and `Query3In` whenever an
+entity discovers or relates to another island-owned entity. This applies to
+building requirements, roads and pathfinding, marketplace logistics, field
+workers, cultivation targets, and building occupancy. Independent iteration,
+such as advancing animation or production state on every matching entity, may
+remain world-wide.
+
+Derived indexes are partitioned by island:
+
+- provider registrations;
+- road entities and connected road components;
+- building footprint occupancy;
+- cart dispatch fairness state.
+
+Placed entities receive `IslandComp` immediately. Bulk load and original-game
+import call `RebuildIslandOwnership` before rebuilding derived indexes. That
+migration assigns positioned entities from their map tile, carts from their
+owning hub, and field workers from their farm. This keeps old native saves
+compatible without allowing an unowned entity to leak into normal scoped
+queries.
+
 ### Target state
 
 ```go
@@ -575,8 +604,12 @@ Recommended migration:
 ## Package structure
 
 ```text
+internal/ecs/
+  scope.go                              generic scope IDs and query views
+  typed_query.go                        typed world and scoped query helpers
 internal/game/
   components.go                         ECS component data stays save-compatible
+  island_scope.go                       island scope IDs and ownership migration
   requirements.go                       GameState lifecycle and road integration
   building/
     requirements/                       contracts and neutral rule model

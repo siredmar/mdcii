@@ -333,9 +333,13 @@ func (gs *GameState) producerForCultivationAt(ownerType core.BuildingType, x, y 
 	if !gs.Map.InBounds(x, y) || !gs.Map.IsLand(x, y) || gs.buildingAt(x, y) != 0 {
 		return 0, false
 	}
+	islandID := gs.IslandIDAtTile(x, y)
+	if islandID <= 0 {
+		return 0, false
+	}
 	var best ecs.EntityID
 	bestDist := math.Inf(1)
-	for _, id := range ecs.Query3[PositionComp, BuildingComp, BuildRangeComp](gs.World) {
+	for _, id := range ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](gs.IslandScope(islandID)) {
 		bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
 		if !ok || bc.Type != ownerType {
 			continue
@@ -558,9 +562,11 @@ func buildingFootprint(position PositionComp, building BuildingComp) footprint.R
 // entity queries but do not prevent construction.
 func (gs *GameState) indexBuildingOccupancy(id ecs.EntityID) {
 	if gs.buildingOccupancy == nil {
-		gs.buildingOccupancy = occupancy.New()
+		gs.buildingOccupancy = make(map[int]*occupancy.Index)
 	}
-	gs.buildingOccupancy.Remove(id)
+	for _, index := range gs.buildingOccupancy {
+		index.Remove(id)
+	}
 	if _, nonBlocking := ecs.GetComponent[NonBlockingComp](gs.World, id); nonBlocking {
 		return
 	}
@@ -569,25 +575,33 @@ func (gs *GameState) indexBuildingOccupancy(id ecs.EntityID) {
 	if !hasPosition || !hasBuilding {
 		return
 	}
-	gs.buildingOccupancy.Add(id, buildingFootprint(*position, *building))
+	islandID, ok := gs.entityIslandID(id)
+	if !ok {
+		return
+	}
+	index := gs.buildingOccupancy[islandID]
+	if index == nil {
+		index = occupancy.New()
+		gs.buildingOccupancy[islandID] = index
+	}
+	index.Add(id, buildingFootprint(*position, *building))
 }
 
 func (gs *GameState) removeBuildingOccupancy(id ecs.EntityID) {
-	if gs.buildingOccupancy != nil {
-		gs.buildingOccupancy.Remove(id)
+	for _, index := range gs.buildingOccupancy {
+		index.Remove(id)
 	}
 }
 
 // RebuildBuildingOccupancy reconstructs the derived tile index after entities
 // have been loaded or imported directly into the ECS world.
 func (gs *GameState) RebuildBuildingOccupancy() {
-	if gs.buildingOccupancy == nil {
-		gs.buildingOccupancy = occupancy.New()
-	} else {
-		gs.buildingOccupancy.Reset()
-	}
-	for _, id := range ecs.Query2[PositionComp, BuildingComp](gs.World) {
-		gs.indexBuildingOccupancy(id)
+	gs.RebuildIslandOwnership()
+	gs.buildingOccupancy = make(map[int]*occupancy.Index)
+	for _, islandID := range gs.islandScopeIDs() {
+		for _, id := range ecs.Query2In[PositionComp, BuildingComp](gs.IslandScope(islandID)) {
+			gs.indexBuildingOccupancy(id)
+		}
 	}
 }
 
@@ -597,7 +611,11 @@ func (gs *GameState) buildingAt(x, y int) ecs.EntityID {
 	if gs.buildingOccupancy == nil {
 		gs.RebuildBuildingOccupancy()
 	}
-	return gs.buildingOccupancy.At(mapgen.TileCoord{X: x, Y: y})
+	index := gs.buildingOccupancy[gs.IslandIDAtTile(x, y)]
+	if index == nil {
+		return 0
+	}
+	return index.At(mapgen.TileCoord{X: x, Y: y})
 }
 
 // GetBuildingAtTile returns the building occupying tile (x, y), if any.
@@ -640,8 +658,9 @@ func (gs *GameState) spawnCarts(ownerID ecs.EntityID, n, x, y int) []ecs.EntityI
 		n = 0
 	}
 	ids := make([]ecs.EntityID, 0, n)
+	islandID, hasIsland := gs.entityIslandID(ownerID)
 	for i := 0; i < n; i++ {
-		cid := gs.World.Spawn(
+		components := []any{
 			WorldPosComp{X: float64(x), Y: float64(y)},
 			PositionComp{X: x, Y: y},
 			CartComp{
@@ -649,7 +668,11 @@ func (gs *GameState) spawnCarts(ownerID ecs.EntityID, n, x, y int) []ecs.EntityI
 				State:   CartIdle,
 				Speed:   2.0,
 			},
-		)
+		}
+		if hasIsland {
+			components = append(components, IslandComp{IslandID: islandID})
+		}
+		cid := gs.World.Spawn(components...)
 		ids = append(ids, cid)
 	}
 	return ids

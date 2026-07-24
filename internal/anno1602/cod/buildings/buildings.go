@@ -3,6 +3,7 @@ package buildings
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 
 	"github.com/siredmar/mdcii-engine/internal/anno1602/cod"
@@ -134,8 +135,12 @@ func (b *Buildings) GenerateBuildings() error {
 		if obj.Name == "HAUS" {
 			for _, o := range obj.Objects {
 				haus := b.GenerateBuilding(o)
+				if _, exists := b.Buildings[haus.Id]; exists {
+					log.Printf("warning: duplicate haeuser building ID %d; skipping later entry", haus.Id)
+					continue
+				}
 				b.Buildings[haus.Id] = haus
-				b.BuildingsVector = append(b.BuildingsVector, b.Buildings[haus.Id])
+				b.BuildingsVector = append(b.BuildingsVector, haus)
 			}
 		}
 	}

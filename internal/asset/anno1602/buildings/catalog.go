@@ -68,19 +68,22 @@ func catalogFromEntries(entries []*buildingscod.Building) (*buildingscod.Buildin
 		return nil, fmt.Errorf("haeuser catalog is empty")
 	}
 	byID := make(map[int]*buildingscod.Building, len(entries))
+	uniqueEntries := make([]*buildingscod.Building, 0, len(entries))
 	for index, building := range entries {
 		if building == nil {
 			return nil, fmt.Errorf("haeuser catalog entry %d is null", index)
 		}
 		if _, exists := byID[building.Id]; exists {
-			return nil, fmt.Errorf("duplicate haeuser building id %d", building.Id)
+			log.Printf("warning: duplicate haeuser building ID %d; skipping later entry", building.Id)
+			continue
 		}
 		byID[building.Id] = building
+		uniqueEntries = append(uniqueEntries, building)
 	}
 	return &buildingscod.Buildings{
 		IdOffset:        20000,
 		Buildings:       byID,
-		BuildingsVector: entries,
+		BuildingsVector: uniqueEntries,
 	}, nil
 }
 

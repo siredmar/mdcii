@@ -1,7 +1,9 @@
 package buildings
 
 import (
+	"bytes"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +12,31 @@ import (
 
 	buildingscod "github.com/siredmar/mdcii-engine/internal/anno1602/cod/buildings"
 )
+
+func TestCatalogFromEntriesSkipsDuplicateIDs(t *testing.T) {
+	var logs bytes.Buffer
+	previousLogOutput := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() {
+		log.SetOutput(previousLogOutput)
+	})
+
+	first := &buildingscod.Building{Id: 7, Gfx: 42}
+	duplicate := &buildingscod.Building{Id: 7, Gfx: 99}
+	catalog, err := catalogFromEntries([]*buildingscod.Building{first, duplicate})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(catalog.BuildingsVector) != 1 {
+		t.Fatalf("building count = %d, want 1", len(catalog.BuildingsVector))
+	}
+	if got := catalog.Buildings[7]; got != first {
+		t.Fatalf("building 7 = %+v, want first entry %+v", got, first)
+	}
+	if !strings.Contains(logs.String(), "warning: duplicate haeuser building ID 7; skipping later entry") {
+		t.Fatalf("log output = %q, want duplicate ID warning", logs.String())
+	}
+}
 
 func TestLoadGeneratesMissingCatalogOnce(t *testing.T) {
 	cachePath := filepath.Join(t.TempDir(), "assets", Filename)

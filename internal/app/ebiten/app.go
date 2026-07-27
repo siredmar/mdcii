@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"image/color"
+	"log"
 	"math"
 	"time"
 
@@ -20,6 +21,8 @@ import (
 	animations "github.com/siredmar/mdcii-engine/internal/asset/ebiten/animation"
 	gfx "github.com/siredmar/mdcii-engine/internal/asset/ebiten/sprite"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
+	"github.com/siredmar/mdcii-engine/internal/menu"
+	menuebiten "github.com/siredmar/mdcii-engine/internal/menu/ebiten"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	ebitenbackend "github.com/siredmar/mdcii-engine/internal/render/ebiten"
 	ebitenui "github.com/siredmar/mdcii-engine/internal/ui/ebiten"
@@ -317,9 +320,98 @@ func imageDimension(value float32) int {
 	return int(value + 0.5)
 }
 
+type launcher struct {
+	session      *appcore.Session
+	menuRenderer *menuebiten.Renderer
+	game         *gameViewport
+	uiBackend    *imguiebiten.EbitenBackend
+
+	outsideWidth  float64
+	outsideHeight float64
+	screenWidth   int
+	screenHeight  int
+}
+
+func newLauncher(session *appcore.Session, uiBackend *imguiebiten.EbitenBackend) (*launcher, error) {
+	l := &launcher{session: session, uiBackend: uiBackend}
+	if session.Mode() == appcore.SessionGame {
+		game, err := newGameViewport(session.Game(), uiBackend)
+		if err != nil {
+			return nil, err
+		}
+		l.game = game
+	} else {
+		l.menuRenderer = menuebiten.New(session.MenuAssets())
+	}
+	return l, nil
+}
+
+func (l *launcher) Update() error {
+	if l.game != nil {
+		return l.game.Update()
+	}
+	mouseX, mouseY := ebiten.CursorPosition()
+	action := l.session.MenuState().Update(l.screenWidth, l.screenHeight, menu.Input{
+		CursorX:         mouseX,
+		CursorY:         mouseY,
+		PrimaryDown:     ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft),
+		PrimaryPressed:  inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
+		PrimaryReleased: inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft),
+	})
+	exit, err := l.session.ApplyMenuAction(action)
+	if err != nil {
+		log.Printf("continue last game: %v", err)
+		return nil
+	}
+	if exit {
+		return ebiten.Termination
+	}
+	if l.session.Mode() != appcore.SessionGame {
+		return nil
+	}
+	game, err := newGameViewport(l.session.Game(), l.uiBackend)
+	if err != nil {
+		return err
+	}
+	l.game = game
+	if l.outsideWidth > 0 && l.outsideHeight > 0 {
+		l.game.LayoutF(l.outsideWidth, l.outsideHeight)
+	}
+	return l.game.Update()
+}
+
+func (l *launcher) Draw(screen *ebiten.Image) {
+	if l.game != nil {
+		l.game.Draw(screen)
+		return
+	}
+	l.menuRenderer.Draw(screen, l.session.MenuState())
+}
+
+func (l *launcher) Layout(outsideWidth, outsideHeight int) (int, int) {
+	width, height := l.LayoutF(float64(outsideWidth), float64(outsideHeight))
+	return int(width), int(height)
+}
+
+func (l *launcher) LayoutF(outsideWidth, outsideHeight float64) (float64, float64) {
+	l.outsideWidth = outsideWidth
+	l.outsideHeight = outsideHeight
+	if l.game != nil {
+		return l.game.LayoutF(outsideWidth, outsideHeight)
+	}
+	scale := ebiten.Monitor().DeviceScaleFactor()
+	if scale <= 0 {
+		scale = 1
+	}
+	width, height := outsideWidth*scale, outsideHeight*scale
+	l.screenWidth, l.screenHeight = int(width), int(height)
+	l.uiBackend.Layout(l.screenWidth, l.screenHeight)
+	return width, height
+}
+
 func Run(opts RunOptions) error {
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
-	application, err := appcore.New(opts)
+	session, err := appcore.NewSession(opts)
 	if err != nil {
 		return err
 	}
@@ -328,7 +420,7 @@ func Run(opts RunOptions) error {
 		return fmt.Errorf("create ImGui backend: %w", err)
 	}
 	uiBackend.CreateWindow("Isometric City Builder - Anno 1602 Style", appcore.DefaultScreenWidth, appcore.DefaultScreenHeight)
-	viewport, err := newGameViewport(application, uiBackend)
+	launcher, err := newLauncher(session, uiBackend)
 	if err != nil {
 		return err
 	}
@@ -337,7 +429,7 @@ func Run(opts RunOptions) error {
 		return err
 	}
 	defer stopCPUProfile()
-	return ebiten.RunGame(viewport)
+	return ebiten.RunGame(launcher)
 }
 
 var _ appcore.Renderer = (*frameRenderer)(nil)

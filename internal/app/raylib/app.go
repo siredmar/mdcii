@@ -4,6 +4,7 @@ package raylib
 
 import (
 	"fmt"
+	"log"
 	"time"
 
 	imguibackend "github.com/AllenDang/cimgui-go/backend"
@@ -13,6 +14,8 @@ import (
 
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
+	"github.com/siredmar/mdcii-engine/internal/menu"
+	menuraylib "github.com/siredmar/mdcii-engine/internal/menu/raylib"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	raylibbackend "github.com/siredmar/mdcii-engine/internal/render/raylib"
 	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
@@ -27,9 +30,11 @@ const (
 type Options = appcore.Options
 
 type adapter struct {
-	core    *appcore.App
-	backend *raylibbackend.Backend
-	ui      *raylibui.Renderer
+	session      *appcore.Session
+	menuRenderer *menuraylib.Renderer
+	core         *appcore.App
+	backend      *raylibbackend.Backend
+	ui           *raylibui.Renderer
 
 	imguiTexture           imgui.TextureRef
 	imguiViewport          imguiview.State
@@ -48,14 +53,15 @@ type adapter struct {
 // Run owns the Raylib/ImGui lifecycle and delegates all application behavior
 // to the renderer-neutral parent package.
 func Run(opts Options) error {
-	coreApp, err := appcore.New(opts)
+	session, err := appcore.NewSession(opts)
 	if err != nil {
 		return err
 	}
-	runtime := &adapter{
-		core:    coreApp,
-		backend: raylibbackend.New(coreApp.Atlas()),
-		ui:      raylibui.New(),
+	runtime := &adapter{session: session}
+	if session.Mode() == appcore.SessionGame {
+		runtime.startGame()
+	} else {
+		runtime.menuRenderer = menuraylib.New(session.MenuAssets())
 	}
 
 	uiBackend := imguiraylib.NewRaylibBackend()
@@ -77,25 +83,45 @@ func Run(opts Options) error {
 	uiBackend.CreateWindow("mdcii-raylib", screenW, screenH)
 	uiBackend.SetExitKey(rl.KeyNull)
 	uiBackend.SetAfterCreateContextHook(func() {
-		runtime.ensureRenderTexture(uiBackend)
-		runtime.ensureMinimapTexture(uiBackend)
+		if runtime.core == nil {
+			runtime.menuRenderer.EnsureTextures()
+		} else {
+			runtime.ensureRenderTexture(uiBackend)
+			runtime.ensureMinimapTexture(uiBackend)
+		}
 	})
 	uiBackend.SetBeforeDestroyContextHook(func() {
 		runtime.releaseGraphicsResources(uiBackend)
 	})
 	uiBackend.SetBeforeImGuiRenderHook(func() {
-		runtime.renderGame(uiBackend)
+		if runtime.core != nil {
+			runtime.renderGame(uiBackend)
+		}
+	})
+	uiBackend.SetAfterRenderHook(func() {
+		if runtime.core != nil {
+			return
+		}
+		width, height := currentScreenSize()
+		runtime.menuRenderer.Draw(runtime.session.MenuState(), width, height)
 	})
 
 	last := time.Now()
 	uiBackend.SetBeforeRenderHook(func() {
-		runtime.ensureRenderTexture(uiBackend)
 		now := time.Now()
 		delta := now.Sub(last).Seconds()
 		last = now
+		if runtime.core == nil {
+			runtime.updateMenu(uiBackend)
+			return
+		}
+		runtime.ensureRenderTexture(uiBackend)
 		runtime.core.Update(delta, runtime.pollInput())
 	})
 	uiBackend.Run(func() {
+		if runtime.core == nil {
+			return
+		}
 		state := imguiview.Draw(imguiview.Frame{
 			Texture:         runtime.imguiTexture,
 			MinimapTexture:  runtime.minimapImguiTexture,
@@ -119,6 +145,46 @@ func Run(opts Options) error {
 		runtime.imguiViewport = state
 	})
 	return nil
+}
+
+func (a *adapter) startGame() {
+	if a == nil || a.session == nil || a.session.Game() == nil || a.core != nil {
+		return
+	}
+	a.core = a.session.Game()
+	a.backend = raylibbackend.New(a.core.Atlas())
+	a.ui = raylibui.New()
+}
+
+func (a *adapter) updateMenu(uiBackend *imguiraylib.RaylibBackend) {
+	if a == nil || a.session == nil || a.session.MenuState() == nil {
+		return
+	}
+	mouse := rl.GetMousePosition()
+	width, height := currentScreenSize()
+	action := a.session.MenuState().Update(width, height, menu.Input{
+		CursorX:         int(mouse.X),
+		CursorY:         int(mouse.Y),
+		PrimaryDown:     rl.IsMouseButtonDown(rl.MouseButtonLeft),
+		PrimaryPressed:  rl.IsMouseButtonPressed(rl.MouseButtonLeft),
+		PrimaryReleased: rl.IsMouseButtonReleased(rl.MouseButtonLeft),
+	})
+	exit, err := a.session.ApplyMenuAction(action)
+	if err != nil {
+		log.Printf("continue last game: %v", err)
+		return
+	}
+	if exit {
+		uiBackend.SetShouldClose(true)
+		return
+	}
+	if a.session.Mode() != appcore.SessionGame {
+		return
+	}
+	a.menuRenderer.Unload()
+	a.startGame()
+	a.ensureRenderTexture(uiBackend)
+	a.ensureMinimapTexture(uiBackend)
 }
 
 func (a *adapter) pollInput() appcore.Input {
@@ -278,6 +344,9 @@ func translateInput(native nativeInput, viewport imguiview.State, renderWidth, r
 }
 
 func (a *adapter) renderGame(uiBackend *imguiraylib.RaylibBackend) {
+	if a == nil || a.core == nil || a.backend == nil || a.ui == nil {
+		return
+	}
 	a.ensureRenderTexture(uiBackend)
 	if a.renderTexture.Texture.Width <= 0 || a.renderTexture.Texture.Height <= 0 {
 		return
@@ -288,6 +357,9 @@ func (a *adapter) renderGame(uiBackend *imguiraylib.RaylibBackend) {
 // Render implements app.Renderer using Raylib's concrete render and UI
 // backends. The parent has already built scene, overlay, and immediate UI data.
 func (a *adapter) Render(frame appcore.Frame) error {
+	if a == nil || a.backend == nil || a.ui == nil {
+		return nil
+	}
 	rl.BeginTextureMode(a.renderTexture)
 	rl.DisableDepthTest()
 	rl.DisableBackfaceCulling()
@@ -306,6 +378,9 @@ func (a *adapter) Render(frame appcore.Frame) error {
 }
 
 func (a *adapter) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {
+	if a == nil || a.core == nil {
+		return
+	}
 	windowWidth, windowHeight := currentScreenSize()
 	deviceScale := currentDeviceScale()
 	width, height := shellRenderSize(windowWidth, windowHeight, deviceScale)
@@ -333,6 +408,9 @@ func (a *adapter) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {
 }
 
 func (a *adapter) ensureMinimapTexture(uiBackend *imguiraylib.RaylibBackend) {
+	if a == nil || a.core == nil {
+		return
+	}
 	minimap := a.core.Minimap()
 	if rl.IsTextureValid(a.minimapTexture) || minimap == nil || minimap.Width <= 0 || minimap.Height <= 0 {
 		if rl.IsTextureValid(a.minimapTexture) && !a.hasMinimapImguiTexture {
@@ -354,6 +432,9 @@ func (a *adapter) ensureMinimapTexture(uiBackend *imguiraylib.RaylibBackend) {
 }
 
 func (a *adapter) releaseGraphicsResources(uiBackend *imguiraylib.RaylibBackend) {
+	if a.menuRenderer != nil {
+		a.menuRenderer.Unload()
+	}
 	if a.renderTexture.Texture.Width > 0 {
 		uiBackend.DeleteTexture(a.imguiTexture)
 		rl.UnloadRenderTexture(a.renderTexture)
@@ -369,7 +450,9 @@ func (a *adapter) releaseGraphicsResources(uiBackend *imguiraylib.RaylibBackend)
 		rl.UnloadTexture(a.minimapTexture)
 		a.minimapTexture = rl.Texture2D{}
 	}
-	a.backend.Unload()
+	if a.backend != nil {
+		a.backend.Unload()
+	}
 }
 
 func (a *adapter) renderSize() (int, int) {

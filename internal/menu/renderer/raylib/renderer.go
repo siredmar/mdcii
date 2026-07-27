@@ -9,6 +9,7 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	"github.com/siredmar/mdcii-engine/internal/menu"
+	menurenderer "github.com/siredmar/mdcii-engine/internal/menu/renderer"
 )
 
 type Renderer struct {
@@ -63,7 +64,8 @@ func (r *Renderer) Draw(state *menu.State, windowWidth, windowHeight int) {
 	rl.DisableBackfaceCulling()
 	rl.BeginBlendMode(rl.BlendAlpha)
 	rl.ClearBackground(rl.Black)
-	for _, element := range state.View(windowWidth, windowHeight) {
+	frame := menurenderer.BuildFrame(state, windowWidth, windowHeight)
+	for _, element := range frame.Elements {
 		texture, ok := r.textures[element.GFX]
 		if !ok || !rl.IsTextureValid(texture) {
 			continue

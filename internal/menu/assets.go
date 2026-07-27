@@ -12,43 +12,9 @@ import (
 	annofs "github.com/siredmar/mdcii-engine/internal/anno1602/fs"
 	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/bsh"
 	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/palette"
-)
-
-const (
-	MainShipID         = 101
-	MainSinglePlayerID = 2
-	MainMultiplayerID  = 3
-	MainCreditsID      = 4
-	MainIntroID        = 5
-	MainExitID         = 6
-
-	SingleTableID      = 1001
-	SingleNewGameID    = 1002
-	SingleLoadGameID   = 1003
-	SingleContinueID   = 1004
-	SingleMainMenuID   = 1005
-	SingleScrollUpID   = 1011
-	SingleScrollDownID = 1012
-)
-
-var (
-	mainGadgetIDs = []int{
-		MainShipID,
-		MainSinglePlayerID,
-		MainMultiplayerID,
-		MainCreditsID,
-		MainIntroID,
-		MainExitID,
-	}
-	singlePlayerGadgetIDs = []int{
-		SingleTableID,
-		SingleNewGameID,
-		SingleLoadGameID,
-		SingleContinueID,
-		SingleMainMenuID,
-		SingleScrollUpID,
-		SingleScrollDownID,
-	}
+	"github.com/siredmar/mdcii-engine/internal/menu/screens"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
 
 type Gadget struct {
@@ -101,15 +67,11 @@ func LoadAssets(originalGameDir string) (*Assets, error) {
 		Images:  make(map[int]image.Image),
 		Gadgets: make(map[int]Gadget),
 	}
-	for _, id := range mainGadgetIDs {
-		if err := assets.addGadget(base, id); err != nil {
-			return nil, fmt.Errorf("main menu gadget %d: %w", id, err)
-		}
+	if err := assets.addScreenGadgets(base, mainmenu.New(singleplayer.ID)); err != nil {
+		return nil, fmt.Errorf("main menu: %w", err)
 	}
-	for _, id := range singlePlayerGadgetIDs {
-		if err := assets.addGadget(host, id); err != nil {
-			return nil, fmt.Errorf("single-player gadget %d: %w", id, err)
-		}
+	if err := assets.addScreenGadgets(host, singleplayer.New("", mainmenu.ID)); err != nil {
+		return nil, fmt.Errorf("single-player menu: %w", err)
 	}
 
 	indices := map[int]struct{}{0: {}}
@@ -134,6 +96,15 @@ func LoadAssets(originalGameDir string) (*Assets, error) {
 		assets.LastGamePath = lastGamePath
 	}
 	return assets, nil
+}
+
+func (a *Assets) addScreenGadgets(source *basegad.Basegad, definition screens.Definition) error {
+	for _, element := range definition.Elements {
+		if err := a.addGadget(source, element.GadgetID); err != nil {
+			return fmt.Errorf("gadget %d: %w", element.GadgetID, err)
+		}
+	}
+	return nil
 }
 
 func loadGadgets(resolver *annofs.Resolver, path string) (*basegad.Basegad, error) {

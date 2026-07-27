@@ -1,17 +1,10 @@
 package menu
 
-type ActionKind uint8
-
-const (
-	ActionNone ActionKind = iota
-	ActionExit
-	ActionContinueLastGame
+import (
+	"github.com/siredmar/mdcii-engine/internal/menu/screens"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
-
-type Action struct {
-	Kind ActionKind
-	Path string
-}
 
 type Input struct {
 	CursorX         int
@@ -23,18 +16,18 @@ type Input struct {
 
 type State struct {
 	assets      *Assets
-	screen      Screen
+	screen      screens.Definition
 	hoveredID   int
 	pressedID   int
 	primaryDown bool
 }
 
 func NewState(assets *Assets) *State {
-	return &State{assets: assets, screen: ScreenMain}
+	return &State{assets: assets, screen: mainmenu.New(singleplayer.ID)}
 }
 
-func (s *State) Screen() Screen {
-	return s.screen
+func (s *State) Screen() screens.ID {
+	return s.screen.ID
 }
 
 func (s *State) HoveredID() int {
@@ -54,18 +47,17 @@ func (s *State) View(windowWidth, windowHeight int) []Element {
 		GFX:    0,
 		Bounds: Rect{X: origin.X, Y: origin.Y, Width: CanvasWidth, Height: CanvasHeight},
 	}}
-	for _, id := range s.elementIDs() {
-		gadget, ok := s.assets.Gadgets[id]
+	for _, screenElement := range s.screen.Elements {
+		gadget, ok := s.assets.Gadgets[screenElement.GadgetID]
 		if !ok {
 			continue
 		}
 		gfx := gadget.GFX
-		button := s.isButton(id)
-		if button && id == s.pressedID && s.primaryDown {
+		if screenElement.Button && screenElement.GadgetID == s.pressedID && s.primaryDown {
 			gfx += gadget.PressOff
 		}
 		elements = append(elements, Element{
-			GadgetID: id,
+			GadgetID: screenElement.GadgetID,
 			GFX:      gfx,
 			Bounds: Rect{
 				X:      origin.X + gadget.Position.X,
@@ -73,15 +65,15 @@ func (s *State) View(windowWidth, windowHeight int) []Element {
 				Width:  gadget.Width,
 				Height: gadget.Height,
 			},
-			Button: button,
+			Button: screenElement.Button,
 		})
 	}
 	return elements
 }
 
-func (s *State) Update(windowWidth, windowHeight int, input Input) Action {
+func (s *State) Update(windowWidth, windowHeight int, input Input) screens.Command {
 	if s == nil {
-		return Action{}
+		return nil
 	}
 	s.primaryDown = input.PrimaryDown
 	s.hoveredID = 0
@@ -98,54 +90,33 @@ func (s *State) Update(windowWidth, windowHeight int, input Input) Action {
 		if !input.PrimaryDown && !input.PrimaryPressed {
 			s.pressedID = 0
 		}
-		return Action{}
+		return nil
 	}
 
 	pressedID := s.pressedID
 	s.pressedID = 0
 	s.primaryDown = false
 	if pressedID == 0 || pressedID != s.hoveredID {
-		return Action{}
+		return nil
 	}
-	return s.activate(pressedID)
+	element, ok := s.screen.FindElement(pressedID)
+	if !ok || element.OnClick == nil {
+		return nil
+	}
+	command := element.OnClick()
+	navigation, ok := command.(screens.Navigate)
+	if !ok {
+		return command
+	}
+	s.openScreen(navigation.Target)
+	return nil
 }
 
-func (s *State) activate(id int) Action {
-	switch s.screen {
-	case ScreenMain:
-		switch id {
-		case MainSinglePlayerID:
-			s.screen = ScreenSinglePlayer
-		case MainExitID:
-			return Action{Kind: ActionExit}
-		}
-	case ScreenSinglePlayer:
-		switch id {
-		case SingleMainMenuID:
-			s.screen = ScreenMain
-		case SingleContinueID:
-			if s.assets != nil && s.assets.LastGamePath != "" {
-				return Action{Kind: ActionContinueLastGame, Path: s.assets.LastGamePath}
-			}
-		}
-	}
-	return Action{}
-}
-
-func (s *State) elementIDs() []int {
-	if s.screen == ScreenSinglePlayer {
-		return singlePlayerGadgetIDs
-	}
-	return mainGadgetIDs
-}
-
-func (s *State) isButton(id int) bool {
-	switch s.screen {
-	case ScreenMain:
-		return id != MainShipID
-	case ScreenSinglePlayer:
-		return id != SingleTableID
-	default:
-		return false
+func (s *State) openScreen(id screens.ID) {
+	switch id {
+	case mainmenu.ID:
+		s.screen = mainmenu.New(singleplayer.ID)
+	case singleplayer.ID:
+		s.screen = singleplayer.New(s.assets.LastGamePath, mainmenu.ID)
 	}
 }

@@ -3,6 +3,9 @@ package menu
 import (
 	"os"
 	"testing"
+
+	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
 
 func TestLoadInstalledMenuAssets(t *testing.T) {
@@ -21,19 +24,19 @@ func TestLoadInstalledMenuAssets(t *testing.T) {
 		gfx, pressOff int
 		x, y          int
 	}{
-		MainShipID:         {gfx: 12, x: 500, y: 359},
-		MainSinglePlayerID: {gfx: 2, pressOff: 5, x: 113, y: 382},
-		MainMultiplayerID:  {gfx: 3, pressOff: 5, x: 113, y: 434},
-		MainCreditsID:      {gfx: 4, pressOff: 5, x: 113, y: 488},
-		MainIntroID:        {gfx: 5, pressOff: 5, x: 113, y: 540},
-		MainExitID:         {gfx: 6, pressOff: 5, x: 113, y: 597},
-		SingleTableID:      {gfx: 1, x: 500, y: 359},
-		SingleNewGameID:    {gfx: 13, pressOff: 4, x: 120, y: 370},
-		SingleLoadGameID:   {gfx: 14, pressOff: 4, x: 120, y: 422},
-		SingleContinueID:   {gfx: 15, pressOff: 4, x: 120, y: 478},
-		SingleMainMenuID:   {gfx: 16, pressOff: 4, x: 120, y: 565},
-		SingleScrollUpID:   {gfx: 40, pressOff: 2, x: 956, y: 600},
-		SingleScrollDownID: {gfx: 41, pressOff: 2, x: 956, y: 670},
+		mainmenu.ShipID:           {gfx: 12, x: 500, y: 359},
+		mainmenu.SinglePlayerID:   {gfx: 2, pressOff: 5, x: 113, y: 382},
+		mainmenu.MultiplayerID:    {gfx: 3, pressOff: 5, x: 113, y: 434},
+		mainmenu.CreditsID:        {gfx: 4, pressOff: 5, x: 113, y: 488},
+		mainmenu.IntroID:          {gfx: 5, pressOff: 5, x: 113, y: 540},
+		mainmenu.ExitID:           {gfx: 6, pressOff: 5, x: 113, y: 597},
+		singleplayer.TableID:      {gfx: 1, x: 500, y: 359},
+		singleplayer.NewGameID:    {gfx: 13, pressOff: 4, x: 120, y: 370},
+		singleplayer.LoadGameID:   {gfx: 14, pressOff: 4, x: 120, y: 422},
+		singleplayer.ContinueID:   {gfx: 15, pressOff: 4, x: 120, y: 478},
+		singleplayer.MainMenuID:   {gfx: 16, pressOff: 4, x: 120, y: 565},
+		singleplayer.ScrollUpID:   {gfx: 40, pressOff: 2, x: 956, y: 600},
+		singleplayer.ScrollDownID: {gfx: 41, pressOff: 2, x: 956, y: 670},
 	}
 	for id, want := range expected {
 		gadget, ok := assets.Gadgets[id]

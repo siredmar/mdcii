@@ -22,7 +22,7 @@ import (
 	gfx "github.com/siredmar/mdcii-engine/internal/asset/ebiten/sprite"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	"github.com/siredmar/mdcii-engine/internal/menu"
-	menuebiten "github.com/siredmar/mdcii-engine/internal/menu/ebiten"
+	menuebiten "github.com/siredmar/mdcii-engine/internal/menu/renderer/ebiten"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	ebitenbackend "github.com/siredmar/mdcii-engine/internal/render/ebiten"
 	ebitenui "github.com/siredmar/mdcii-engine/internal/ui/ebiten"
@@ -351,14 +351,14 @@ func (l *launcher) Update() error {
 		return l.game.Update()
 	}
 	mouseX, mouseY := ebiten.CursorPosition()
-	action := l.session.MenuState().Update(l.screenWidth, l.screenHeight, menu.Input{
+	command := l.session.MenuState().Update(l.screenWidth, l.screenHeight, menu.Input{
 		CursorX:         mouseX,
 		CursorY:         mouseY,
 		PrimaryDown:     ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft),
 		PrimaryPressed:  inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
 		PrimaryReleased: inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft),
 	})
-	exit, err := l.session.ApplyMenuAction(action)
+	exit, err := l.session.ApplyMenuCommand(command)
 	if err != nil {
 		log.Printf("continue last game: %v", err)
 		return nil

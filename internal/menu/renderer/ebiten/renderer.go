@@ -8,6 +8,7 @@ import (
 	engine "github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/siredmar/mdcii-engine/internal/menu"
+	menurenderer "github.com/siredmar/mdcii-engine/internal/menu/renderer"
 )
 
 type Renderer struct {
@@ -33,7 +34,8 @@ func (r *Renderer) Draw(target *engine.Image, state *menu.State) {
 	}
 	target.Fill(color.Black)
 	width, height := target.Size()
-	for _, element := range state.View(width, height) {
+	frame := menurenderer.BuildFrame(state, width, height)
+	for _, element := range frame.Elements {
 		img := r.images[element.GFX]
 		if img == nil {
 			continue

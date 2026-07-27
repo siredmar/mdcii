@@ -5,13 +5,6 @@ const (
 	CanvasHeight = 768
 )
 
-type Screen uint8
-
-const (
-	ScreenMain Screen = iota
-	ScreenSinglePlayer
-)
-
 type Point struct {
 	X int
 	Y int

@@ -5,6 +5,8 @@ import (
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/menu"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
 
 func TestMenuSessionContinuesWithSelectedLastGame(t *testing.T) {
@@ -15,9 +17,9 @@ func TestMenuSessionContinuesWithSelectedLastGame(t *testing.T) {
 		return wantGame, nil
 	})
 
-	exit, err := session.ApplyMenuAction(menu.Action{Kind: menu.ActionContinueLastGame, Path: "/game/SAVEGAME/lastgame.gam"})
+	exit, err := session.ApplyMenuCommand(singleplayer.OpenGame{Path: "/game/SAVEGAME/lastgame.gam"})
 	if err != nil || exit {
-		t.Fatalf("ApplyMenuAction() = exit %v, err %v", exit, err)
+		t.Fatalf("ApplyMenuCommand() = exit %v, err %v", exit, err)
 	}
 	if session.Mode() != SessionGame || session.Game() != wantGame {
 		t.Fatalf("session did not enter game mode")
@@ -32,7 +34,7 @@ func TestMenuSessionKeepsMenuWhenContinueFails(t *testing.T) {
 	session := newMenuSession(Options{}, &menu.Assets{}, func(Options) (*App, error) {
 		return nil, wantErr
 	})
-	_, err := session.ApplyMenuAction(menu.Action{Kind: menu.ActionContinueLastGame, Path: "lastgame.gam"})
+	_, err := session.ApplyMenuCommand(singleplayer.OpenGame{Path: "lastgame.gam"})
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("error = %v, want %v", err, wantErr)
 	}
@@ -41,13 +43,13 @@ func TestMenuSessionKeepsMenuWhenContinueFails(t *testing.T) {
 	}
 }
 
-func TestMenuSessionExitAction(t *testing.T) {
+func TestMenuSessionQuitCommand(t *testing.T) {
 	session := newMenuSession(Options{}, &menu.Assets{}, func(Options) (*App, error) {
 		t.Fatal("game factory called")
 		return nil, nil
 	})
-	exit, err := session.ApplyMenuAction(menu.Action{Kind: menu.ActionExit})
+	exit, err := session.ApplyMenuCommand(mainmenu.Quit{})
 	if err != nil || !exit {
-		t.Fatalf("ApplyMenuAction() = exit %v, err %v", exit, err)
+		t.Fatalf("ApplyMenuCommand() = exit %v, err %v", exit, err)
 	}
 }

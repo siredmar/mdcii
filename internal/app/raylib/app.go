@@ -15,7 +15,7 @@ import (
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	"github.com/siredmar/mdcii-engine/internal/menu"
-	menuraylib "github.com/siredmar/mdcii-engine/internal/menu/raylib"
+	menuraylib "github.com/siredmar/mdcii-engine/internal/menu/renderer/raylib"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	raylibbackend "github.com/siredmar/mdcii-engine/internal/render/raylib"
 	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
@@ -162,14 +162,14 @@ func (a *adapter) updateMenu(uiBackend *imguiraylib.RaylibBackend) {
 	}
 	mouse := rl.GetMousePosition()
 	width, height := currentScreenSize()
-	action := a.session.MenuState().Update(width, height, menu.Input{
+	command := a.session.MenuState().Update(width, height, menu.Input{
 		CursorX:         int(mouse.X),
 		CursorY:         int(mouse.Y),
 		PrimaryDown:     rl.IsMouseButtonDown(rl.MouseButtonLeft),
 		PrimaryPressed:  rl.IsMouseButtonPressed(rl.MouseButtonLeft),
 		PrimaryReleased: rl.IsMouseButtonReleased(rl.MouseButtonLeft),
 	})
-	exit, err := a.session.ApplyMenuAction(action)
+	exit, err := a.session.ApplyMenuCommand(command)
 	if err != nil {
 		log.Printf("continue last game: %v", err)
 		return

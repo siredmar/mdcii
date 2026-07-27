@@ -1,6 +1,11 @@
 package app
 
-import "github.com/siredmar/mdcii-engine/internal/menu"
+import (
+	"github.com/siredmar/mdcii-engine/internal/menu"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
+)
 
 type SessionMode uint8
 
@@ -63,16 +68,16 @@ func (s *Session) Game() *App {
 	return s.game
 }
 
-func (s *Session) ApplyMenuAction(action menu.Action) (exit bool, err error) {
+func (s *Session) ApplyMenuCommand(command screens.Command) (exit bool, err error) {
 	if s == nil || s.mode != SessionMenu {
 		return false, nil
 	}
-	switch action.Kind {
-	case menu.ActionExit:
+	switch command := command.(type) {
+	case mainmenu.Quit:
 		return true, nil
-	case menu.ActionContinueLastGame:
+	case singleplayer.OpenGame:
 		opts := s.opts
-		opts.OriginalSave = action.Path
+		opts.OriginalSave = command.Path
 		game, loadErr := s.newApp(opts)
 		if loadErr != nil {
 			return false, loadErr

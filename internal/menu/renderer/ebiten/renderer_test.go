@@ -10,6 +10,7 @@ import (
 	engine "github.com/hajimehoshi/ebiten/v2"
 
 	"github.com/siredmar/mdcii-engine/internal/menu"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
 )
 
 func TestRendererKeepsSourceTextureSizes(t *testing.T) {
@@ -20,8 +21,8 @@ func TestRendererKeepsSourceTextureSizes(t *testing.T) {
 	assets := &menu.Assets{
 		Images: map[int]image.Image{0: background, 2: button},
 		Gadgets: map[int]menu.Gadget{
-			menu.MainSinglePlayerID: {
-				ID: menu.MainSinglePlayerID, GFX: 2,
+			mainmenu.SinglePlayerID: {
+				ID: mainmenu.SinglePlayerID, GFX: 2,
 				Position: menu.Point{X: 113, Y: 382}, Width: 2, Height: 3,
 			},
 		},

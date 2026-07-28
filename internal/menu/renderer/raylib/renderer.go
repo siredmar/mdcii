@@ -8,18 +8,30 @@ import (
 
 	rl "github.com/gen2brain/raylib-go/raylib"
 
+	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/zei"
 	"github.com/siredmar/mdcii-engine/internal/menu"
 	menurenderer "github.com/siredmar/mdcii-engine/internal/menu/renderer"
 )
 
 type Renderer struct {
-	assets   *menu.Assets
-	textures map[int]rl.Texture2D
-	uploaded bool
+	assets       *menu.Assets
+	font         *zei.Font
+	textures     map[int]rl.Texture2D
+	textTextures map[textKey]rl.Texture2D
+	uploaded     bool
+}
+
+type textKey struct {
+	Value string
+	Color color.RGBA
 }
 
 func New(assets *menu.Assets) *Renderer {
-	return &Renderer{assets: assets}
+	renderer := &Renderer{assets: assets}
+	if assets != nil {
+		renderer.font = assets.Font
+	}
+	return renderer
 }
 
 func (r *Renderer) EnsureTextures() {
@@ -27,22 +39,14 @@ func (r *Renderer) EnsureTextures() {
 		return
 	}
 	r.textures = make(map[int]rl.Texture2D, len(r.assets.Images))
+	r.textTextures = make(map[textKey]rl.Texture2D)
 	for index, source := range r.assets.Images {
 		if source == nil {
 			continue
 		}
-		bounds := source.Bounds()
-		pixels := rgbaPixels(source)
-		generated := rl.GenImageColor(bounds.Dx(), bounds.Dy(), rl.Blank)
-		texture := rl.LoadTextureFromImage(generated)
-		rl.UnloadImage(generated)
-		if !rl.IsTextureValid(texture) {
-			continue
+		if texture, ok := uploadTexture(source); ok {
+			r.textures[index] = texture
 		}
-		rl.UpdateTexture(texture, pixels)
-		rl.SetTextureFilter(texture, rl.FilterPoint)
-		rl.SetTextureWrap(texture, rl.WrapClamp)
-		r.textures[index] = texture
 	}
 	r.uploaded = true
 }
@@ -72,6 +76,17 @@ func (r *Renderer) Draw(state *menu.State, windowWidth, windowHeight int) {
 		}
 		rl.DrawTexture(texture, int32(element.Bounds.X), int32(element.Bounds.Y), rl.White)
 	}
+	for _, text := range frame.Texts {
+		if r.font != nil {
+			texture, ok := r.textTexture(text.Value, text.Color)
+			if ok {
+				rl.DrawTexture(texture, int32(text.X), int32(text.Y), rl.White)
+			}
+			continue
+		}
+		clr := rl.Color{R: text.Color.R, G: text.Color.G, B: text.Color.B, A: text.Color.A}
+		rl.DrawText(text.Value, int32(text.X), int32(text.Y), int32(text.Size), clr)
+	}
 	rl.DrawRenderBatchActive()
 	rl.EndBlendMode()
 	rl.EnableBackfaceCulling()
@@ -91,8 +106,41 @@ func (r *Renderer) Unload() {
 			rl.UnloadTexture(texture)
 		}
 	}
+	for _, texture := range r.textTextures {
+		if rl.IsTextureValid(texture) {
+			rl.UnloadTexture(texture)
+		}
+	}
 	r.textures = nil
+	r.textTextures = nil
 	r.uploaded = false
+}
+
+func (r *Renderer) textTexture(value string, clr color.RGBA) (rl.Texture2D, bool) {
+	key := textKey{Value: value, Color: clr}
+	if texture, ok := r.textTextures[key]; ok {
+		return texture, true
+	}
+	texture, ok := uploadTexture(r.font.Render(value, clr, color.RGBA{A: 180}))
+	if ok {
+		r.textTextures[key] = texture
+	}
+	return texture, ok
+}
+
+func uploadTexture(source image.Image) (rl.Texture2D, bool) {
+	bounds := source.Bounds()
+	pixels := rgbaPixels(source)
+	generated := rl.GenImageColor(bounds.Dx(), bounds.Dy(), rl.Blank)
+	texture := rl.LoadTextureFromImage(generated)
+	rl.UnloadImage(generated)
+	if !rl.IsTextureValid(texture) {
+		return rl.Texture2D{}, false
+	}
+	rl.UpdateTexture(texture, pixels)
+	rl.SetTextureFilter(texture, rl.FilterPoint)
+	rl.SetTextureWrap(texture, rl.WrapClamp)
+	return texture, true
 }
 
 func rgbaPixels(source image.Image) []color.RGBA {

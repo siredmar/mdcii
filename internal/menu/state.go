@@ -1,8 +1,13 @@
 package menu
 
 import (
+	"image/color"
+
+	"github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens"
 	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenariodetail"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenarios"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
 
@@ -15,15 +20,35 @@ type Input struct {
 }
 
 type State struct {
-	assets      *Assets
-	screen      screens.Definition
-	hoveredID   int
-	pressedID   int
-	primaryDown bool
+	assets         *Assets
+	catalogue      []scenario.Scenario
+	screen         screens.Definition
+	hoveredID      int
+	pressedID      int
+	primaryDown    bool
+	scenarioOffset int
 }
 
-func NewState(assets *Assets) *State {
-	return &State{assets: assets, screen: mainmenu.New(singleplayer.ID)}
+func NewState(assets *Assets, catalogue []scenario.Scenario) *State {
+	return &State{assets: assets, catalogue: catalogue, screen: mainmenu.New(singleplayer.ID)}
+}
+
+func (s *State) Texts(windowWidth, windowHeight int) []screens.Text {
+	if s == nil {
+		return nil
+	}
+	origin := Origin(windowWidth, windowHeight)
+	texts := make([]screens.Text, len(s.screen.Texts))
+	for index, source := range s.screen.Texts {
+		text := source
+		text.X += origin.X
+		text.Y += origin.Y
+		if text.ID != 0 && text.ID == s.hoveredID && text.HoverColor != (color.RGBA{}) {
+			text.Color = text.HoverColor
+		}
+		texts[index] = text
+	}
+	return texts
 }
 
 func (s *State) Screen() screens.ID {
@@ -52,7 +77,7 @@ func (s *State) View(windowWidth, windowHeight int) []Element {
 		if !ok {
 			continue
 		}
-		gfx := gadget.GFX
+		gfx := gadget.GFX + screenElement.GFXOffset
 		if screenElement.Button && screenElement.GadgetID == s.pressedID && s.primaryDown {
 			gfx += gadget.PressOff
 		}
@@ -83,6 +108,19 @@ func (s *State) Update(windowWidth, windowHeight int, input Input) screens.Comma
 			break
 		}
 	}
+	if s.hoveredID == 0 {
+		origin := Origin(windowWidth, windowHeight)
+		for _, region := range s.screen.Regions {
+			bounds := Rect{
+				X: origin.X + region.X, Y: origin.Y + region.Y,
+				Width: region.Width, Height: region.Height,
+			}
+			if bounds.Contains(input.CursorX, input.CursorY) {
+				s.hoveredID = region.ID
+				break
+			}
+		}
+	}
 	if input.PrimaryPressed {
 		s.pressedID = s.hoveredID
 	}
@@ -99,17 +137,30 @@ func (s *State) Update(windowWidth, windowHeight int, input Input) screens.Comma
 	if pressedID == 0 || pressedID != s.hoveredID {
 		return nil
 	}
-	element, ok := s.screen.FindElement(pressedID)
-	if !ok || element.OnClick == nil {
+	var command screens.Command
+	if element, ok := s.screen.FindElement(pressedID); ok && element.OnClick != nil {
+		command = element.OnClick()
+	} else if region, ok := s.screen.FindRegion(pressedID); ok && region.OnClick != nil {
+		command = region.OnClick()
+	}
+	if command == nil {
 		return nil
 	}
-	command := element.OnClick()
-	navigation, ok := command.(screens.Navigate)
-	if !ok {
+	if selection, ok := command.(scenarios.ShowDetails); ok {
+		s.screen = scenariodetail.New(selection.Scenario, scenarios.ID)
+		return nil
+	}
+	if scroll, ok := command.(scenarios.Scroll); ok {
+		s.scenarioOffset = scenarios.MoveOffset(s.catalogue, s.scenarioOffset, scroll.Delta)
+		s.screen = scenarios.New(s.catalogue, singleplayer.ID, s.scenarioOffset)
+		return nil
+	}
+	if navigation, ok := command.(screens.Navigate); ok {
+		s.openScreen(navigation.Target)
+		return nil
+	} else {
 		return command
 	}
-	s.openScreen(navigation.Target)
-	return nil
 }
 
 func (s *State) openScreen(id screens.ID) {
@@ -117,6 +168,9 @@ func (s *State) openScreen(id screens.ID) {
 	case mainmenu.ID:
 		s.screen = mainmenu.New(singleplayer.ID)
 	case singleplayer.ID:
-		s.screen = singleplayer.New(s.assets.LastGamePath, mainmenu.ID)
+		s.scenarioOffset = 0
+		s.screen = singleplayer.New(s.assets.LastGamePath, mainmenu.ID, scenarios.ID)
+	case scenarios.ID:
+		s.screen = scenarios.New(s.catalogue, singleplayer.ID, s.scenarioOffset)
 	}
 }

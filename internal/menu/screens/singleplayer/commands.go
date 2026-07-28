@@ -19,8 +19,8 @@ func returnToMainMenu(target screens.ID) screens.Command {
 	return screens.Navigate{Target: target}
 }
 
-func newGameNotImplemented() screens.Command {
-	return nil
+func openScenarios(target screens.ID) screens.Command {
+	return screens.Navigate{Target: target}
 }
 
 func loadGameNotImplemented() screens.Command {

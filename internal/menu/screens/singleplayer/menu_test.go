@@ -5,10 +5,11 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/menu/screens"
 	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenarios"
 )
 
 func TestDefinition(t *testing.T) {
-	definition := New("", mainmenu.ID)
+	definition := New("", mainmenu.ID, scenarios.ID)
 	if definition.ID != ID {
 		t.Fatalf("screen id = %v, want single-player menu", definition.ID)
 	}
@@ -40,7 +41,7 @@ func TestDefinition(t *testing.T) {
 
 func TestCommands(t *testing.T) {
 	lastGamePath := "/game/SAVEGAME/lastgame.gam"
-	definition := New(lastGamePath, mainmenu.ID)
+	definition := New(lastGamePath, mainmenu.ID, scenarios.ID)
 	continueButton, _ := definition.FindElement(ContinueID)
 	openGame, ok := continueButton.OnClick().(OpenGame)
 	if !ok || openGame.Path != lastGamePath {
@@ -52,7 +53,8 @@ func TestCommands(t *testing.T) {
 		t.Fatalf("main-menu command = %#v", navigation)
 	}
 	newGame, _ := definition.FindElement(NewGameID)
-	if command := newGame.OnClick(); command != nil {
-		t.Fatalf("new-game command = %#v", command)
+	navigation, ok = newGame.OnClick().(screens.Navigate)
+	if !ok || navigation.Target != scenarios.ID {
+		t.Fatalf("new-game command = %#v", navigation)
 	}
 }

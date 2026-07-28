@@ -12,7 +12,7 @@ import (
 func TestMenuSessionContinuesWithSelectedLastGame(t *testing.T) {
 	wantGame := &App{}
 	var got Options
-	session := newMenuSession(Options{OriginalGameDir: "/game", Language: "de"}, &menu.Assets{}, func(opts Options) (*App, error) {
+	session := newMenuSession(Options{OriginalGameDir: "/game", Language: "de"}, &menu.Assets{}, nil, func(opts Options) (*App, error) {
 		got = opts
 		return wantGame, nil
 	})
@@ -31,7 +31,7 @@ func TestMenuSessionContinuesWithSelectedLastGame(t *testing.T) {
 
 func TestMenuSessionKeepsMenuWhenContinueFails(t *testing.T) {
 	wantErr := errors.New("broken save")
-	session := newMenuSession(Options{}, &menu.Assets{}, func(Options) (*App, error) {
+	session := newMenuSession(Options{}, &menu.Assets{}, nil, func(Options) (*App, error) {
 		return nil, wantErr
 	})
 	_, err := session.ApplyMenuCommand(singleplayer.OpenGame{Path: "lastgame.gam"})
@@ -44,7 +44,7 @@ func TestMenuSessionKeepsMenuWhenContinueFails(t *testing.T) {
 }
 
 func TestMenuSessionQuitCommand(t *testing.T) {
-	session := newMenuSession(Options{}, &menu.Assets{}, func(Options) (*App, error) {
+	session := newMenuSession(Options{}, &menu.Assets{}, nil, func(Options) (*App, error) {
 		t.Fatal("game factory called")
 		return nil, nil
 	})

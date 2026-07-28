@@ -16,12 +16,14 @@ const (
 	ScrollDownID = 1012
 )
 
-func New(lastGamePath string, mainScreenID screens.ID) screens.Definition {
+func New(lastGamePath string, mainScreenID, scenariosScreenID screens.ID) screens.Definition {
 	return screens.Definition{
 		ID: ID,
 		Elements: []screens.Element{
 			{GadgetID: TableID, Button: false},
-			{GadgetID: NewGameID, Button: true, OnClick: newGameNotImplemented},
+			{GadgetID: NewGameID, Button: true, OnClick: func() screens.Command {
+				return openScenarios(scenariosScreenID)
+			}},
 			{GadgetID: LoadGameID, Button: true, OnClick: loadGameNotImplemented},
 			{GadgetID: ContinueID, Button: true, OnClick: func() screens.Command {
 				return continueLastGame(lastGamePath)

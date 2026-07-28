@@ -29,7 +29,7 @@ func TestRendererKeepsSourceTextureSizes(t *testing.T) {
 	}
 	target := engine.NewImage(1280, 960)
 	renderer := New(assets)
-	renderer.Draw(target, menu.NewState(assets))
+	renderer.Draw(target, menu.NewState(assets, nil))
 	if got := renderer.images[0].Bounds().Size(); got.X != menu.CanvasWidth || got.Y != menu.CanvasHeight {
 		t.Fatalf("background texture size = %v", got)
 	}

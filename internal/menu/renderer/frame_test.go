@@ -18,7 +18,7 @@ func TestBuildFrameResolvesMenuElements(t *testing.T) {
 			Height:   40,
 		},
 	}}
-	state := menu.NewState(assets)
+	state := menu.NewState(assets, nil)
 
 	frame := renderer.BuildFrame(state, 1200, 900)
 

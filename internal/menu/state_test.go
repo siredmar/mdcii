@@ -3,13 +3,16 @@ package menu
 import (
 	"testing"
 
+	"github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens"
 	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenariodetail"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenarios"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
 
 func TestViewKeepsEveryElementRelativeToBackground(t *testing.T) {
-	state := NewState(testAssets())
+	state := NewState(testAssets(), nil)
 	native := state.View(CanvasWidth, CanvasHeight)
 	larger := state.View(1280, 960)
 	if len(native) != len(larger) {
@@ -29,7 +32,7 @@ func TestViewKeepsEveryElementRelativeToBackground(t *testing.T) {
 }
 
 func TestPressedGraphicAndReleaseOutside(t *testing.T) {
-	state := NewState(testAssets())
+	state := NewState(testAssets(), nil)
 	element := elementByID(t, state.View(CanvasWidth, CanvasHeight), mainmenu.SinglePlayerID)
 	x, y := element.Bounds.X+1, element.Bounds.Y+1
 	state.Update(CanvasWidth, CanvasHeight, Input{
@@ -48,7 +51,7 @@ func TestPressedGraphicAndReleaseOutside(t *testing.T) {
 }
 
 func TestHoverAloneKeepsNormalGraphic(t *testing.T) {
-	state := NewState(testAssets())
+	state := NewState(testAssets(), nil)
 	element := elementByID(t, state.View(CanvasWidth, CanvasHeight), mainmenu.SinglePlayerID)
 	state.Update(CanvasWidth, CanvasHeight, Input{CursorX: element.Bounds.X + 1, CursorY: element.Bounds.Y + 1})
 	if state.HoveredID() != mainmenu.SinglePlayerID {
@@ -60,7 +63,7 @@ func TestHoverAloneKeepsNormalGraphic(t *testing.T) {
 }
 
 func TestScreenActionsFlowThroughState(t *testing.T) {
-	state := NewState(testAssets())
+	state := NewState(testAssets(), nil)
 	click(t, state, mainmenu.SinglePlayerID)
 	if state.Screen() != singleplayer.ID {
 		t.Fatalf("screen = %v, want single player", state.Screen())
@@ -76,10 +79,46 @@ func TestScreenActionsFlowThroughState(t *testing.T) {
 	}
 }
 
+func TestNewGameOpensScenarioListAndSelectedDetails(t *testing.T) {
+	selected := scenario.Scenario{
+		Name: "Grunder", Path: "/game/SZENES/Grunder01.szs",
+		Category: scenario.Campaign, Stars: 1, Description: "Mission text",
+	}
+	state := NewState(testAssets(), []scenario.Scenario{selected})
+	click(t, state, mainmenu.SinglePlayerID)
+	click(t, state, singleplayer.NewGameID)
+	if state.Screen() != scenarios.ID {
+		t.Fatalf("screen = %v, want scenarios", state.Screen())
+	}
+
+	clickAt(state, 550, 450)
+	if state.Screen() != scenariodetail.ID {
+		t.Fatalf("screen = %v, want scenario detail", state.Screen())
+	}
+	command := click(t, state, scenariodetail.StartID)
+	start, ok := command.(scenariodetail.StartScenario)
+	if !ok || start.Path != selected.Path {
+		t.Fatalf("start command = %#v", command)
+	}
+	click(t, state, scenariodetail.BackID)
+	if state.Screen() != scenarios.ID {
+		t.Fatalf("screen after back = %v, want scenarios", state.Screen())
+	}
+}
+
 func click(t *testing.T, state *State, id int) screens.Command {
 	t.Helper()
 	element := elementByID(t, state.View(CanvasWidth, CanvasHeight), id)
 	x, y := element.Bounds.X+1, element.Bounds.Y+1
+	state.Update(CanvasWidth, CanvasHeight, Input{
+		CursorX: x, CursorY: y, PrimaryDown: true, PrimaryPressed: true,
+	})
+	return state.Update(CanvasWidth, CanvasHeight, Input{
+		CursorX: x, CursorY: y, PrimaryReleased: true,
+	})
+}
+
+func clickAt(state *State, x, y int) screens.Command {
 	state.Update(CanvasWidth, CanvasHeight, Input{
 		CursorX: x, CursorY: y, PrimaryDown: true, PrimaryPressed: true,
 	})
@@ -116,6 +155,8 @@ func testAssets() *Assets {
 			singleplayer.MainMenuID:   {ID: singleplayer.MainMenuID, GFX: 16, PressOff: 4, Position: Point{X: 120, Y: 565}, Width: 329, Height: 71},
 			singleplayer.ScrollUpID:   {ID: singleplayer.ScrollUpID, GFX: 40, PressOff: 2, Position: Point{X: 956, Y: 600}, Width: 50, Height: 54},
 			singleplayer.ScrollDownID: {ID: singleplayer.ScrollDownID, GFX: 41, PressOff: 2, Position: Point{X: 956, Y: 670}, Width: 50, Height: 54},
+			scenariodetail.StartID:    {ID: scenariodetail.StartID, GFX: 30, PressOff: 2, Position: Point{X: 110, Y: 600}, Width: 324, Height: 53},
+			scenariodetail.BackID:     {ID: scenariodetail.BackID, GFX: 31, PressOff: 2, Position: Point{X: 110, Y: 652}, Width: 324, Height: 69},
 		},
 	}
 }

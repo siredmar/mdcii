@@ -4,9 +4,6 @@ package ebiten
 
 import (
 	"testing"
-
-	"github.com/AllenDang/cimgui-go/imgui"
-	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
 )
 
 func TestImageDimension(t *testing.T) {
@@ -20,13 +17,16 @@ func TestImageDimension(t *testing.T) {
 	}
 }
 
-func TestViewportPointMapsShellImageToRenderPixels(t *testing.T) {
-	viewport := imguiview.State{
-		ImagePos:  imgui.NewVec2(100, 50),
-		ImageSize: imgui.NewVec2(500, 250),
+func TestDragDeltaStartsWithoutJumping(t *testing.T) {
+	viewport := &gameViewport{}
+	if x, y := viewport.dragDelta(100, 50, true); x != 0 || y != 0 {
+		t.Fatalf("initial drag delta = (%v,%v)", x, y)
 	}
-	x, y := viewportPoint(350, 175, viewport, 1000, 500)
-	if x != 500 || y != 250 {
-		t.Fatalf("viewportPoint() = (%v,%v), want (500,250)", x, y)
+	if x, y := viewport.dragDelta(112, 42, true); x != 12 || y != -8 {
+		t.Fatalf("drag delta = (%v,%v), want (12,-8)", x, y)
+	}
+	viewport.dragDelta(112, 42, false)
+	if x, y := viewport.dragDelta(500, 500, true); x != 0 || y != 0 {
+		t.Fatalf("restarted drag delta = (%v,%v)", x, y)
 	}
 }

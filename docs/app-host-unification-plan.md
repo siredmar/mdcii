@@ -1,6 +1,6 @@
 # Renderer-Agnostic App Unification Plan
 
-Status: Proposed. Implementation requires approval.
+Status: Implemented. Shared runtime, input translation, shell contracts, and thin backend files are in place.
 
 ## AREA
 

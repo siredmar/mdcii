@@ -14,7 +14,7 @@ func TestWidgetCoreHasNoRendererDependencies(t *testing.T) {
 		t.Fatal("locate test file")
 	}
 	root := filepath.Dir(filename)
-	packages := []string{"core", "draw", "widget", "layout", "controls", "theme"}
+	packages := []string{"core", "draw", "widget", "layout", "controls", "theme", "shell"}
 	for _, directory := range packages {
 		err := filepath.WalkDir(filepath.Join(root, directory), func(path string, entry os.DirEntry, err error) error {
 			if err != nil || entry.IsDir() || filepath.Ext(path) != ".go" {

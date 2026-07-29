@@ -6,6 +6,7 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/menu"
 	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenariodetail"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
 
@@ -26,6 +27,26 @@ func TestMenuSessionContinuesWithSelectedLastGame(t *testing.T) {
 	}
 	if got.OriginalSave != "/game/SAVEGAME/lastgame.gam" || got.OriginalGameDir != "/game" || got.Language != "de" {
 		t.Fatalf("game options = %+v", got)
+	}
+}
+
+func TestMenuSessionStartsSelectedScenario(t *testing.T) {
+	wantGame := &App{}
+	var got Options
+	session := newMenuSession(Options{OriginalGameDir: "/game", Language: "de"}, &menu.Assets{}, nil, func(opts Options) (*App, error) {
+		got = opts
+		return wantGame, nil
+	})
+
+	exit, err := session.ApplyMenuCommand(scenariodetail.StartScenario{Path: "/game/SZENES/AlkoholM.cod"})
+	if err != nil || exit {
+		t.Fatalf("ApplyMenuCommand() = exit %v, err %v", exit, err)
+	}
+	if session.Mode() != SessionGame || session.Game() != wantGame {
+		t.Fatal("scenario command did not start the game")
+	}
+	if got.OriginalSave != "/game/SZENES/AlkoholM.cod" {
+		t.Fatalf("OriginalSave = %q", got.OriginalSave)
 	}
 }
 

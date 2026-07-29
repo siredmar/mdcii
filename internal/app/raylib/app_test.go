@@ -9,6 +9,7 @@ import (
 
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
+	"github.com/siredmar/mdcii-engine/internal/ui/shell"
 )
 
 func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
@@ -49,7 +50,7 @@ func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
 	}
 }
 
-func TestTranslateInputKeepsRaylibHotkeyOrder(t *testing.T) {
+func TestTranslateInputUsesSharedHotkeyPrecedence(t *testing.T) {
 	native := nativeInput{}
 	native.buildKeys[5] = true
 	input := translateInput(native, imguiview.State{}, 100, 100)
@@ -62,8 +63,8 @@ func TestTranslateInputKeepsRaylibHotkeyOrder(t *testing.T) {
 
 	native.buildKeys[8] = true
 	input = translateInput(native, imguiview.State{}, 100, 100)
-	if !input.SelectBuilding || input.CategoryID != buildingcatalog.CategoryHarbor || input.BuildingID != buildingcatalog.BuildingFisherHut {
-		t.Fatalf("later fisher key should win: %+v", input)
+	if !input.SelectBuilding || input.CategoryID != buildingcatalog.CategoryStreets || input.BuildingID != buildingcatalog.BuildingDirtRoad {
+		t.Fatalf("lowest-number key should win: %+v", input)
 	}
 }
 
@@ -95,12 +96,14 @@ func TestTranslateInputUsesViewportBoundsWhenHoverStateIsStale(t *testing.T) {
 
 func TestTranslateInputCarriesBuildMenuActions(t *testing.T) {
 	viewport := imguiview.State{
-		ToggleBuildMenu:  true,
-		SelectCategory:   true,
-		CategoryID:       buildingcatalog.CategoryMining,
-		SelectBuilding:   true,
-		BuildingID:       buildingcatalog.BuildingGoldMine,
-		SelectDemolition: true,
+		Events: shell.Events{
+			ToggleBuildMenu:  true,
+			SelectCategory:   true,
+			CategoryID:       buildingcatalog.CategoryMining,
+			SelectBuilding:   true,
+			BuildingID:       buildingcatalog.BuildingGoldMine,
+			SelectDemolition: true,
+		},
 	}
 	input := translateInput(nativeInput{}, viewport, 100, 100)
 	if !input.ToggleBuildMenu || !input.SelectCategory || input.CategoryID != buildingcatalog.CategoryMining ||

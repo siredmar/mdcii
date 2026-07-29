@@ -3,40 +3,28 @@ package imgui
 import (
 	"github.com/AllenDang/cimgui-go/imgui"
 
-	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	"github.com/siredmar/mdcii-engine/internal/localization"
-	"github.com/siredmar/mdcii-engine/internal/ui/buildmenu"
+	"github.com/siredmar/mdcii-engine/internal/ui/shell"
 )
 
+type TextureConfig struct {
+	Game    imgui.TextureRef
+	Minimap imgui.TextureRef
+	FlipV   bool
+}
+
 type Frame struct {
-	Texture         imgui.TextureRef
-	MinimapTexture  imgui.TextureRef
-	HasMinimap      bool
-	FlipV           bool
-	Shell           bool
-	Scale           float32
-	StatusText      string
-	Texts           localization.Catalog
-	BuildMenuActive bool
-	BuildMenu       buildmenu.View
-	OnReset         func()
+	Textures TextureConfig
+	Model    shell.Model
 }
 
 type State struct {
-	ImagePos         imgui.Vec2
-	ImageSize        imgui.Vec2
-	Hovered          bool
-	Active           bool
-	ControlsHovered  bool
-	MinimapClicked   bool
-	MinimapX         float32
-	MinimapY         float32
-	ToggleBuildMenu  bool
-	SelectCategory   bool
-	CategoryID       buildingcatalog.CategoryID
-	SelectBuilding   bool
-	BuildingID       buildingcatalog.BuildingID
-	SelectDemolition bool
+	ImagePos        imgui.Vec2
+	ImageSize       imgui.Vec2
+	Hovered         bool
+	Active          bool
+	ControlsHovered bool
+	shell.Events
 }
 
 // ViewportContainsPoint uses the rendered game-image bounds instead of ImGui
@@ -52,7 +40,7 @@ func (s State) ViewportContainsPoint(x, y float64) bool {
 }
 
 func Draw(frame Frame) State {
-	if frame.Shell {
+	if frame.Model.Enabled {
 		return drawShell(frame)
 	}
 	return drawFullscreen(frame)
@@ -77,7 +65,7 @@ func drawFullscreen(frame Frame) State {
 		state.ImageSize = imgui.ContentRegionAvail()
 		uv0 := imgui.NewVec2(0, 0)
 		uv1 := imgui.NewVec2(1, 1)
-		if frame.FlipV {
+		if frame.Textures.FlipV {
 			uv0.Y = 1
 			uv1.Y = 0
 		}
@@ -87,7 +75,7 @@ func drawFullscreen(frame Frame) State {
 		imgui.PushStyleColorVec4(imgui.ColButtonActive, transparent)
 		imgui.ImageButtonV(
 			"game-viewport",
-			frame.Texture,
+			frame.Textures.Game,
 			state.ImageSize,
 			uv0,
 			uv1,
@@ -105,11 +93,11 @@ func drawFullscreen(frame Frame) State {
 		imgui.CondAlways,
 		imgui.NewVec2(0, 0),
 	)
-	if imgui.Begin(frame.Texts.Menus.Main.Text + "##controls") {
+	if imgui.Begin(frame.Model.Texts.Menus.Main.Text + "##controls") {
 		state.ControlsHovered = imgui.IsWindowHovered()
-		reset := frame.Texts.Common.Actions["reset_camera"]
-		if frame.OnReset != nil && imgui.ButtonV(reset.Text+"##reset", imgui.NewVec2(120, 28)) {
-			frame.OnReset()
+		reset := frame.Model.Texts.Common.Actions["reset_camera"]
+		if imgui.ButtonV(reset.Text+"##reset", imgui.NewVec2(120, 28)) {
+			state.ResetCamera = true
 		}
 	}
 	imgui.End()
@@ -119,7 +107,7 @@ func drawFullscreen(frame Frame) State {
 
 func drawShell(frame Frame) State {
 	viewport := imgui.MainViewport()
-	layout := CalculateShellLayout(viewport.WorkSize().X, viewport.WorkSize().Y, frame.Scale)
+	layout := CalculateShellLayout(viewport.WorkSize().X, viewport.WorkSize().Y, frame.Model.Scale)
 	imgui.SetNextWindowPosV(viewport.WorkPos(), imgui.CondAlways, imgui.NewVec2(0, 0))
 	imgui.SetNextWindowSizeV(viewport.WorkSize(), imgui.CondAlways)
 	imgui.PushStyleVarVec2(imgui.StyleVarWindowPadding, imgui.NewVec2(0, 0))
@@ -154,11 +142,11 @@ func drawShell(frame Frame) State {
 		state.ImageSize = imgui.NewVec2(layout.Game.Width, layout.Game.Height)
 		uv0 := imgui.NewVec2(0, 0)
 		uv1 := imgui.NewVec2(1, 1)
-		if frame.FlipV {
+		if frame.Textures.FlipV {
 			uv0.Y = 1
 			uv1.Y = 0
 		}
-		imgui.ImageV(frame.Texture, state.ImageSize, uv0, uv1)
+		imgui.ImageV(frame.Textures.Game, state.ImageSize, uv0, uv1)
 		state.Hovered = imgui.IsItemHovered()
 		state.Active = imgui.IsItemActive()
 		drawList.AddRectV(
@@ -172,14 +160,14 @@ func drawShell(frame Frame) State {
 
 		padding := shellPadding * layout.Scale
 		imgui.SetCursorPos(imgui.NewVec2(layout.Sidebar.X+padding, 14*layout.Scale))
-		imgui.TextUnformatted(frame.Texts.Menus.Main.Text)
+		imgui.TextUnformatted(frame.Model.Texts.Menus.Main.Text)
 		imgui.SetCursorPos(imgui.NewVec2(layout.Map.X, layout.Map.Y))
-		if frame.HasMinimap {
-			imgui.ImageV(frame.MinimapTexture, imgui.NewVec2(layout.Map.Width, layout.Map.Height), imgui.NewVec2(0, 0), imgui.NewVec2(1, 1))
+		if frame.Model.HasMinimap {
+			imgui.ImageV(frame.Textures.Minimap, imgui.NewVec2(layout.Map.Width, layout.Map.Height), imgui.NewVec2(0, 0), imgui.NewVec2(1, 1))
 		} else {
 			imgui.Dummy(imgui.NewVec2(layout.Map.Width, layout.Map.Height))
 		}
-		if frame.HasMinimap && imgui.IsItemClicked() {
+		if frame.Model.HasMinimap && imgui.IsItemClicked() {
 			mouse := imgui.MousePos()
 			state.MinimapClicked = true
 			state.MinimapX, state.MinimapY = normalizedRectPoint(
@@ -205,12 +193,12 @@ func drawShell(frame Frame) State {
 		imgui.PushStyleColorVec4(imgui.ColButtonHovered, imgui.NewVec4(0.42, 0.34, 0.20, 1))
 		imgui.PushStyleColorVec4(imgui.ColButtonActive, imgui.NewVec4(0.56, 0.42, 0.21, 1))
 		mainActions := []localization.Entry{
-			frame.Texts.Menus.Main.Actions["build"],
-			frame.Texts.Menus.Main.Actions["trade"],
-			frame.Texts.Menus.Main.Actions["fleet"],
-			frame.Texts.Menus.Main.Actions["people"],
-			frame.Texts.Menus.Main.Actions["ledger"],
-			frame.Texts.Menus.Main.Actions["options"],
+			frame.Model.Texts.Menus.Main.Actions["build"],
+			frame.Model.Texts.Menus.Main.Actions["trade"],
+			frame.Model.Texts.Menus.Main.Actions["fleet"],
+			frame.Model.Texts.Menus.Main.Actions["people"],
+			frame.Model.Texts.Menus.Main.Actions["ledger"],
+			frame.Model.Texts.Menus.Main.Actions["options"],
 		}
 		for index, action := range mainActions {
 			column := float32(index % 2)
@@ -219,11 +207,11 @@ func drawShell(frame Frame) State {
 				layout.Sidebar.X+padding+column*(buttonWidth+buttonGap),
 				buttonTop+row*(buttonHeight+buttonGap),
 			))
-			if index == 0 && frame.BuildMenuActive {
+			if index == 0 && frame.Model.BuildMenuActive {
 				imgui.PushStyleColorVec4(imgui.ColButton, imgui.NewVec4(0.56, 0.42, 0.21, 1))
 			}
 			clicked := imgui.ButtonV(action.Text+"##main-"+action.Kind, imgui.NewVec2(buttonWidth, buttonHeight))
-			if index == 0 && frame.BuildMenuActive {
+			if index == 0 && frame.Model.BuildMenuActive {
 				imgui.PopStyleColor()
 			}
 			if index == 0 && clicked {
@@ -231,19 +219,16 @@ func drawShell(frame Frame) State {
 			}
 		}
 		imgui.SetCursorPos(imgui.NewVec2(layout.Sidebar.X+padding, buttonTop+3*(buttonHeight+buttonGap)+4*layout.Scale))
-		reset := frame.Texts.Common.Actions["reset_camera"]
-		if imgui.ButtonV(reset.Text+"##reset", imgui.NewVec2(layout.Sidebar.Width-2*padding, buttonHeight)) && frame.OnReset != nil {
-			frame.OnReset()
+		reset := frame.Model.Texts.Common.Actions["reset_camera"]
+		if imgui.ButtonV(reset.Text+"##reset", imgui.NewVec2(layout.Sidebar.Width-2*padding, buttonHeight)) {
+			state.ResetCamera = true
 		}
 		imgui.PopStyleColorV(3)
-		if frame.BuildMenuActive {
-			drawBuildMenu(layout, frame.BuildMenu, &state, drawList)
+		if frame.Model.BuildMenuActive {
+			drawBuildMenu(layout, frame.Model.BuildMenu, &state, drawList)
 		}
 
-		statusText := frame.StatusText
-		if statusText == "" {
-			statusText = frame.Texts.Status.Ready.Text
-		}
+		statusText := frame.Model.Status()
 		textSize := imgui.CalcTextSize(statusText)
 		imgui.SetCursorPos(imgui.NewVec2(
 			14*layout.Scale,

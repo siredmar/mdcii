@@ -2,7 +2,7 @@ package app
 
 import (
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
-	"github.com/siredmar/mdcii-engine/internal/ui/shell"
+	"github.com/siredmar/mdcii-engine/internal/presentation/game/shell"
 )
 
 const BuildHotkeyCount = 9

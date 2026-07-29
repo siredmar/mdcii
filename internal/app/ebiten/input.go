@@ -39,19 +39,20 @@ func (v *gameViewport) inputFrame() appcore.InputFrame {
 			BuildKeys:        ebitenBuildKeys(),
 			FPS:              int(ebiten.ActualFPS() + 0.5),
 		},
-		Shell: v.imguiViewport.Events,
+		Shell: v.uiState.Events,
 		Viewport: appcore.ViewportState{
-			X:               float64(v.imguiViewport.ImagePos.X),
-			Y:               float64(v.imguiViewport.ImagePos.Y),
-			Width:           float64(v.imguiViewport.ImageSize.X),
-			Height:          float64(v.imguiViewport.ImageSize.Y),
-			Hovered:         v.imguiViewport.Hovered,
-			ControlsHovered: v.imguiViewport.ControlsHovered,
+			X:                        v.uiState.GameBounds.X,
+			Y:                        v.uiState.GameBounds.Y,
+			Width:                    v.uiState.GameBounds.W,
+			Height:                   v.uiState.GameBounds.H,
+			Hovered:                  v.uiState.ViewportContainsPoint(float64(mouseX), float64(mouseY)),
+			ControlsHovered:          !v.uiState.ViewportContainsPoint(float64(mouseX), float64(mouseY)),
+			AdditionalPointerCapture: v.uiState.CapturePointer,
 		},
 		Render:          appcore.RenderMetrics{Width: v.app.Camera().ScreenW, Height: v.app.Camera().ScreenH},
 		BuildMenuActive: v.app.BuildMenuActive(),
 	}
-	v.imguiViewport.Events = appcore.ShellInput{}
+	v.uiState.Events = appcore.ShellInput{}
 	return frame
 }
 

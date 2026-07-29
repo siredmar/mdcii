@@ -5,7 +5,6 @@ package ebiten
 import (
 	"log"
 
-	imguiebiten "github.com/AllenDang/cimgui-go/backend/ebiten-backend"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
@@ -18,7 +17,6 @@ type launcher struct {
 	runtime      *appcore.Runtime
 	menuRenderer *menuebiten.Renderer
 	game         *gameViewport
-	uiBackend    *imguiebiten.EbitenBackend
 
 	outsideWidth  float64
 	outsideHeight float64
@@ -26,10 +24,10 @@ type launcher struct {
 	screenHeight  int
 }
 
-func newLauncher(runtime *appcore.Runtime, uiBackend *imguiebiten.EbitenBackend) (*launcher, error) {
-	l := &launcher{runtime: runtime, uiBackend: uiBackend}
+func newLauncher(runtime *appcore.Runtime) (*launcher, error) {
+	l := &launcher{runtime: runtime}
 	if runtime.Mode() == appcore.SessionGame {
-		game, err := newGameViewport(runtime, uiBackend)
+		game, err := newGameViewport(runtime)
 		if err != nil {
 			return nil, err
 		}
@@ -64,7 +62,7 @@ func (l *launcher) Update() error {
 	if !directive.GameStarted {
 		return nil
 	}
-	game, err := newGameViewport(l.runtime, l.uiBackend)
+	game, err := newGameViewport(l.runtime)
 	if err != nil {
 		return err
 	}
@@ -100,6 +98,5 @@ func (l *launcher) LayoutF(outsideWidth, outsideHeight float64) (float64, float6
 	}
 	width, height := outsideWidth*scale, outsideHeight*scale
 	l.screenWidth, l.screenHeight = int(width), int(height)
-	l.uiBackend.Layout(l.screenWidth, l.screenHeight)
 	return width, height
 }

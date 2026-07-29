@@ -7,18 +7,17 @@ import (
 	"log"
 	"time"
 
-	imguibackend "github.com/AllenDang/cimgui-go/backend"
-	imguiraylib "github.com/AllenDang/cimgui-go/backend/raylibbackend"
-	"github.com/AllenDang/cimgui-go/imgui"
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
 	"github.com/siredmar/mdcii-engine/internal/menu"
 	menuraylib "github.com/siredmar/mdcii-engine/internal/menu/renderer/raylib"
+	presentationgame "github.com/siredmar/mdcii-engine/internal/presentation/game"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	raylibbackend "github.com/siredmar/mdcii-engine/internal/render/raylib"
-	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
-	raylibui "github.com/siredmar/mdcii-engine/internal/ui/raylib"
+	raylibui "github.com/siredmar/mdcii-engine/internal/ui/backend/raylib"
+	uicore "github.com/siredmar/mdcii-engine/internal/ui/core"
+	uiresources "github.com/siredmar/mdcii-engine/internal/ui/widget/resources"
 )
 
 const (
@@ -34,19 +33,18 @@ type adapter struct {
 	core         *appcore.App
 	backend      *raylibbackend.Backend
 	ui           *raylibui.Renderer
+	presenter    presentationgame.Presenter
+	uiResources  *uiresources.Catalog
+	uiState      presentationgame.UIState
 
-	imguiTexture           imgui.TextureRef
-	imguiViewport          imguiview.State
-	renderTexture          rl.RenderTexture2D
-	minimapTexture         rl.Texture2D
-	minimapImguiTexture    imgui.TextureRef
-	hasMinimapImguiTexture bool
-	renderDeviceScale      float32
-	renderErr              error
+	renderTexture     rl.RenderTexture2D
+	minimapTexture    rl.Texture2D
+	renderDeviceScale float32
+	renderErr         error
 }
 
-// Run owns the Raylib/ImGui lifecycle and delegates all application behavior
-// to the renderer-neutral parent package.
+// Run owns the native Raylib lifecycle and delegates application behavior to
+// the renderer-neutral runtime.
 func Run(opts Options) error {
 	coreRuntime, err := appcore.NewRuntime(opts)
 	if err != nil {
@@ -59,76 +57,62 @@ func Run(opts Options) error {
 		host.menuRenderer = menuraylib.New(coreRuntime.MenuAssets())
 	}
 
-	uiBackend := imguiraylib.NewRaylibBackend()
-	if _, err := imguibackend.CreateBackend[imguiraylib.RaylibBackendFlags](uiBackend); err != nil {
-		return fmt.Errorf("create ImGui backend: %w", err)
-	}
-	uiBackend.SetConfigFlags(
-		imguiraylib.RaylibBackendFlagsVsyncHint,
-		imguiraylib.RaylibBackendFlagsResizable,
-	)
-	uiBackend.SetBgColor(imgui.NewVec4(0.07, 0.10, 0.14, 1))
-
 	stopCPUProfile, err := profileutil.StartCPU(opts.CPUProfile, opts.CPUProfileDelay)
 	if err != nil {
 		return fmt.Errorf("start CPU profile: %w", err)
 	}
 	defer stopCPUProfile()
 
-	uiBackend.CreateWindow("mdcii-raylib", screenW, screenH)
-	uiBackend.SetExitKey(rl.KeyNull)
-	uiBackend.SetAfterCreateContextHook(func() {
-		if host.core == nil {
-			host.menuRenderer.EnsureTextures()
-		} else {
-			host.ensureRenderTexture(uiBackend)
-			host.ensureMinimapTexture(uiBackend)
-		}
-	})
-	uiBackend.SetBeforeDestroyContextHook(func() {
-		host.releaseGraphicsResources(uiBackend)
-	})
-	uiBackend.SetBeforeImGuiRenderHook(func() {
-		if host.core != nil {
-			host.renderGame(uiBackend)
-		}
-	})
-	uiBackend.SetAfterRenderHook(func() {
-		if host.core != nil {
-			return
-		}
-		width, height := currentScreenSize()
-		host.menuRenderer.Draw(coreRuntime.MenuState(), width, height)
-	})
+	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable)
+	rl.SetTraceLogLevel(rl.LogError)
+	rl.InitWindow(screenW, screenH, "mdcii-raylib")
+	defer rl.CloseWindow()
+	rl.SetWindowState(rl.FlagVsyncHint)
+	rl.SetTargetFPS(60)
+	rl.SetExitKey(rl.KeyNull)
+	defer host.releaseGraphicsResources()
 
 	last := time.Now()
-	var frameDelta float64
-	uiBackend.SetBeforeRenderHook(func() {
+	for !rl.WindowShouldClose() && host.renderErr == nil {
 		now := time.Now()
-		frameDelta = now.Sub(last).Seconds()
+		frameDelta := now.Sub(last).Seconds()
 		last = now
 		if host.core == nil {
-			host.updateMenu(uiBackend)
+			if host.updateMenu() {
+				break
+			}
 		}
 		if host.core != nil {
-			host.ensureRenderTexture(uiBackend)
+			host.ensureRenderTexture()
+			host.ensureMinimapTexture()
+			width, height := currentScreenSize()
+			viewport := uicore.Size{W: float64(width), H: float64(height)}
+			state, frameErr := host.presenter.Frame(raylibui.InputFrame(viewport, frameDelta), presentationgame.UIFrame{
+				Viewport:  viewport,
+				Model:     coreRuntime.ShellModel(1, rl.IsTextureValid(host.minimapTexture)),
+				FlipGameY: true,
+			})
+			if frameErr != nil {
+				host.renderErr = frameErr
+				break
+			}
+			host.uiState = state
+			coreRuntime.UpdateGame(frameDelta, host.inputFrame())
 		}
-	})
-	uiBackend.Run(func() {
-		if host.core == nil {
-			return
+
+		rl.BeginDrawing()
+		rl.ClearBackground(rl.NewColor(0x12, 0x1a, 0x24, 0xff))
+		if host.core != nil {
+			host.renderGame()
+			if host.renderErr == nil {
+				host.drawUI()
+			}
+		} else {
+			width, height := currentScreenSize()
+			host.menuRenderer.Draw(coreRuntime.MenuState(), width, height)
 		}
-		state := imguiview.Draw(imguiview.Frame{
-			Textures: imguiview.TextureConfig{
-				Game:    host.imguiTexture,
-				Minimap: host.minimapImguiTexture,
-				FlipV:   true,
-			},
-			Model: coreRuntime.ShellModel(1, host.hasMinimapImguiTexture),
-		})
-		host.imguiViewport = state
-		coreRuntime.UpdateGame(frameDelta, host.inputFrame())
-	})
+		rl.EndDrawing()
+	}
 	return host.renderErr
 }
 
@@ -139,11 +123,12 @@ func (a *adapter) startGame() {
 	a.core = a.runtime.Game()
 	a.backend = raylibbackend.New(a.core.Atlas())
 	a.ui = raylibui.New()
+	a.uiResources = uiresources.NewDefaultCatalog()
 }
 
-func (a *adapter) updateMenu(uiBackend *imguiraylib.RaylibBackend) {
+func (a *adapter) updateMenu() bool {
 	if a == nil || a.runtime == nil || a.runtime.MenuState() == nil {
-		return
+		return false
 	}
 	mouse := rl.GetMousePosition()
 	width, height := currentScreenSize()
@@ -157,17 +142,17 @@ func (a *adapter) updateMenu(uiBackend *imguiraylib.RaylibBackend) {
 	})
 	if err != nil {
 		log.Printf("continue last game: %v", err)
-		return
+		return false
 	}
 	if directive.Exit {
-		uiBackend.SetShouldClose(true)
-		return
+		return true
 	}
 	if !directive.GameStarted {
-		return
+		return false
 	}
 	a.menuRenderer.Unload()
 	a.startGame()
-	a.ensureRenderTexture(uiBackend)
-	a.ensureMinimapTexture(uiBackend)
+	a.ensureRenderTexture()
+	a.ensureMinimapTexture()
+	return false
 }

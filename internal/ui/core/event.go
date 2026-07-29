@@ -13,12 +13,13 @@ const (
 )
 
 type Event struct {
-	Kind    EventKind
-	Pointer Point
-	Button  PointerButton
-	WheelY  float64
-	Key     Key
-	Text    []rune
+	Kind         EventKind
+	Pointer      Point
+	LocalPointer Point
+	Button       PointerButton
+	WheelY       float64
+	Key          Key
+	Text         []rune
 }
 
 type OutputKind int
@@ -37,6 +38,7 @@ const (
 	BoolValue
 	IntValue
 	StringValue
+	PointValue
 )
 
 type Value struct {
@@ -44,11 +46,13 @@ type Value struct {
 	Bool   bool
 	Int    int
 	String string
+	Point  Point
 }
 
-func Bool(value bool) Value     { return Value{Kind: BoolValue, Bool: value} }
-func Int(value int) Value       { return Value{Kind: IntValue, Int: value} }
-func String(value string) Value { return Value{Kind: StringValue, String: value} }
+func Bool(value bool) Value      { return Value{Kind: BoolValue, Bool: value} }
+func Int(value int) Value        { return Value{Kind: IntValue, Int: value} }
+func String(value string) Value  { return Value{Kind: StringValue, String: value} }
+func Position(value Point) Value { return Value{Kind: PointValue, Point: value} }
 
 type Output struct {
 	Source ID

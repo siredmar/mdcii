@@ -5,11 +5,10 @@ package raylib
 import (
 	"testing"
 
-	"github.com/AllenDang/cimgui-go/imgui"
-
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
-	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
-	"github.com/siredmar/mdcii-engine/internal/ui/shell"
+	presentationgame "github.com/siredmar/mdcii-engine/internal/presentation/game"
+	"github.com/siredmar/mdcii-engine/internal/presentation/game/shell"
+	"github.com/siredmar/mdcii-engine/internal/ui/core"
 )
 
 func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
@@ -23,10 +22,8 @@ func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
 		fps: 60,
 	}
 	native.buildKeys[0] = true
-	input := translateInput(native, imguiview.State{
-		ImagePos:  imgui.Vec2{X: 100, Y: 50},
-		ImageSize: imgui.Vec2{X: 500, Y: 250},
-		Hovered:   true,
+	input := translateInput(native, presentationgame.UIState{
+		GameBounds: core.Rect{X: 100, Y: 50, W: 500, H: 250},
 	}, 1000, 500)
 
 	if input.CursorX != 500 || input.CursorY != 250 {
@@ -53,7 +50,7 @@ func TestTranslateInputMapsViewportCoordinatesAndControls(t *testing.T) {
 func TestTranslateInputUsesSharedHotkeyPrecedence(t *testing.T) {
 	native := nativeInput{}
 	native.buildKeys[5] = true
-	input := translateInput(native, imguiview.State{}, 100, 100)
+	input := translateInput(native, presentationgame.UIState{}, 100, 100)
 	if !input.SelectBuilding || input.CategoryID != buildingcatalog.CategoryStreets || input.BuildingID != buildingcatalog.BuildingDirtRoad {
 		t.Fatalf("road key mapping = %+v", input)
 	}
@@ -62,25 +59,22 @@ func TestTranslateInputUsesSharedHotkeyPrecedence(t *testing.T) {
 	}
 
 	native.buildKeys[8] = true
-	input = translateInput(native, imguiview.State{}, 100, 100)
+	input = translateInput(native, presentationgame.UIState{}, 100, 100)
 	if !input.SelectBuilding || input.CategoryID != buildingcatalog.CategoryStreets || input.BuildingID != buildingcatalog.BuildingDirtRoad {
 		t.Fatalf("lowest-number key should win: %+v", input)
 	}
 }
 
 func TestTranslateInputCapturesShellControls(t *testing.T) {
-	input := translateInput(nativeInput{}, imguiview.State{Hovered: true, ControlsHovered: true}, 100, 100)
+	input := translateInput(nativeInput{}, presentationgame.UIState{}, 100, 100)
 	if !input.CursorOnUI {
 		t.Fatal("shell controls did not capture pointer")
 	}
 }
 
 func TestTranslateInputUsesViewportBoundsWhenHoverStateIsStale(t *testing.T) {
-	viewport := imguiview.State{
-		ImagePos:        imgui.Vec2{X: 100, Y: 50},
-		ImageSize:       imgui.Vec2{X: 500, Y: 250},
-		Hovered:         false,
-		ControlsHovered: true,
+	viewport := presentationgame.UIState{
+		GameBounds: core.Rect{X: 100, Y: 50, W: 500, H: 250},
 	}
 	input := translateInput(nativeInput{
 		mouseX: 350, mouseY: 175, primaryPressed: true,
@@ -95,7 +89,7 @@ func TestTranslateInputUsesViewportBoundsWhenHoverStateIsStale(t *testing.T) {
 }
 
 func TestTranslateInputCarriesBuildMenuActions(t *testing.T) {
-	viewport := imguiview.State{
+	viewport := presentationgame.UIState{
 		Events: shell.Events{
 			ToggleBuildMenu:  true,
 			SelectCategory:   true,

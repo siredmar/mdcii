@@ -86,7 +86,7 @@ func TestRuntimeOwnsGamePointerAndDragPolicy(t *testing.T) {
 			DragY:         -3,
 			SecondaryDrag: true,
 		},
-		Viewport: ViewportState{Width: 800, Height: 600},
+		Viewport: ViewportState{X: 100, Width: 800, Height: 600, ControlsHovered: true},
 		Render:   RenderMetrics{Width: 800, Height: 600},
 		Shell: ShellInput{
 			ResetCamera:    true,
@@ -98,7 +98,7 @@ func TestRuntimeOwnsGamePointerAndDragPolicy(t *testing.T) {
 
 	input := runtime.gameInput(frame)
 	if !input.CursorOnUI {
-		t.Fatal("neutral status panel did not capture the pointer")
+		t.Fatal("shell controls did not capture the pointer")
 	}
 	if input.DragX != 5 || input.DragY != -3 {
 		t.Fatalf("right drag = (%v,%v)", input.DragX, input.DragY)

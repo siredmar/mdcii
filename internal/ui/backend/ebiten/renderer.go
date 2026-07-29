@@ -20,9 +20,10 @@ import (
 type Target func() *engine.Image
 
 type Renderer struct {
-	target Target
-	images map[draw.ImageRef]*engine.Image
-	texts  map[textKey]*engine.Image
+	target         Target
+	images         map[draw.ImageRef]*engine.Image
+	externalImages map[draw.ImageRef]*engine.Image
+	texts          map[textKey]*engine.Image
 }
 
 var _ draw.Renderer = (*Renderer)(nil)
@@ -36,9 +37,29 @@ type textKey struct {
 
 func New(target Target) *Renderer {
 	return &Renderer{
-		target: target,
-		images: make(map[draw.ImageRef]*engine.Image),
-		texts:  make(map[textKey]*engine.Image),
+		target:         target,
+		images:         make(map[draw.ImageRef]*engine.Image),
+		externalImages: make(map[draw.ImageRef]*engine.Image),
+		texts:          make(map[textKey]*engine.Image),
+	}
+}
+
+// BindImage exposes an externally owned, potentially changing image to the
+// display-list renderer without copying or transferring ownership.
+func (renderer *Renderer) BindImage(reference draw.ImageRef, source *engine.Image) {
+	if renderer == nil {
+		return
+	}
+	if source == nil {
+		delete(renderer.externalImages, reference)
+		return
+	}
+	renderer.externalImages[reference] = source
+}
+
+func (renderer *Renderer) UnbindImage(reference draw.ImageRef) {
+	if renderer != nil {
+		delete(renderer.externalImages, reference)
 	}
 }
 
@@ -80,8 +101,14 @@ func (renderer *Renderer) Render(_ draw.Viewport, list draw.List, resources draw
 }
 
 func (renderer *Renderer) drawImage(target *engine.Image, command draw.Image, resources draw.ResourceCatalog) error {
-	source, ok := renderer.images[command.Ref]
+	source, ok := renderer.externalImages[command.Ref]
 	if !ok {
+		source, ok = renderer.images[command.Ref]
+	}
+	if !ok {
+		if resources == nil {
+			return fmt.Errorf("widget image resource %+v not found", command.Ref)
+		}
 		decoded, found := resources.Image(command.Ref)
 		if !found || decoded == nil {
 			return fmt.Errorf("widget image resource %+v not found", command.Ref)
@@ -95,8 +122,14 @@ func (renderer *Renderer) drawImage(target *engine.Image, command draw.Image, re
 	}
 	op := &engine.DrawImageOptions{}
 	op.Filter = engine.FilterNearest
-	op.GeoM.Scale(command.Rect.W/float64(bounds.Dx()), command.Rect.H/float64(bounds.Dy()))
-	op.GeoM.Translate(command.Rect.X, command.Rect.Y)
+	scaleY := command.Rect.H / float64(bounds.Dy())
+	translateY := command.Rect.Y
+	if command.FlipY {
+		scaleY = -scaleY
+		translateY += command.Rect.H
+	}
+	op.GeoM.Scale(command.Rect.W/float64(bounds.Dx()), scaleY)
+	op.GeoM.Translate(command.Rect.X, translateY)
 	op.ColorScale.ScaleWithColor(rgba(command.Tint))
 	target.DrawImage(source, op)
 	return nil

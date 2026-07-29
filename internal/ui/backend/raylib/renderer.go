@@ -15,8 +15,9 @@ import (
 )
 
 type Renderer struct {
-	images map[draw.ImageRef]rl.Texture2D
-	texts  map[textKey]rl.Texture2D
+	images         map[draw.ImageRef]rl.Texture2D
+	externalImages map[draw.ImageRef]rl.Texture2D
+	texts          map[textKey]rl.Texture2D
 }
 
 var _ draw.Renderer = (*Renderer)(nil)
@@ -29,7 +30,25 @@ type textKey struct {
 }
 
 func New() *Renderer {
-	return &Renderer{images: make(map[draw.ImageRef]rl.Texture2D), texts: make(map[textKey]rl.Texture2D)}
+	return &Renderer{
+		images:         make(map[draw.ImageRef]rl.Texture2D),
+		externalImages: make(map[draw.ImageRef]rl.Texture2D),
+		texts:          make(map[textKey]rl.Texture2D),
+	}
+}
+
+// BindImage exposes an externally owned texture without transferring
+// ownership to the UI renderer.
+func (renderer *Renderer) BindImage(reference draw.ImageRef, texture rl.Texture2D) {
+	if renderer != nil {
+		renderer.externalImages[reference] = texture
+	}
+}
+
+func (renderer *Renderer) UnbindImage(reference draw.ImageRef) {
+	if renderer != nil {
+		delete(renderer.externalImages, reference)
+	}
 }
 
 func (renderer *Renderer) Render(viewport draw.Viewport, list draw.List, resources draw.ResourceCatalog) error {
@@ -99,12 +118,19 @@ func (renderer *Renderer) Close() {
 		}
 	}
 	renderer.images = make(map[draw.ImageRef]rl.Texture2D)
+	renderer.externalImages = make(map[draw.ImageRef]rl.Texture2D)
 	renderer.texts = make(map[textKey]rl.Texture2D)
 }
 
 func (renderer *Renderer) drawImage(command draw.Image, resources draw.ResourceCatalog) error {
-	texture, ok := renderer.images[command.Ref]
+	texture, ok := renderer.externalImages[command.Ref]
 	if !ok {
+		texture, ok = renderer.images[command.Ref]
+	}
+	if !ok {
+		if resources == nil {
+			return fmt.Errorf("widget image resource %+v not found", command.Ref)
+		}
 		source, found := resources.Image(command.Ref)
 		if !found || source == nil {
 			return fmt.Errorf("widget image resource %+v not found", command.Ref)
@@ -118,7 +144,11 @@ func (renderer *Renderer) drawImage(command draw.Image, resources draw.ResourceC
 	if command.Rect.Empty() {
 		return nil
 	}
-	source := rl.NewRectangle(0, 0, float32(texture.Width), float32(texture.Height))
+	sourceHeight := float32(texture.Height)
+	if command.FlipY {
+		sourceHeight = -sourceHeight
+	}
+	source := rl.NewRectangle(0, 0, float32(texture.Width), sourceHeight)
 	rl.DrawTexturePro(texture, source, rectangle(command.Rect), rl.Vector2Zero(), 0, rgba(command.Tint))
 	return nil
 }

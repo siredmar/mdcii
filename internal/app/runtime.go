@@ -3,7 +3,7 @@ package app
 import (
 	"github.com/siredmar/mdcii-engine/internal/menu"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens"
-	"github.com/siredmar/mdcii-engine/internal/ui/shell"
+	"github.com/siredmar/mdcii-engine/internal/presentation/game/shell"
 )
 
 // Directive describes a lifecycle action that the native host must perform.

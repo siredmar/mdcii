@@ -38,10 +38,24 @@ func (runtime *Runtime) Frame(root Widget, input core.InputFrame) (FrameResult, 
 	path := hitPath(root, input.Pointer, core.Rect{})
 	runtime.hot = deepestInteractive(path)
 	context := &EventContext{}
+	movePath := path
+	if runtime.active != "" {
+		movePath = pathTo(root, runtime.active)
+	}
+	routePointer(movePath, context, core.Event{Kind: core.EventPointerMove, Pointer: input.Pointer})
 
-	if input.PointerPressed[core.PointerPrimary] {
-		runtime.active = runtime.hot
-		runtime.focus = runtime.hot
+	for button := core.PointerButton(0); button < core.PointerButtonCount; button++ {
+		if !input.PointerPressed[button] {
+			continue
+		}
+		if button == core.PointerPrimary {
+			runtime.active = runtime.hot
+			runtime.focus = ""
+			if node, ok := nodes[runtime.hot]; ok && canFocus(node) {
+				runtime.focus = runtime.hot
+			}
+		}
+		routePointer(path, context, core.Event{Kind: core.EventPointerDown, Pointer: input.Pointer, Button: button})
 	}
 	if input.WheelY != 0 {
 		for index := len(path) - 1; index >= 0; index-- {
@@ -52,13 +66,23 @@ func (runtime *Runtime) Frame(root Widget, input core.InputFrame) (FrameResult, 
 		}
 	}
 	runtime.handleKeys(root, nodes, context, input)
-	if input.PointerReleased[core.PointerPrimary] {
-		active := runtime.active
-		runtime.active = ""
-		if active != "" && active == runtime.hot {
-			if node, ok := nodes[active]; ok && node.Enabled() {
-				if activator, ok := node.(Activator); ok {
-					activator.Activate(context)
+	for button := core.PointerButton(0); button < core.PointerButtonCount; button++ {
+		if !input.PointerReleased[button] {
+			continue
+		}
+		releasePath := path
+		if button == core.PointerPrimary && runtime.active != "" {
+			releasePath = pathTo(root, runtime.active)
+		}
+		routePointer(releasePath, context, core.Event{Kind: core.EventPointerUp, Pointer: input.Pointer, Button: button})
+		if button == core.PointerPrimary {
+			active := runtime.active
+			runtime.active = ""
+			if active != "" && active == runtime.hot {
+				if node, ok := nodes[active]; ok && node.Enabled() {
+					if activator, ok := node.(Activator); ok {
+						activator.Activate(context)
+					}
 				}
 			}
 		}
@@ -75,6 +99,21 @@ func (runtime *Runtime) Frame(root Widget, input core.InputFrame) (FrameResult, 
 		return FrameResult{}, err
 	}
 	return result, nil
+}
+
+func routePointer(path []Widget, context *EventContext, event core.Event) {
+	for index := len(path) - 1; index >= 0; index-- {
+		node := path[index]
+		handler, ok := node.(PointerHandler)
+		if !ok || !node.Enabled() {
+			continue
+		}
+		bounds := node.Bounds()
+		event.LocalPointer = core.Point{X: event.Pointer.X - bounds.X, Y: event.Pointer.Y - bounds.Y}
+		if handler.Pointer(context, event) {
+			return
+		}
+	}
 }
 
 func (runtime *Runtime) handleKeys(root Widget, nodes map[core.ID]Widget, context *EventContext, input core.InputFrame) {
@@ -132,7 +171,7 @@ func nextFocus(root Widget, current core.ID) core.ID {
 		if node == nil || !node.Visible() {
 			return
 		}
-		if node.HitTest() && node.Enabled() {
+		if node.HitTest() && node.Enabled() && canFocus(node) {
 			candidates = append(candidates, node.ID())
 		}
 		for _, child := range node.Children() {
@@ -149,6 +188,17 @@ func nextFocus(root Widget, current core.ID) core.ID {
 		}
 	}
 	return candidates[0]
+}
+
+func canFocus(node Widget) bool {
+	if focusable, ok := node.(Focusable); ok {
+		return focusable.Focusable()
+	}
+	if _, ok := node.(Activator); ok {
+		return true
+	}
+	_, ok := node.(KeyHandler)
+	return ok
 }
 
 func collect(root Widget) (map[core.ID]Widget, error) {

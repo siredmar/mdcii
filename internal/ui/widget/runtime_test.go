@@ -4,12 +4,12 @@ import (
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/ui/backend/headless"
-	"github.com/siredmar/mdcii-engine/internal/ui/controls"
 	"github.com/siredmar/mdcii-engine/internal/ui/core"
 	"github.com/siredmar/mdcii-engine/internal/ui/draw"
-	"github.com/siredmar/mdcii-engine/internal/ui/layout"
-	"github.com/siredmar/mdcii-engine/internal/ui/theme"
 	"github.com/siredmar/mdcii-engine/internal/ui/widget"
+	"github.com/siredmar/mdcii-engine/internal/ui/widget/controls"
+	"github.com/siredmar/mdcii-engine/internal/ui/widget/layout"
+	"github.com/siredmar/mdcii-engine/internal/ui/widget/theme"
 )
 
 func TestButtonActivatesOnReleaseInside(t *testing.T) {

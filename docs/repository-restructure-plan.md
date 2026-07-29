@@ -52,8 +52,6 @@ ENTRY POINTS
 - `cmd/assets_generator/main.go:main` — asset generation CLI.
 - `cmd/cod_cat/main.go:main` — COD inspection CLI.
 - `cmd/cod_parser/main.go:main` — COD parsing CLI.
-- `cmd/imgui-poc/main_ebiten.go:main` — Ebiten ImGui proof of concept.
-- `cmd/imgui-poc/main_raylib.go:main` — Raylib ImGui proof of concept.
 - `cmd/placement_debug/main.go:main` — building-placement diagnostic tool.
 
 CORE MODULES
@@ -77,7 +75,7 @@ HIDDEN COUPLING
 - `render.Renderer` contains only `DrawScene`, while callers still require concrete methods for target selection, terrain, deep water, and overlays (`internal/render/scene.go`, `cmd/mdcii/main.go`).
 - mutable registries and defaults live in `internal/core/types.go`, `internal/game/save.go`, `internal/game/building_visual.go`, and `pkg/cod/buildings/types.go`.
 - `pkg/files` is a process-wide singleton used by parsers, caches, importers, tools, and tests.
-- backend build tags use both `rgfw` and `raylib`, so one platform concern has two feature names (`internal/render/raylibbackend`, `internal/app/raylibapp`, `internal/ui/raylibui`, `cmd/imgui-poc`).
+- backend build tags use both `rgfw` and `raylib`, so one platform concern has two feature names (`internal/render/raylibbackend`, `internal/app/raylibapp`, `internal/ui/raylibui`).
 
 ## Evidence and pressure points
 
@@ -323,7 +321,7 @@ Exit condition: every `cmd/*` package is small and contains no simulation, rende
 3. Rename `internal/render/ebitenbackend` to `internal/render/ebiten` and `raylibbackend` to `render/raylib`.
 4. Replace separate terrain/deep-water/scene/overlay calls with a complete `render.Frame` input handled inside each concrete renderer.
 5. Either expand `render.Renderer` to cover the real common lifecycle or delete it and make `render.Frame` the stable seam.
-6. Promote neutral `ui/immediate` types to `ui`, then rename `gameui`, `imguiview`, `ebitenui`, and `raylibui` to `ui/game`, `ui/imgui`, `ui/ebiten`, and `ui/raylib`.
+6. Promote neutral `ui/immediate` types to `ui`, rename `gameui` and `imguiview` to `ui/game` and `ui/imgui`, and place concrete adapters under `ui/backend/{ebiten,raylib}`.
 7. Remove or isolate the legacy `Button`, `Panel`, and `Minimap` types in `internal/ui/ui.go` after callers use the neutral UI model.
 
 Exit condition: application code does not import concrete renderer internals beyond selecting a runtime; backend packages depend inward on parent contracts.

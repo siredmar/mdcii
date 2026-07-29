@@ -55,6 +55,18 @@ type Activator interface {
 	Activate(*EventContext)
 }
 
+// Focusable can opt a widget into or out of keyboard focus. Widgets that do
+// not implement it are focusable when they activate or handle keys.
+type Focusable interface {
+	Focusable() bool
+}
+
+// PointerHandler receives pointer events targeted at this widget. Returning
+// true stops the event from bubbling to ancestors.
+type PointerHandler interface {
+	Pointer(*EventContext, core.Event) bool
+}
+
 type WheelHandler interface {
 	Wheel(*EventContext, float64) bool
 }

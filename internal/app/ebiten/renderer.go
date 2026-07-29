@@ -9,7 +9,6 @@ import (
 
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
 	ebitenbackend "github.com/siredmar/mdcii-engine/internal/render/ebiten"
-	ebitenui "github.com/siredmar/mdcii-engine/internal/ui/ebiten"
 	world "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -17,7 +16,6 @@ type frameRenderer struct {
 	backend    *ebitenbackend.Backend
 	terrain    *ebitenbackend.TerrainRenderer
 	terrainMap *world.GameMap
-	ui         *ebitenui.Renderer
 	target     *ebiten.Image
 	revision   uint64
 }
@@ -43,6 +41,5 @@ func (r *frameRenderer) Render(frame appcore.Frame) error {
 	}
 	r.backend.DrawScene(frame.Scene)
 	r.backend.DrawOverlay(frame.Overlay)
-	r.ui.Draw(r.target, frame.ImmediateUI)
 	return nil
 }

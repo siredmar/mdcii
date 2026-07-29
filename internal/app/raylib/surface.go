@@ -3,14 +3,12 @@
 package raylib
 
 import (
-	imguiraylib "github.com/AllenDang/cimgui-go/backend/raylibbackend"
-	"github.com/AllenDang/cimgui-go/imgui"
 	rl "github.com/gen2brain/raylib-go/raylib"
 
-	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
+	presentationgame "github.com/siredmar/mdcii-engine/internal/presentation/game"
 )
 
-func (a *adapter) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {
+func (a *adapter) ensureRenderTexture() {
 	if a == nil || a.core == nil {
 		return
 	}
@@ -27,29 +25,21 @@ func (a *adapter) ensureRenderTexture(uiBackend *imguiraylib.RaylibBackend) {
 	}
 
 	oldTexture := a.renderTexture
-	oldReference := a.imguiTexture
 	newTexture := rl.LoadRenderTexture(int32(width), int32(height))
-	newReference := uiBackend.CreateTextureFromTexture2D(newTexture.Texture)
 	if oldTexture.Texture.Width > 0 {
-		uiBackend.DeleteTexture(oldReference)
 		rl.UnloadRenderTexture(oldTexture)
 	}
 	a.renderTexture = newTexture
-	a.imguiTexture = newReference
 	a.renderDeviceScale = deviceScale
 	a.runtime.Resize(width, height, float64(deviceScale))
 }
 
-func (a *adapter) ensureMinimapTexture(uiBackend *imguiraylib.RaylibBackend) {
+func (a *adapter) ensureMinimapTexture() {
 	if a == nil || a.core == nil {
 		return
 	}
 	minimap := a.core.Minimap()
 	if rl.IsTextureValid(a.minimapTexture) || minimap == nil || minimap.Width <= 0 || minimap.Height <= 0 {
-		if rl.IsTextureValid(a.minimapTexture) && !a.hasMinimapImguiTexture {
-			a.minimapImguiTexture = uiBackend.CreateTextureFromTexture2D(a.minimapTexture)
-			a.hasMinimapImguiTexture = true
-		}
 		return
 	}
 	imageData := rl.GenImageColor(minimap.Width, minimap.Height, rl.Blank)
@@ -59,25 +49,16 @@ func (a *adapter) ensureMinimapTexture(uiBackend *imguiraylib.RaylibBackend) {
 		rl.UpdateTexture(a.minimapTexture, minimap.Pixels)
 		rl.SetTextureFilter(a.minimapTexture, rl.FilterBilinear)
 		rl.SetTextureWrap(a.minimapTexture, rl.WrapClamp)
-		a.minimapImguiTexture = uiBackend.CreateTextureFromTexture2D(a.minimapTexture)
-		a.hasMinimapImguiTexture = true
 	}
 }
 
-func (a *adapter) releaseGraphicsResources(uiBackend *imguiraylib.RaylibBackend) {
+func (a *adapter) releaseGraphicsResources() {
 	if a.menuRenderer != nil {
 		a.menuRenderer.Unload()
 	}
 	if a.renderTexture.Texture.Width > 0 {
-		uiBackend.DeleteTexture(a.imguiTexture)
 		rl.UnloadRenderTexture(a.renderTexture)
 		a.renderTexture = rl.RenderTexture2D{}
-		a.imguiTexture = imgui.TextureRef{}
-	}
-	if a.hasMinimapImguiTexture {
-		uiBackend.DeleteTexture(a.minimapImguiTexture)
-		a.minimapImguiTexture = imgui.TextureRef{}
-		a.hasMinimapImguiTexture = false
 	}
 	if rl.IsTextureValid(a.minimapTexture) {
 		rl.UnloadTexture(a.minimapTexture)
@@ -85,6 +66,9 @@ func (a *adapter) releaseGraphicsResources(uiBackend *imguiraylib.RaylibBackend)
 	}
 	if a.backend != nil {
 		a.backend.Unload()
+	}
+	if a.ui != nil {
+		a.ui.Close()
 	}
 }
 
@@ -121,9 +105,9 @@ func shellRenderSize(windowWidth, windowHeight int, deviceScale float32) (int, i
 	if deviceScale <= 0 {
 		deviceScale = 1
 	}
-	layout := imguiview.CalculateShellLayout(float32(windowWidth), float32(windowHeight), 1)
-	width := int(layout.Game.Width*deviceScale + 0.5)
-	height := int(layout.Game.Height*deviceScale + 0.5)
+	layout := presentationgame.CalculateShellLayout(float64(windowWidth), float64(windowHeight), 1)
+	width := int(layout.Game.W*float64(deviceScale) + 0.5)
+	height := int(layout.Game.H*float64(deviceScale) + 0.5)
 	if width < 1 {
 		width = 1
 	}

@@ -6,7 +6,7 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
-	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
+	presentationgame "github.com/siredmar/mdcii-engine/internal/presentation/game"
 )
 
 func (a *adapter) inputFrame() appcore.InputFrame {
@@ -32,10 +32,10 @@ func (a *adapter) inputFrame() appcore.InputFrame {
 		deleteMode:      rl.IsKeyPressed(rl.KeyDelete) || rl.IsKeyPressed(rl.KeyBackspace),
 		toggleResources: rl.IsKeyPressed(rl.KeyR),
 		toggleDebug:     rl.IsKeyPressed(rl.KeyO),
-		resetCamera:     a.imguiViewport.ResetCamera,
-		minimapClicked:  a.imguiViewport.MinimapClicked,
-		minimapX:        a.imguiViewport.MinimapX,
-		minimapY:        a.imguiViewport.MinimapY,
+		resetCamera:     a.uiState.Events.ResetCamera,
+		minimapClicked:  a.uiState.Events.MinimapClicked,
+		minimapX:        a.uiState.Events.MinimapX,
+		minimapY:        a.uiState.Events.MinimapY,
 		fps:             int(rl.GetFPS()),
 		buildMenuActive: a.core.BuildMenuActive(),
 		buildKeys: [appcore.BuildHotkeyCount]bool{
@@ -51,8 +51,8 @@ func (a *adapter) inputFrame() appcore.InputFrame {
 		},
 	}
 	width, height := a.renderSize()
-	frame := translateInputFrame(native, a.imguiViewport, width, height)
-	a.imguiViewport.Events = appcore.ShellInput{}
+	frame := translateInputFrame(native, a.uiState, width, height)
+	a.uiState.Events = appcore.ShellInput{}
 	return frame
 }
 
@@ -84,11 +84,11 @@ type nativeInput struct {
 	buildMenuActive bool
 }
 
-func translateInput(native nativeInput, viewport imguiview.State, renderWidth, renderHeight int) appcore.Input {
+func translateInput(native nativeInput, viewport presentationgame.UIState, renderWidth, renderHeight int) appcore.Input {
 	return appcore.TranslateInput(translateInputFrame(native, viewport, renderWidth, renderHeight))
 }
 
-func translateInputFrame(native nativeInput, viewport imguiview.State, renderWidth, renderHeight int) appcore.InputFrame {
+func translateInputFrame(native nativeInput, viewport presentationgame.UIState, renderWidth, renderHeight int) appcore.InputFrame {
 	return appcore.InputFrame{
 		Host: appcore.HostInput{
 			PointerX:         native.mouseX,
@@ -119,20 +119,21 @@ func translateInputFrame(native nativeInput, viewport imguiview.State, renderWid
 			MinimapClicked:   native.minimapClicked,
 			MinimapX:         native.minimapX,
 			MinimapY:         native.minimapY,
-			ToggleBuildMenu:  viewport.ToggleBuildMenu,
-			SelectCategory:   viewport.SelectCategory,
-			CategoryID:       viewport.CategoryID,
-			SelectBuilding:   viewport.SelectBuilding,
-			BuildingID:       viewport.BuildingID,
-			SelectDemolition: viewport.SelectDemolition,
+			ToggleBuildMenu:  viewport.Events.ToggleBuildMenu,
+			SelectCategory:   viewport.Events.SelectCategory,
+			CategoryID:       viewport.Events.CategoryID,
+			SelectBuilding:   viewport.Events.SelectBuilding,
+			BuildingID:       viewport.Events.BuildingID,
+			SelectDemolition: viewport.Events.SelectDemolition,
 		},
 		Viewport: appcore.ViewportState{
-			X:               float64(viewport.ImagePos.X),
-			Y:               float64(viewport.ImagePos.Y),
-			Width:           float64(viewport.ImageSize.X),
-			Height:          float64(viewport.ImageSize.Y),
-			Hovered:         viewport.Hovered,
-			ControlsHovered: viewport.ControlsHovered,
+			X:                        viewport.GameBounds.X,
+			Y:                        viewport.GameBounds.Y,
+			Width:                    viewport.GameBounds.W,
+			Height:                   viewport.GameBounds.H,
+			Hovered:                  viewport.ViewportContainsPoint(native.mouseX, native.mouseY),
+			ControlsHovered:          !viewport.ViewportContainsPoint(native.mouseX, native.mouseY),
+			AdditionalPointerCapture: viewport.CapturePointer,
 		},
 		Render:          appcore.RenderMetrics{Width: renderWidth, Height: renderHeight},
 		BuildMenuActive: native.buildMenuActive,

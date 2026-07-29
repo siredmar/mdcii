@@ -22,11 +22,9 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/game/shipping"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/localization"
+	"github.com/siredmar/mdcii-engine/internal/presentation/game/buildmenu"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderbuild "github.com/siredmar/mdcii-engine/internal/render/build"
-	immediate "github.com/siredmar/mdcii-engine/internal/ui"
-	"github.com/siredmar/mdcii-engine/internal/ui/buildmenu"
-	gameui "github.com/siredmar/mdcii-engine/internal/ui/game"
 	world "github.com/siredmar/mdcii-engine/internal/world"
 	worldgen "github.com/siredmar/mdcii-engine/internal/world/generate"
 	minimapimage "github.com/siredmar/mdcii-engine/internal/world/minimap"
@@ -91,14 +89,13 @@ type Frame struct {
 	Camera          render.Camera
 	Scene           *render.Scene
 	Overlay         *render.Overlay
-	ImmediateUI     immediate.DrawData
 	Map             *world.GameMap
 	DrawTerrain     bool
 	TerrainRevision uint64
 }
 
 // Renderer consumes a complete application frame. Concrete render packages
-// decide how to draw terrain, scene items, overlays, and immediate UI data.
+// decide how to draw terrain, scene items, and overlays.
 type Renderer interface {
 	Render(Frame) error
 }
@@ -259,15 +256,10 @@ func (a *App) BuildFrame() Frame {
 	if item, ok := a.buildPreviewItem(cam); ok {
 		scene.Items = append(scene.Items, item)
 	}
-	ui, _ := gameui.BuildFrame(immediate.InputFrame{
-		MouseX: a.input.CursorX, MouseY: a.input.CursorY,
-		ScreenW: cam.ScreenW, ScreenH: cam.ScreenH,
-	}, gameui.Frame{Status: a.Status()})
 	return Frame{
 		Camera:          cam,
 		Scene:           scene,
 		Overlay:         a.overlay(cam),
-		ImmediateUI:     scaleImmediateUI(ui, a.deviceScale),
 		Map:             a.state.Map,
 		DrawTerrain:     a.drawTerrain,
 		TerrainRevision: a.terrainRevision,
@@ -340,35 +332,13 @@ func (a *App) BuildMenuView() buildmenu.View {
 	return buildmenu.BuildView(a.buildMenu, a.buildingCatalog, a.buildingAccess, a.texts)
 }
 
-// PointerCaptured reports whether backend-neutral in-game UI owns the pointer.
-// Native shells should OR this with their own window/control capture state.
-func (a *App) PointerCaptured(x, y float64) bool {
-	r := gameui.StatusPanelRect()
-	scale := a.deviceScale
-	return x >= r.X*scale && x <= (r.X+r.W)*scale && y >= r.Y*scale && y <= (r.Y+r.H)*scale
-}
+// PointerCaptured reports whether game-owned overlays outside the shell own
+// the pointer. The generic shell is handled by its widget runtime.
+func (a *App) PointerCaptured(_, _ float64) bool { return false }
 
 func (a *App) invalidateWorld() {
 	a.builder.Invalidate()
 	a.terrainRevision++
-}
-
-func scaleImmediateUI(data immediate.DrawData, scale float64) immediate.DrawData {
-	if scale <= 0 || scale == 1 {
-		return data
-	}
-	for index := range data.Rects {
-		r := &data.Rects[index].Rect
-		r.X, r.Y, r.W, r.H = r.X*scale, r.Y*scale, r.W*scale, r.H*scale
-	}
-	for index := range data.Text {
-		text := &data.Text[index]
-		text.X, text.Y = text.X*scale, text.Y*scale
-		if text.Size > 0 {
-			text.Size = int32(float64(text.Size) * scale)
-		}
-	}
-	return data
 }
 
 func configureBuildingVisuals(state *game.GameState, buildings buildingcatalog.Catalog, has func(int) bool) error {

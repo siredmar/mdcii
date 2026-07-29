@@ -4,8 +4,9 @@
 
 Accepted architecture. The renderer-neutral contracts, runtime, primitive
 controls, layouts, GAD/BSH/ZEI adapters, and backend seams described here are
-implemented under `internal/ui`. The phased product-screen migration remains
-the next step. This document supersedes the widget-layer direction in
+implemented under `internal/ui`. The game shell and build menu now use the
+generic framework through `internal/presentation/game`; menu-screen migration
+remains the next step. This document supersedes the widget-layer direction in
 `docs/imgui-ui-plan.md`; that document remains useful historical context for
 the first renderer-neutral status-panel slice.
 
@@ -24,28 +25,19 @@ screens, HUD, build menu, and future in-game panels. It must:
 - accept rendering and resource implementations through dependency injection;
 - make new controls additive rather than requiring changes in every renderer.
 
-## Current system and why it needs a new seam
+## Current system
 
-There are currently three UI paths:
+There are currently two UI paths:
 
 1. `internal/menu` has its own `screens.Definition`, gadget elements, text,
    click regions, hit testing, input state, and Ebiten/Raylib renderers.
-2. `internal/ui` is a small backend-neutral immediate layer, but supports only
-   panels, text, buttons, colored rectangles, and text draw data. A context is
-   recreated while building the game frame, so it cannot retain active,
-   focused, or scroll state across frames.
-3. `internal/ui/imgui` directly calls cimgui for the shell, build menu, and
-   controls. Feature behavior and renderer behavior are therefore mixed.
+2. `internal/ui` is the backend-neutral retained widget toolkit used by the
+   in-game shell and build menu. Ebiten and Raylib consume its ordered display
+   list through backend adapters.
 
-This duplication is visible in recent menu work: list row hitboxes, hover
+Remaining duplication is confined to menu work: list row hitboxes, hover
 state, wheel routing, clipping, and scroll offsets are assembled manually in
-`internal/menu/state.go` and the scenario/savegame screen packages. The build
-menu independently implements selected buttons and panel visibility through
-direct ImGui calls.
-
-The existing neutral render seam is a useful start, but `ui.DrawData` contains
-only separate rectangle and text slices. It cannot preserve arbitrary paint
-order, draw BSH images, clip a table viewport, or express widget visual states.
+`internal/menu/state.go` and the scenario/savegame screen packages.
 
 ## Architectural decision
 
@@ -126,48 +118,21 @@ internal/ui/
     dispatch.go       hit testing, capture, focus, signal routing
     paint.go          widget tree to display list
 
-  layout/
-    canvas.go         absolute/pixel-perfect GAD placement
-    stack.go          horizontal and vertical stacks
-    grid.go           fixed and adaptive grids
-    overlay.go        layered children
-    viewport.go       clipped drawable/scrollable area
-
-  controls/
-    image.go          plain image
-    text.go           text label
-    button.go         activation control
-    toggle.go         checkbox/toggle control
-    radio.go          exclusive selection group
-    list.go           virtualized selectable list/table
-    panel.go          styled drawable container
-    tabs.go           selection + conditional panel convenience
-
-  theme/
-    drawable.go       solid, sprite, nine-slice, and composite drawables
-    skin.go           visual-state resolution with fallbacks
-    typography.go     font and text styles
-
-  gadget/
-    catalog.go        GAD gadget lookup independent of screen semantics
-    blueprint.go      gadget geometry + skin blueprint
-    adapter.go        GAD/BSH/palette to blueprint/resource conversion
-    screen.go         explicit semantic mapping of gadget IDs to controls
+    controls/         image, text, panel, surface, button, toggle, list, tabs
+    layout/           canvas, stack, grid, overlay, viewport
+    theme/            drawables and visual-state skin resolution
+    gadget/           GAD/BSH/ZEI blueprints and resource adapters
+    resources/        default font and resource catalog
 
   backend/
     ebiten/           Renderer and input adapter
     raylib/           Renderer and input adapter; raylib build tag
-    imgui/            optional Renderer/input host, no feature widgets
     headless/         recording renderer for tests
 
-  testkit/
-    input.go          pointer/key event fixtures
-    recorder.go       display-list and output assertions
-
 internal/presentation/
-  menu/               main, single-player, scenario, savegame views
-  game/               HUD and general in-game panels
-  buildmenu/          build-menu view composition
+  game/               shell presenter, geometry, status, build-menu views
+    buildmenu/        build-menu state and neutral view model
+    shell/            shell content model and emitted events
 ```
 
 The generic toolkit stays under `internal/ui`. Product-specific trees live in
@@ -460,7 +425,6 @@ by controllers before the next frame.
 | `menu.Assets` | gadget blueprint catalog + resource catalog |
 | `menu/renderer/{ebiten,raylib}` | `ui/backend/{ebiten,raylib}` |
 | current `ui.Context` | replaced by persistent widget runtime |
-| `ui/ebiten/legacy.go` | delete after migration |
 | direct controls in `ui/imgui` | product views + optional ImGui backend |
 | `ui/buildmenu` state/view mixture | controller state + presentation builder |
 
@@ -529,8 +493,8 @@ and Raylib; game packages have no cimgui dependency.
 
 ### Phase 6: deletion and consolidation
 
-- Delete old menu renderers/state hit testing, the old immediate context, and
-  the Ebiten legacy widgets after parity is proven.
+- Delete old menu renderers/state hit testing and the old immediate context
+  after parity is proven.
 - Move product UI into `internal/presentation` and enforce dependency rules.
 - Update prior UI plans to point to this architecture as implemented.
 

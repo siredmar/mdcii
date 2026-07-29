@@ -26,9 +26,10 @@ type StrokeRect struct {
 func (StrokeRect) isCommand() {}
 
 type Image struct {
-	Ref  ImageRef
-	Rect core.Rect
-	Tint Color
+	Ref   ImageRef
+	Rect  core.Rect
+	Tint  Color
+	FlipY bool
 }
 
 func (Image) isCommand() {}

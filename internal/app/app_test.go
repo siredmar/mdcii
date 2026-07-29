@@ -354,9 +354,6 @@ func TestBuildFrameAndRendererAbstraction(t *testing.T) {
 	if captured.Scene.Camera != captured.Camera || captured.Overlay.Camera != captured.Camera {
 		t.Fatal("frame products do not share the same camera")
 	}
-	if len(captured.ImmediateUI.Rects) == 0 || len(captured.ImmediateUI.Text) == 0 {
-		t.Fatal("frame missing immediate status UI")
-	}
 	if !captured.DrawTerrain {
 		t.Fatal("generated world should request terrain drawing")
 	}
@@ -365,7 +362,7 @@ func TestBuildFrameAndRendererAbstraction(t *testing.T) {
 	}
 }
 
-func TestFrameScalesScreenSpaceUIForPhysicalTarget(t *testing.T) {
+func TestFrameScalesOverlayForPhysicalTarget(t *testing.T) {
 	application := testApp(20, 20)
 	application.Resize(2000, 1000, 2)
 	application.Update(0, Input{FPS: 60})
@@ -376,9 +373,6 @@ func TestFrameScalesScreenSpaceUIForPhysicalTarget(t *testing.T) {
 	fps := frame.Overlay.Text[0]
 	if fps.X != 1856 || fps.Y != 956 || fps.Size != 24 {
 		t.Fatalf("scaled FPS overlay = %+v", fps)
-	}
-	if len(frame.ImmediateUI.Rects) == 0 || frame.ImmediateUI.Rects[0].Rect.W != 620 {
-		t.Fatalf("scaled immediate UI = %+v", frame.ImmediateUI)
 	}
 }
 
@@ -568,13 +562,10 @@ func TestResetAndMinimapWarpUseSharedCamera(t *testing.T) {
 	}
 }
 
-func TestPointerCapturedUsesNeutralStatusPanel(t *testing.T) {
+func TestPointerCapturedLeavesShellOwnershipToHost(t *testing.T) {
 	application := testApp(30, 30)
-	if !application.PointerCaptured(16, 16) {
-		t.Fatal("status panel did not capture pointer")
-	}
-	if application.PointerCaptured(500, 500) {
-		t.Fatal("world pointer was captured outside neutral UI")
+	if application.PointerCaptured(16, 16) || application.PointerCaptured(500, 500) {
+		t.Fatal("game core captured pointer owned by the shell presenter")
 	}
 }
 

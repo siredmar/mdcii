@@ -3,10 +3,10 @@
 package ebiten
 
 import (
-	"github.com/AllenDang/cimgui-go/imgui"
 	"github.com/hajimehoshi/ebiten/v2"
 
-	imguiview "github.com/siredmar/mdcii-engine/internal/ui/imgui"
+	presentationgame "github.com/siredmar/mdcii-engine/internal/presentation/game"
+	"github.com/siredmar/mdcii-engine/internal/ui/core"
 )
 
 func (v *gameViewport) Layout(outsideWidth, outsideHeight int) (int, int) {
@@ -21,10 +21,9 @@ func (v *gameViewport) LayoutF(outsideWidth, outsideHeight float64) (float64, fl
 	}
 	v.uiScale = scale
 	width, height := outsideWidth*scale, outsideHeight*scale
-	v.uiBackend.Layout(int(width), int(height))
-	layout := imguiview.CalculateShellLayout(float32(width), float32(height), float32(scale))
-	v.resizeGame(imageDimension(layout.Game.Width), imageDimension(layout.Game.Height))
-	v.ensureMinimapTexture()
+	v.uiSize = core.Size{W: width, H: height}
+	layout := presentationgame.CalculateShellLayout(width, height, scale)
+	v.resizeGame(imageDimension(layout.Game.W), imageDimension(layout.Game.H))
 	return width, height
 }
 
@@ -44,23 +43,9 @@ func (v *gameViewport) resize(width, height int) {
 		}
 	}
 	v.image = ebiten.NewImage(width, height)
-	if v.textureID == 0 {
-		v.textureID = imgui.TextureID(v.textureCache.NextId())
-		v.texture = *imgui.NewTextureRefTextureID(v.textureID)
-	}
-	v.textureCache.SetTexture(v.textureID, v.image)
 }
 
-func (v *gameViewport) ensureMinimapTexture() {
-	if v.minimapTextureID != 0 || v.minimapImage == nil {
-		return
-	}
-	v.minimapTextureID = imgui.TextureID(v.textureCache.NextId())
-	v.minimapTexture = *imgui.NewTextureRefTextureID(v.minimapTextureID)
-	v.textureCache.SetTexture(v.minimapTextureID, v.minimapImage)
-}
-
-func imageDimension(value float32) int {
+func imageDimension[T ~float32 | ~float64](value T) int {
 	if value < 1 {
 		return 1
 	}

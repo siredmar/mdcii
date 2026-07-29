@@ -13,38 +13,21 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
 	"github.com/siredmar/mdcii-engine/internal/render"
 	renderplan "github.com/siredmar/mdcii-engine/internal/render/plan"
-	gameui "github.com/siredmar/mdcii-engine/internal/ui/game"
 	world "github.com/siredmar/mdcii-engine/internal/world"
 )
 
-func (a *App) Status() gameui.StatusPanel {
-	tx, ty, _, _ := a.cursorMapTile()
+func (a *App) StatusText() string {
 	population := 0
 	for _, id := range ecs.Query1[game.SettlementComp](a.state.World) {
 		if settlement, ok := ecs.GetComponent[game.SettlementComp](a.state.World, id); ok {
 			population += settlement.Population
 		}
 	}
-	return gameui.StatusPanel{
-		Rect:          gameui.StatusPanelRect(),
-		Title:         "mdcii",
-		Mode:          a.modeLabel(),
-		Population:    population,
-		TileX:         tx,
-		TileY:         ty,
-		Zoom:          a.zoom,
-		ViewRotation:  a.state.Rotation,
-		BuildRotation: a.state.BuildRotation,
-	}
-}
-
-func (a *App) StatusText() string {
-	status := a.Status()
 	return fmt.Sprintf("%s  |  %s: 18,500  |  %s: %d  |  %s: %.2fx",
 		a.texts.Status.Ready.Text,
 		a.texts.Status.Treasury.Text,
 		a.texts.Status.Population.Text,
-		status.Population,
+		population,
 		a.texts.Status.Zoom.Text,
 		a.zoom,
 	)

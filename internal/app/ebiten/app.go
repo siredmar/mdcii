@@ -1,4 +1,4 @@
-//go:build !raylib && !headless
+//go:build (!raylib || allrenderers) && !headless
 
 // Package ebiten adapts the renderer-neutral application to Ebiten.
 package ebiten

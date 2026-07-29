@@ -1,4 +1,4 @@
-//go:build !raylib && !headless
+//go:build (!raylib || allrenderers) && !headless
 
 // Package ebiten draws backend-neutral render scenes with Ebiten. It
 // resolves each render.DrawItem to an *ebiten.Image (via the sprite atlas) and

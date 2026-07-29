@@ -17,17 +17,23 @@ Parent contract packages do not import their concrete child implementations. Run
 ## Commands
 
 ```sh
-go run ./cmd/mdcii
-go run -tags raylib ./cmd/mdcii
+make mdcii
+./bin/mdcii -renderer ebiten
+./bin/mdcii -renderer raylib
 go run ./cmd/mdcii-validate -anno-dir /path/to/anno1602 -gam /path/to/save.gam
 ```
+
+The `mdcii` target builds one executable containing both graphical backends.
+Only one renderer runs per process; Raylib uses its RGFW platform backend so it
+can coexist with Ebitengine's GLFW symbols in the same binary.
 
 ## Validation
 
 ```sh
 go test ./...
-go test -tags raylib ./...
+go test -tags 'raylib rgfw' ./...
 go vet ./...
+go build -tags 'raylib rgfw allrenderers' ./cmd/mdcii
 ```
 
 The Go module remains `github.com/siredmar/mdcii-engine` for compatibility; changing it is a separate public import-path migration.

@@ -29,6 +29,6 @@ assets_generator: bin
 
 .PHONY: mdcii
 mdcii: bin
-	go build -tags raylib -o ${BIN_DIR}/mdcii ./cmd/mdcii
+	go build -tags 'raylib rgfw allrenderers' -o ${BIN_DIR}/mdcii ./cmd/mdcii
 
 .PHONY: check test clean

@@ -1,4 +1,4 @@
-//go:build !raylib && !headless
+//go:build (!raylib || allrenderers) && !headless
 
 package text
 

@@ -165,6 +165,7 @@ func (a *adapter) updateMenu(uiBackend *imguiraylib.RaylibBackend) {
 	command := a.session.MenuState().Update(width, height, menu.Input{
 		CursorX:         int(mouse.X),
 		CursorY:         int(mouse.Y),
+		WheelY:          float64(rl.GetMouseWheelMove()),
 		PrimaryDown:     rl.IsMouseButtonDown(rl.MouseButtonLeft),
 		PrimaryPressed:  rl.IsMouseButtonPressed(rl.MouseButtonLeft),
 		PrimaryReleased: rl.IsMouseButtonReleased(rl.MouseButtonLeft),

@@ -8,6 +8,25 @@ type OpenGame struct {
 
 func (OpenGame) IsMenuCommand() {}
 
+type List int
+
+const (
+	ScenarioList List = iota
+	SavegameList
+)
+
+type ShowList struct {
+	List List
+}
+
+func (ShowList) IsMenuCommand() {}
+
+type Scroll struct {
+	Delta int
+}
+
+func (Scroll) IsMenuCommand() {}
+
 func continueLastGame(lastGamePath string) screens.Command {
 	if lastGamePath == "" {
 		return nil
@@ -19,18 +38,10 @@ func returnToMainMenu(target screens.ID) screens.Command {
 	return screens.Navigate{Target: target}
 }
 
-func openScenarios(target screens.ID) screens.Command {
-	return screens.Navigate{Target: target}
+func showList(list List) screens.Command {
+	return ShowList{List: list}
 }
 
-func loadGameNotImplemented() screens.Command {
-	return nil
-}
-
-func scrollUpNotImplemented() screens.Command {
-	return nil
-}
-
-func scrollDownNotImplemented() screens.Command {
-	return nil
+func scroll(delta int) screens.Command {
+	return Scroll{Delta: delta}
 }

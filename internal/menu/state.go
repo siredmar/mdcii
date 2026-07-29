@@ -6,6 +6,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens"
 	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/menu/screens/savegames"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenariodetail"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenarios"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
@@ -14,6 +15,7 @@ import (
 type Input struct {
 	CursorX         int
 	CursorY         int
+	WheelY          float64
 	PrimaryDown     bool
 	PrimaryPressed  bool
 	PrimaryReleased bool
@@ -26,7 +28,9 @@ type State struct {
 	hoveredID      int
 	pressedID      int
 	primaryDown    bool
+	list           singleplayer.List
 	scenarioOffset int
+	savegameOffset int
 }
 
 func NewState(assets *Assets, catalogue []scenario.Scenario) *State {
@@ -78,7 +82,8 @@ func (s *State) View(windowWidth, windowHeight int) []Element {
 			continue
 		}
 		gfx := gadget.GFX + screenElement.GFXOffset
-		if screenElement.Button && screenElement.GadgetID == s.pressedID && s.primaryDown {
+		if screenElement.Button && (screenElement.GadgetID == s.hoveredID ||
+			screenElement.GadgetID == s.pressedID && s.primaryDown) {
 			gfx += gadget.PressOff
 		}
 		elements = append(elements, Element{
@@ -101,6 +106,19 @@ func (s *State) Update(windowWidth, windowHeight int, input Input) screens.Comma
 		return nil
 	}
 	s.primaryDown = input.PrimaryDown
+	if input.WheelY != 0 && s.screen.ID == singleplayer.ID {
+		for _, element := range s.View(windowWidth, windowHeight) {
+			if element.GadgetID != singleplayer.TableID || !element.Bounds.Contains(input.CursorX, input.CursorY) {
+				continue
+			}
+			delta := 1
+			if input.WheelY > 0 {
+				delta = -1
+			}
+			s.scrollList(delta)
+			break
+		}
+	}
 	s.hoveredID = 0
 	for _, element := range s.View(windowWidth, windowHeight) {
 		if element.Button && element.Bounds.Contains(input.CursorX, input.CursorY) {
@@ -147,12 +165,21 @@ func (s *State) Update(windowWidth, windowHeight int, input Input) screens.Comma
 		return nil
 	}
 	if selection, ok := command.(scenarios.ShowDetails); ok {
-		s.screen = scenariodetail.New(selection.Scenario, scenarios.ID)
+		s.screen = scenariodetail.New(selection.Scenario, singleplayer.ID)
 		return nil
 	}
-	if scroll, ok := command.(scenarios.Scroll); ok {
-		s.scenarioOffset = scenarios.MoveOffset(s.catalogue, s.scenarioOffset, scroll.Delta)
-		s.screen = scenarios.New(s.catalogue, singleplayer.ID, s.scenarioOffset)
+	if show, ok := command.(singleplayer.ShowList); ok {
+		s.list = show.List
+		if s.list == singleplayer.ScenarioList {
+			s.scenarioOffset = 0
+		} else {
+			s.savegameOffset = 0
+		}
+		s.rebuildSingleplayer()
+		return nil
+	}
+	if scroll, ok := command.(singleplayer.Scroll); ok {
+		s.scrollList(scroll.Delta)
 		return nil
 	}
 	if navigation, ok := command.(screens.Navigate); ok {
@@ -163,14 +190,32 @@ func (s *State) Update(windowWidth, windowHeight int, input Input) screens.Comma
 	}
 }
 
+func (s *State) scrollList(delta int) {
+	if s.list == singleplayer.ScenarioList {
+		s.scenarioOffset = scenarios.MoveOffset(s.catalogue, s.scenarioOffset, delta)
+	} else {
+		s.savegameOffset = savegames.MoveOffset(s.assets.Savegames, s.savegameOffset, delta)
+	}
+	s.rebuildSingleplayer()
+}
+
 func (s *State) openScreen(id screens.ID) {
 	switch id {
 	case mainmenu.ID:
 		s.screen = mainmenu.New(singleplayer.ID)
 	case singleplayer.ID:
+		s.list = singleplayer.ScenarioList
 		s.scenarioOffset = 0
-		s.screen = singleplayer.New(s.assets.LastGamePath, mainmenu.ID, scenarios.ID)
-	case scenarios.ID:
-		s.screen = scenarios.New(s.catalogue, singleplayer.ID, s.scenarioOffset)
+		s.savegameOffset = 0
+		s.rebuildSingleplayer()
 	}
+}
+
+func (s *State) rebuildSingleplayer() {
+	s.screen = singleplayer.New(s.assets.LastGamePath, mainmenu.ID)
+	if s.list == singleplayer.SavegameList {
+		s.screen = savegames.Populate(s.screen, s.assets.Savegames, s.savegameOffset)
+		return
+	}
+	s.screen = scenarios.Populate(s.screen, s.catalogue, s.scenarioOffset)
 }

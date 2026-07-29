@@ -351,9 +351,11 @@ func (l *launcher) Update() error {
 		return l.game.Update()
 	}
 	mouseX, mouseY := ebiten.CursorPosition()
+	_, wheelY := ebiten.Wheel()
 	command := l.session.MenuState().Update(l.screenWidth, l.screenHeight, menu.Input{
 		CursorX:         mouseX,
 		CursorY:         mouseY,
+		WheelY:          wheelY,
 		PrimaryDown:     ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft),
 		PrimaryPressed:  inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
 		PrimaryReleased: inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft),

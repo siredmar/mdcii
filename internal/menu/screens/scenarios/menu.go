@@ -24,9 +24,7 @@ var gold = color.RGBA{R: 202, G: 172, B: 52, A: 255}
 var highlight = color.RGBA{R: 255, G: 236, B: 150, A: 255}
 
 type row struct {
-	heading    string
-	scenario   scenario.Scenario
-	selectable bool
+	scenario scenario.Scenario
 }
 
 func New(catalogue []scenario.Scenario, backScreenID screens.ID, offset int) screens.Definition {
@@ -40,9 +38,11 @@ func New(catalogue []scenario.Scenario, backScreenID screens.ID, offset int) scr
 			{GadgetID: ScrollUpID, Button: true, OnClick: func() screens.Command { return scroll(-1) }},
 			{GadgetID: ScrollDownID, Button: true, OnClick: func() screens.Command { return scroll(1) }},
 		},
-		Texts: []screens.Text{{Value: "Szenarien", X: 525, Y: 390, Size: 24, Color: gold}},
 	}
+	return Populate(definition, catalogue, offset)
+}
 
+func Populate(definition screens.Definition, catalogue []scenario.Scenario, offset int) screens.Definition {
 	rows := buildRows(catalogue)
 	if len(rows) == 0 {
 		definition.Texts = append(definition.Texts, screens.Text{
@@ -58,13 +58,6 @@ func New(catalogue []scenario.Scenario, backScreenID screens.ID, offset int) scr
 	}
 	for visibleIndex, current := range rows[offset:end] {
 		y := 430 + visibleIndex*28
-		if !current.selectable {
-			definition.Texts = append(definition.Texts, screens.Text{
-				Value: current.heading, X: 525, Y: y, Size: 18, Color: highlight,
-			})
-			continue
-		}
-
 		id := firstScenarioID + offset + visibleIndex
 		definition.Texts = append(definition.Texts, screens.Text{
 			ID: id, Value: current.scenario.Name,
@@ -78,7 +71,7 @@ func New(catalogue []scenario.Scenario, backScreenID screens.ID, offset int) scr
 		}
 		selected := current.scenario
 		definition.Regions = append(definition.Regions, screens.Region{
-			ID: id, X: 518, Y: y - 20, Width: 410, Height: 26,
+			ID: id, X: 518, Y: y, Width: 410, Height: 26,
 			OnClick: func() screens.Command { return showDetails(selected) },
 		})
 	}
@@ -90,31 +83,11 @@ func MoveOffset(catalogue []scenario.Scenario, offset, delta int) int {
 }
 
 func buildRows(catalogue []scenario.Scenario) []row {
-	rows := make([]row, 0, len(catalogue)+4)
-	var previous scenario.Category
+	rows := make([]row, 0, len(catalogue))
 	for _, entry := range catalogue {
-		if entry.Category != previous {
-			rows = append(rows, row{heading: categoryHeading(entry.Category)})
-			previous = entry.Category
-		}
-		rows = append(rows, row{scenario: entry, selectable: true})
+		rows = append(rows, row{scenario: entry})
 	}
 	return rows
-}
-
-func categoryHeading(category scenario.Category) string {
-	switch category {
-	case scenario.Endless:
-		return "Endlosspiele"
-	case scenario.Original:
-		return "Originalmissionen"
-	case scenario.Addon:
-		return "Zusatzmissionen"
-	case scenario.Campaign:
-		return "Kampagnen"
-	default:
-		return string(category)
-	}
 }
 
 func clampOffset(rows []row, offset int) int {

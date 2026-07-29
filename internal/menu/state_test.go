@@ -3,11 +3,11 @@ package menu
 import (
 	"testing"
 
+	"github.com/siredmar/mdcii-engine/internal/anno1602/savegame"
 	"github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens"
 	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenariodetail"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenarios"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
 
@@ -50,15 +50,40 @@ func TestPressedGraphicAndReleaseOutside(t *testing.T) {
 	}
 }
 
-func TestHoverAloneKeepsNormalGraphic(t *testing.T) {
+func TestHoverUsesAlternateGraphic(t *testing.T) {
 	state := NewState(testAssets(), nil)
 	element := elementByID(t, state.View(CanvasWidth, CanvasHeight), mainmenu.SinglePlayerID)
 	state.Update(CanvasWidth, CanvasHeight, Input{CursorX: element.Bounds.X + 1, CursorY: element.Bounds.Y + 1})
 	if state.HoveredID() != mainmenu.SinglePlayerID {
 		t.Fatalf("hovered ID = %d", state.HoveredID())
 	}
-	if got := elementByID(t, state.View(CanvasWidth, CanvasHeight), mainmenu.SinglePlayerID).GFX; got != 2 {
-		t.Fatalf("hover GFX = %d, want normal GFX 2", got)
+	if got := elementByID(t, state.View(CanvasWidth, CanvasHeight), mainmenu.SinglePlayerID).GFX; got != 7 {
+		t.Fatalf("hover GFX = %d, want alternate GFX 7", got)
+	}
+}
+
+func TestScenarioHoverMatchesRenderedTextY(t *testing.T) {
+	selected := scenario.Scenario{Name: "Grunder", Path: "/game/SZENES/Grunder01.szs", Category: scenario.Campaign}
+	state := NewState(testAssets(), []scenario.Scenario{selected})
+	click(t, state, mainmenu.SinglePlayerID)
+
+	var row screens.Text
+	for _, text := range state.Texts(CanvasWidth, CanvasHeight) {
+		if text.Value == selected.Name {
+			row = text
+			break
+		}
+	}
+	if row.ID == 0 {
+		t.Fatal("scenario row not found")
+	}
+	state.Update(CanvasWidth, CanvasHeight, Input{CursorX: row.X + 1, CursorY: row.Y + 1})
+	if state.HoveredID() != row.ID {
+		t.Fatalf("hovered ID at rendered row = %d, want %d", state.HoveredID(), row.ID)
+	}
+	state.Update(CanvasWidth, CanvasHeight, Input{CursorX: row.X + 1, CursorY: row.Y - 1})
+	if state.HoveredID() != 0 {
+		t.Fatalf("hovered ID above rendered row = %d, want 0", state.HoveredID())
 	}
 }
 
@@ -86,12 +111,15 @@ func TestNewGameOpensScenarioListAndSelectedDetails(t *testing.T) {
 	}
 	state := NewState(testAssets(), []scenario.Scenario{selected})
 	click(t, state, mainmenu.SinglePlayerID)
+	if state.Screen() != singleplayer.ID {
+		t.Fatalf("screen = %v, want single-player scenario list", state.Screen())
+	}
 	click(t, state, singleplayer.NewGameID)
-	if state.Screen() != scenarios.ID {
-		t.Fatalf("screen = %v, want scenarios", state.Screen())
+	if state.Screen() != singleplayer.ID {
+		t.Fatalf("screen = %v, want single-player scenario list", state.Screen())
 	}
 
-	clickAt(state, 550, 450)
+	clickAt(state, 550, 440)
 	if state.Screen() != scenariodetail.ID {
 		t.Fatalf("screen = %v, want scenario detail", state.Screen())
 	}
@@ -101,8 +129,60 @@ func TestNewGameOpensScenarioListAndSelectedDetails(t *testing.T) {
 		t.Fatalf("start command = %#v", command)
 	}
 	click(t, state, scenariodetail.BackID)
-	if state.Screen() != scenarios.ID {
-		t.Fatalf("screen after back = %v, want scenarios", state.Screen())
+	if state.Screen() != singleplayer.ID {
+		t.Fatalf("screen after back = %v, want single player", state.Screen())
+	}
+}
+
+func TestLoadGameUsesSinglePlayerTableForSavegames(t *testing.T) {
+	state := NewState(testAssets(), nil)
+	click(t, state, mainmenu.SinglePlayerID)
+	click(t, state, singleplayer.LoadGameID)
+	if state.Screen() != singleplayer.ID {
+		t.Fatalf("screen = %v, want single player", state.Screen())
+	}
+
+	command := clickAt(state, 550, 440)
+	openGame, ok := command.(singleplayer.OpenGame)
+	if !ok || openGame.Path != "/game/SAVEGAME/game01.gam" {
+		t.Fatalf("savegame command = %#v", command)
+	}
+}
+
+func TestMouseWheelScrollsActiveListOnlyInsideTable(t *testing.T) {
+	scenarioEntries := make([]scenario.Scenario, 12)
+	assets := testAssets()
+	assets.Savegames = make([]savegame.Savegame, 12)
+	for index := range scenarioEntries {
+		scenarioEntries[index].Name = string(rune('A' + index))
+		assets.Savegames[index].Name = string(rune('A' + index))
+	}
+	state := NewState(assets, scenarioEntries)
+	click(t, state, mainmenu.SinglePlayerID)
+	table := elementByID(t, state.View(CanvasWidth, CanvasHeight), singleplayer.TableID)
+	inside := Input{CursorX: table.Bounds.X + 1, CursorY: table.Bounds.Y + 1, WheelY: -1}
+
+	state.Update(CanvasWidth, CanvasHeight, inside)
+	if state.scenarioOffset != 1 {
+		t.Fatalf("scenario offset after wheel down = %d, want 1", state.scenarioOffset)
+	}
+	inside.WheelY = 1
+	state.Update(CanvasWidth, CanvasHeight, inside)
+	if state.scenarioOffset != 0 {
+		t.Fatalf("scenario offset after wheel up = %d, want 0", state.scenarioOffset)
+	}
+	state.Update(CanvasWidth, CanvasHeight, Input{
+		CursorX: table.Bounds.X - 1, CursorY: table.Bounds.Y + 1, WheelY: -1,
+	})
+	if state.scenarioOffset != 0 {
+		t.Fatalf("scenario offset outside table = %d, want 0", state.scenarioOffset)
+	}
+
+	click(t, state, singleplayer.LoadGameID)
+	inside.WheelY = -1
+	state.Update(CanvasWidth, CanvasHeight, inside)
+	if state.savegameOffset != 1 {
+		t.Fatalf("savegame offset after wheel down = %d, want 1", state.savegameOffset)
 	}
 }
 
@@ -141,6 +221,7 @@ func elementByID(t *testing.T, elements []Element, id int) Element {
 func testAssets() *Assets {
 	return &Assets{
 		LastGamePath: "/game/SAVEGAME/lastgame.gam",
+		Savegames:    []savegame.Savegame{{Name: "game01", Path: "/game/SAVEGAME/game01.gam"}},
 		Gadgets: map[int]Gadget{
 			mainmenu.ShipID:           {ID: mainmenu.ShipID, GFX: 12, Position: Point{X: 500, Y: 359}, Width: 453, Height: 367},
 			mainmenu.SinglePlayerID:   {ID: mainmenu.SinglePlayerID, GFX: 2, PressOff: 5, Position: Point{X: 113, Y: 382}, Width: 332, Height: 53},

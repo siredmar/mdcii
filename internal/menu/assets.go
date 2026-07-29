@@ -13,11 +13,11 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/bsh"
 	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/palette"
 	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/zei"
+	"github.com/siredmar/mdcii-engine/internal/anno1602/savegame"
 	annoscenario "github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens"
 	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenariodetail"
-	scenarioscreen "github.com/siredmar/mdcii-engine/internal/menu/screens/scenarios"
 	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
 )
 
@@ -35,6 +35,7 @@ type Assets struct {
 	Gadgets      map[int]Gadget
 	Font         *zei.Font
 	LastGamePath string
+	Savegames    []savegame.Savegame
 }
 
 func LoadAssets(originalGameDir string) (*Assets, error) {
@@ -91,10 +92,10 @@ func LoadAssets(originalGameDir string) (*Assets, error) {
 	if err := assets.addScreenGadgets(base, mainmenu.New(singleplayer.ID)); err != nil {
 		return nil, fmt.Errorf("main menu: %w", err)
 	}
-	if err := assets.addScreenGadgets(host, singleplayer.New("", mainmenu.ID, scenarioscreen.ID)); err != nil {
+	if err := assets.addScreenGadgets(host, singleplayer.New("", mainmenu.ID)); err != nil {
 		return nil, fmt.Errorf("single-player menu: %w", err)
 	}
-	if err := assets.addScreenGadgets(mission, scenariodetail.New(annoscenario.Scenario{}, scenarioscreen.ID)); err != nil {
+	if err := assets.addScreenGadgets(mission, scenariodetail.New(annoscenario.Scenario{}, singleplayer.ID)); err != nil {
 		return nil, fmt.Errorf("scenario detail: %w", err)
 	}
 
@@ -118,6 +119,10 @@ func LoadAssets(originalGameDir string) (*Assets, error) {
 
 	if lastGamePath, findErr := resolver.FindPathForFile("savegame/lastgame.gam"); findErr == nil {
 		assets.LastGamePath = lastGamePath
+	}
+	assets.Savegames, err = savegame.Load(originalGameDir)
+	if err != nil {
+		return nil, fmt.Errorf("load savegames: %w", err)
 	}
 	return assets, nil
 }

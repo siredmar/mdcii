@@ -46,6 +46,20 @@ func TestDefinitionMatchesMissionLayout(t *testing.T) {
 func TestStartIsDisabledWithoutScenarioPath(t *testing.T) {
 	definition := New(scenario.Scenario{}, scenarios.ID)
 	start, _ := definition.FindElement(StartID)
+	if start.Button {
+		t.Fatal("start button is enabled")
+	}
+	if command := start.OnClick(); command != nil {
+		t.Fatalf("start command = %#v, want nil", command)
+	}
+}
+
+func TestStartIsDisabledForCODDefinition(t *testing.T) {
+	definition := New(scenario.Scenario{Path: "/game/SZENES/Endless0.cod", Source: scenario.CODSource}, scenarios.ID)
+	start, _ := definition.FindElement(StartID)
+	if start.Button {
+		t.Fatal("start button is enabled")
+	}
 	if command := start.OnClick(); command != nil {
 		t.Fatalf("start command = %#v, want nil", command)
 	}

@@ -27,12 +27,15 @@ const (
 var gold = color.RGBA{R: 202, G: 172, B: 52, A: 255}
 
 func New(selected scenario.Scenario, backScreenID screens.ID) screens.Definition {
+	start := screens.Element{GadgetID: StartID, OnClick: func() screens.Command { return nil }}
+	if selected.Startable() {
+		start.Button = true
+		start.OnClick = func() screens.Command { return startScenario(selected.Path) }
+	}
 	definition := screens.Definition{
 		ID: ID,
 		Elements: []screens.Element{
-			{GadgetID: StartID, Button: true, OnClick: func() screens.Command {
-				return startScenario(selected.Path)
-			}},
+			start,
 			{GadgetID: BackID, Button: true, OnClick: func() screens.Command {
 				return goBack(backScreenID)
 			}},

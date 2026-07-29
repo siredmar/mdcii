@@ -19,6 +19,9 @@ func TestScenarioRowOpensItsDetails(t *testing.T) {
 	if !ok || command.Scenario != selected {
 		t.Fatalf("row command = %#v", command)
 	}
+	if definition.Regions[0].Y != definition.Texts[0].Y {
+		t.Fatalf("row hitbox Y = %d, text Y = %d", definition.Regions[0].Y, definition.Texts[0].Y)
+	}
 	back, _ := definition.FindElement(BackID)
 	navigation, ok := back.OnClick().(screens.Navigate)
 	if !ok || navigation.Target != singleplayer.ID {
@@ -35,10 +38,10 @@ func TestScenarioListScrollsAndClamps(t *testing.T) {
 	if got := MoveOffset(entries, 0, -1); got != 0 {
 		t.Fatalf("offset above start = %d", got)
 	}
-	if got := MoveOffset(entries, 0, 100); got != 3 {
-		t.Fatalf("offset after end = %d, want 3", got)
+	if got := MoveOffset(entries, 0, 100); got != 2 {
+		t.Fatalf("offset after end = %d, want 2", got)
 	}
-	definition := New(entries, singleplayer.ID, 3)
+	definition := New(entries, singleplayer.ID, 2)
 	if len(definition.Regions) != 10 {
 		t.Fatalf("visible scenario rows = %d, want 10", len(definition.Regions))
 	}
@@ -49,24 +52,7 @@ func TestEmptyScenarioListExplainsWhyItIsEmpty(t *testing.T) {
 	if len(definition.Regions) != 0 {
 		t.Fatalf("empty list has %d click regions", len(definition.Regions))
 	}
-	if len(definition.Texts) != 2 || definition.Texts[1].Value != "Keine Szenarien gefunden" {
+	if len(definition.Texts) != 1 || definition.Texts[0].Value != "Keine Szenarien gefunden" {
 		t.Fatalf("empty-list texts = %+v", definition.Texts)
-	}
-}
-
-func TestScenarioCategoryHeadingsAreGerman(t *testing.T) {
-	tests := []struct {
-		category scenario.Category
-		want     string
-	}{
-		{scenario.Endless, "Endlosspiele"},
-		{scenario.Original, "Originalmissionen"},
-		{scenario.Addon, "Zusatzmissionen"},
-		{scenario.Campaign, "Kampagnen"},
-	}
-	for _, test := range tests {
-		if got := categoryHeading(test.category); got != test.want {
-			t.Fatalf("heading for %q = %q, want %q", test.category, got, test.want)
-		}
 	}
 }

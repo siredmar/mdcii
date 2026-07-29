@@ -5,11 +5,10 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/menu/screens"
 	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenarios"
 )
 
 func TestDefinition(t *testing.T) {
-	definition := New("", mainmenu.ID, scenarios.ID)
+	definition := New("", mainmenu.ID)
 	if definition.ID != ID {
 		t.Fatalf("screen id = %v, want single-player menu", definition.ID)
 	}
@@ -41,7 +40,7 @@ func TestDefinition(t *testing.T) {
 
 func TestCommands(t *testing.T) {
 	lastGamePath := "/game/SAVEGAME/lastgame.gam"
-	definition := New(lastGamePath, mainmenu.ID, scenarios.ID)
+	definition := New(lastGamePath, mainmenu.ID)
 	continueButton, _ := definition.FindElement(ContinueID)
 	openGame, ok := continueButton.OnClick().(OpenGame)
 	if !ok || openGame.Path != lastGamePath {
@@ -53,8 +52,18 @@ func TestCommands(t *testing.T) {
 		t.Fatalf("main-menu command = %#v", navigation)
 	}
 	newGame, _ := definition.FindElement(NewGameID)
-	navigation, ok = newGame.OnClick().(screens.Navigate)
-	if !ok || navigation.Target != scenarios.ID {
-		t.Fatalf("new-game command = %#v", navigation)
+	showScenarios, ok := newGame.OnClick().(ShowList)
+	if !ok || showScenarios.List != ScenarioList {
+		t.Fatalf("new-game command = %#v", showScenarios)
+	}
+	loadGame, _ := definition.FindElement(LoadGameID)
+	showSavegames, ok := loadGame.OnClick().(ShowList)
+	if !ok || showSavegames.List != SavegameList {
+		t.Fatalf("load-game command = %#v", showSavegames)
+	}
+	scrollDown, _ := definition.FindElement(ScrollDownID)
+	scroll, ok := scrollDown.OnClick().(Scroll)
+	if !ok || scroll.Delta != 1 {
+		t.Fatalf("scroll command = %#v", scroll)
 	}
 }

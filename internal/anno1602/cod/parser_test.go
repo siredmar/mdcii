@@ -78,6 +78,14 @@ func TestReadLines6(t *testing.T) {
 	assert.Equal("fin", string(bytes[2].Line))
 }
 
+func TestReadLinesPreservesQuotedSpacesAndConvertsLatin1(t *testing.T) {
+	assert := assert.New(t)
+	data := []byte{'T', 'e', 'x', 't', ':', ' ', '0', ',', ' ', '"', 0xdc, 'b', 'e', 'r', ' ', 'd', 'i', 'e', ' ', 'H', 'a', 'l', 'f', 't', 'e', '"', '\n'}
+	lines, err := readLines(data)
+	assert.NoError(err)
+	assert.Equal(`Text:0,"Über die Halfte"`, lines[0].Line)
+}
+
 func TestCountFrontSpaces(t *testing.T) {
 	assert := assert.New(t)
 	data := "this is a test"

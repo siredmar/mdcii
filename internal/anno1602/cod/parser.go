@@ -8,7 +8,7 @@ import (
 func (c *Cod) Parse() error {
 	for linenumber, rawLine := range c.Lines {
 		spaces := rawLine.Spaces
-		line := strings.ReplaceAll(rawLine.Line, " ", "")
+		line := removeSpacesOutsideQuotes(rawLine.Line)
 		if strings.Contains(line, "Nahrung:") || strings.Contains(line, "Soldat:") || strings.Contains(line, "Turm:") {
 			continue
 		}

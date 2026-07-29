@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 func Atoi(s string) int {
@@ -51,6 +52,7 @@ type LineType struct {
 // Lines beginning with `;' are ignored
 func readLines(b []byte) ([]LineType, error) {
 	var lines []LineType
+	b = normalizeCODText(b)
 	// remove all occurances of '\r' from the byte slice
 	b = bytes.ReplaceAll(b, []byte{'\r'}, []byte{})
 
@@ -63,7 +65,7 @@ func readLines(b []byte) ([]LineType, error) {
 		line := string(b[:idx])
 		// trimmed := strings.TrimSpace(line)
 		line = strings.ReplaceAll(line, "\t", "  ")
-		trimmed := strings.ReplaceAll(line, " ", "")
+		trimmed := removeSpacesOutsideQuotes(line)
 		// check if line as a comment suffix like 'foo ;comment', then trim of the `;comment` part
 		if matches := regexSearch(`(.*);(.*)`, trimmed); len(matches) > 0 {
 			trimmed = matches[0]
@@ -81,6 +83,43 @@ func readLines(b []byte) ([]LineType, error) {
 	}
 
 	return lines, nil
+}
+
+func normalizeCODText(value []byte) []byte {
+	if utf8.Valid(value) {
+		return value
+	}
+	runes := make([]rune, len(value))
+	for i, character := range value {
+		runes[i] = rune(character)
+	}
+	return []byte(string(runes))
+}
+
+func removeSpacesOutsideQuotes(value string) string {
+	var result strings.Builder
+	result.Grow(len(value))
+	quoted := false
+	escaped := false
+	for _, character := range value {
+		switch character {
+		case '\\':
+			if quoted {
+				escaped = !escaped
+			}
+		case '"':
+			if !escaped {
+				quoted = !quoted
+			}
+			escaped = false
+		default:
+			escaped = false
+		}
+		if character != ' ' || quoted {
+			result.WriteRune(character)
+		}
+	}
+	return result.String()
 }
 
 // coundFrontSpaces counts the number of leading spaces in a string.

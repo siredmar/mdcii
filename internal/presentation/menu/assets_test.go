@@ -4,8 +4,11 @@ import (
 	"os"
 	"testing"
 
-	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
+	"github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/scenariodetail"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/singleplayer"
+	"github.com/siredmar/mdcii-engine/internal/ui/draw"
 )
 
 func TestLoadInstalledMenuAssets(t *testing.T) {
@@ -17,7 +20,11 @@ func TestLoadInstalledMenuAssets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := assets.Images[0].Bounds().Size(); got.X != CanvasWidth || got.Y != CanvasHeight {
+	background, ok := assets.Resources.Image(backgroundReference)
+	if !ok {
+		t.Fatal("background image missing")
+	}
+	if got := background.Bounds().Size(); got.X != CanvasWidth || got.Y != CanvasHeight {
 		t.Fatalf("background size = %v, want %dx%d", got, CanvasWidth, CanvasHeight)
 	}
 	expected := map[int]struct {
@@ -39,15 +46,31 @@ func TestLoadInstalledMenuAssets(t *testing.T) {
 		singleplayer.ScrollDownID: {gfx: 41, pressOff: 2, x: 956, y: 670},
 	}
 	for id, want := range expected {
-		gadget, ok := assets.Gadgets[id]
+		blueprint, ok := assets.Catalog.Lookup(id)
 		if !ok {
 			t.Fatalf("gadget %d missing", id)
 		}
-		if gadget.GFX != want.gfx || gadget.PressOff != want.pressOff || gadget.Position != (Point{X: want.x, Y: want.y}) {
-			t.Fatalf("gadget %d = %+v, want gfx=%d pressOff=%d pos=(%d,%d)", id, gadget, want.gfx, want.pressOff, want.x, want.y)
+		if blueprint.Base.Frame != want.gfx || blueprint.PressOff != want.pressOff ||
+			int(blueprint.Bounds.X) != want.x || int(blueprint.Bounds.Y) != want.y {
+			t.Fatalf("gadget %d = %+v, want gfx=%d pressOff=%d pos=(%d,%d)", id, blueprint, want.gfx, want.pressOff, want.x, want.y)
 		}
 	}
 	if assets.LastGamePath == "" {
 		t.Fatal("lastgame.gam was not resolved")
+	}
+	for stars := 0; stars < 4; stars++ {
+		for _, element := range scenariodetail.New(scenario.Scenario{Stars: stars}, singleplayer.ID).Elements {
+			blueprint, ok := assets.Catalog.Lookup(element.GadgetID)
+			if !ok {
+				t.Fatalf("difficulty %d gadget %d missing", stars, element.GadgetID)
+			}
+			reference := draw.ImageRef{
+				Collection: blueprint.Base.Collection,
+				Frame:      blueprint.Base.Frame + element.GFXOffset,
+			}
+			if _, ok := assets.Resources.Image(reference); !ok {
+				t.Fatalf("difficulty %d image %+v missing", stars, reference)
+			}
+		}
 	}
 }

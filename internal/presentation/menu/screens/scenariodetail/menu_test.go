@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenarios"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/scenarios"
 )
 
 func TestDefinitionMatchesMissionLayout(t *testing.T) {

@@ -15,25 +15,21 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/anno1602/graphics/zei"
 	"github.com/siredmar/mdcii-engine/internal/anno1602/savegame"
 	annoscenario "github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens"
-	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenariodetail"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/scenariodetail"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/singleplayer"
+	"github.com/siredmar/mdcii-engine/internal/ui/draw"
+	"github.com/siredmar/mdcii-engine/internal/ui/widget/gadget"
 )
 
-type Gadget struct {
-	ID       int
-	GFX      int
-	PressOff int
-	Position Point
-	Width    int
-	Height   int
-}
+const imageCollection = "menu/start.bsh"
+
+const fontReference draw.FontRef = "menu/zei20v"
 
 type Assets struct {
-	Images       map[int]image.Image
-	Gadgets      map[int]Gadget
-	Font         *zei.Font
+	Catalog      gadget.Catalog
+	Resources    *gadget.Resources
 	LastGamePath string
 	Savegames    []savegame.Savegame
 }
@@ -81,42 +77,54 @@ func LoadAssets(originalGameDir string) (*Assets, error) {
 		return nil, fmt.Errorf("load MISSION.GAD: %w", err)
 	}
 
-	assets := &Assets{
-		Images:  make(map[int]image.Image),
-		Gadgets: make(map[int]Gadget),
+	blueprints := make(map[int]gadget.Blueprint)
+	indices := map[int]struct{}{0: {}}
+	if err := addScreenBlueprints(base, mainmenu.New(singleplayer.ID), blueprints, indices); err != nil {
+		return nil, fmt.Errorf("main menu: %w", err)
 	}
-	assets.Font, err = zei.Load(fontPath)
+	if err := addScreenBlueprints(host, singleplayer.New("", mainmenu.ID), blueprints, indices); err != nil {
+		return nil, fmt.Errorf("single-player menu: %w", err)
+	}
+	for stars := 0; stars < 4; stars++ {
+		definition := scenariodetail.New(annoscenario.Scenario{Stars: stars}, singleplayer.ID)
+		if err := addScreenBlueprints(mission, definition, blueprints, indices); err != nil {
+			return nil, fmt.Errorf("scenario detail: %w", err)
+		}
+	}
+
+	images, err := loadImages(startPath, palettePath, indices)
+	if err != nil {
+		return nil, err
+	}
+	orderedBlueprints := make([]gadget.Blueprint, 0, len(blueprints))
+	ids := make([]int, 0, len(blueprints))
+	for id := range blueprints {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	for _, id := range ids {
+		blueprint := blueprints[id]
+		source := images[blueprint.Base.Frame]
+		if source == nil {
+			return nil, fmt.Errorf("menu gadget %d image %d missing", id, blueprint.Base.Frame)
+		}
+		bounds := source.Bounds()
+		blueprint.Bounds.W = float64(bounds.Dx())
+		blueprint.Bounds.H = float64(bounds.Dy())
+		orderedBlueprints = append(orderedBlueprints, blueprint)
+	}
+
+	font, err := zei.Load(fontPath)
 	if err != nil {
 		return nil, fmt.Errorf("load ZEI20V.ZEI: %w", err)
 	}
-	if err := assets.addScreenGadgets(base, mainmenu.New(singleplayer.ID)); err != nil {
-		return nil, fmt.Errorf("main menu: %w", err)
+	resources := gadget.NewResources()
+	resources.RegisterImages(imageCollection, images)
+	resources.RegisterFont(fontReference, gadget.NewZEIFont(font))
+	assets := &Assets{
+		Catalog:   gadget.NewCatalogFromBlueprints(orderedBlueprints...),
+		Resources: resources,
 	}
-	if err := assets.addScreenGadgets(host, singleplayer.New("", mainmenu.ID)); err != nil {
-		return nil, fmt.Errorf("single-player menu: %w", err)
-	}
-	if err := assets.addScreenGadgets(mission, scenariodetail.New(annoscenario.Scenario{}, singleplayer.ID)); err != nil {
-		return nil, fmt.Errorf("scenario detail: %w", err)
-	}
-
-	indices := map[int]struct{}{0: {}}
-	for _, gadget := range assets.Gadgets {
-		indices[gadget.GFX] = struct{}{}
-		if gadget.PressOff != 0 {
-			indices[gadget.GFX+gadget.PressOff] = struct{}{}
-		}
-	}
-	if err := assets.loadImages(startPath, palettePath, indices); err != nil {
-		return nil, err
-	}
-	for id, gadget := range assets.Gadgets {
-		img := assets.Images[gadget.GFX]
-		bounds := img.Bounds()
-		gadget.Width = bounds.Dx()
-		gadget.Height = bounds.Dy()
-		assets.Gadgets[id] = gadget
-	}
-
 	if lastGamePath, findErr := resolver.FindPathForFile("savegame/lastgame.gam"); findErr == nil {
 		assets.LastGamePath = lastGamePath
 	}
@@ -127,10 +135,23 @@ func LoadAssets(originalGameDir string) (*Assets, error) {
 	return assets, nil
 }
 
-func (a *Assets) addScreenGadgets(source *basegad.Basegad, definition screens.Definition) error {
+func addScreenBlueprints(
+	source *basegad.Basegad,
+	definition screens.Definition,
+	blueprints map[int]gadget.Blueprint,
+	indices map[int]struct{},
+) error {
 	for _, element := range definition.Elements {
-		if err := a.addGadget(source, element.GadgetID); err != nil {
+		entry, err := source.GetGadget(element.GadgetID)
+		if err != nil {
 			return fmt.Errorf("gadget %d: %w", element.GadgetID, err)
+		}
+		blueprint := gadget.BlueprintFrom(*entry, imageCollection)
+		blueprints[element.GadgetID] = blueprint
+		indices[blueprint.Base.Frame] = struct{}{}
+		indices[blueprint.Base.Frame+element.GFXOffset] = struct{}{}
+		if blueprint.PressOff != 0 {
+			indices[blueprint.Base.Frame+blueprint.PressOff] = struct{}{}
 		}
 	}
 	return nil
@@ -147,40 +168,24 @@ func loadGadgets(resolver *annofs.Resolver, path string) (*basegad.Basegad, erro
 	return basegad.NewBasegad(parser)
 }
 
-func (a *Assets) addGadget(source *basegad.Basegad, id int) error {
-	gadget, err := source.GetGadget(id)
-	if err != nil {
-		return err
-	}
-	a.Gadgets[id] = Gadget{
-		ID:       gadget.Id,
-		GFX:      gadget.Gfxnr,
-		PressOff: gadget.Pressoff,
-		Position: Point{X: gadget.Pos.X, Y: gadget.Pos.Y},
-		Width:    gadget.Size.W,
-		Height:   gadget.Size.H,
-	}
-	return nil
-}
-
-func (a *Assets) loadImages(startPath, palettePath string, indices map[int]struct{}) error {
+func loadImages(startPath, palettePath string, indices map[int]struct{}) (map[int]image.Image, error) {
 	data, err := os.ReadFile(startPath)
 	if err != nil {
-		return fmt.Errorf("read START.BSH: %w", err)
+		return nil, fmt.Errorf("read START.BSH: %w", err)
 	}
 	images, err := bsh.ParseBsh(data)
 	if err != nil {
-		return fmt.Errorf("parse START.BSH: %w", err)
+		return nil, fmt.Errorf("parse START.BSH: %w", err)
 	}
 	pal, err := palette.NewPalette(palettePath)
 	if err != nil {
-		return fmt.Errorf("load menu palette: %w", err)
+		return nil, fmt.Errorf("load menu palette: %w", err)
 	}
 
 	ordered := make([]int, 0, len(indices))
 	for index := range indices {
 		if index < 0 || index >= len(images) {
-			return fmt.Errorf("START.BSH image %d out of bounds", index)
+			return nil, fmt.Errorf("START.BSH image %d out of bounds", index)
 		}
 		ordered = append(ordered, index)
 	}
@@ -191,14 +196,15 @@ func (a *Assets) loadImages(startPath, palettePath string, indices map[int]struc
 	}
 	decoded, err := bsh.NewPng(opts...)
 	if err != nil {
-		return fmt.Errorf("decode START.BSH: %w", err)
+		return nil, fmt.Errorf("decode START.BSH: %w", err)
 	}
+	result := make(map[int]image.Image, len(ordered))
 	for _, index := range ordered {
 		img, ok := decoded.Images[strconv.Itoa(index)]
 		if !ok {
-			return fmt.Errorf("START.BSH image %d was not decoded", index)
+			return nil, fmt.Errorf("START.BSH image %d was not decoded", index)
 		}
-		a.Images[index] = img
+		result[index] = img
 	}
-	return nil
+	return result, nil
 }

@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
 )
 
 const ID screens.ID = "scenarios"

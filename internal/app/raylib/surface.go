@@ -53,9 +53,6 @@ func (a *adapter) ensureMinimapTexture() {
 }
 
 func (a *adapter) releaseGraphicsResources() {
-	if a.menuRenderer != nil {
-		a.menuRenderer.Unload()
-	}
 	if a.renderTexture.Texture.Width > 0 {
 		rl.UnloadRenderTexture(a.renderTexture)
 		a.renderTexture = rl.RenderTexture2D{}

@@ -10,9 +10,8 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
-	"github.com/siredmar/mdcii-engine/internal/menu"
-	menuraylib "github.com/siredmar/mdcii-engine/internal/menu/renderer/raylib"
 	presentationgame "github.com/siredmar/mdcii-engine/internal/presentation/game"
+	presentationmenu "github.com/siredmar/mdcii-engine/internal/presentation/menu"
 	"github.com/siredmar/mdcii-engine/internal/profileutil"
 	raylibbackend "github.com/siredmar/mdcii-engine/internal/render/raylib"
 	raylibui "github.com/siredmar/mdcii-engine/internal/ui/backend/raylib"
@@ -28,14 +27,14 @@ const (
 type Options = appcore.Options
 
 type adapter struct {
-	runtime      *appcore.Runtime
-	menuRenderer *menuraylib.Renderer
-	core         *appcore.App
-	backend      *raylibbackend.Backend
-	ui           *raylibui.Renderer
-	presenter    presentationgame.Presenter
-	uiResources  *uiresources.Catalog
-	uiState      presentationgame.UIState
+	runtime     *appcore.Runtime
+	menuFrame   presentationmenu.UIState
+	core        *appcore.App
+	backend     *raylibbackend.Backend
+	ui          *raylibui.Renderer
+	presenter   presentationgame.Presenter
+	uiResources *uiresources.Catalog
+	uiState     presentationgame.UIState
 
 	renderTexture     rl.RenderTexture2D
 	minimapTexture    rl.Texture2D
@@ -54,7 +53,7 @@ func Run(opts Options) error {
 	if coreRuntime.Mode() == appcore.SessionGame {
 		host.startGame()
 	} else {
-		host.menuRenderer = menuraylib.New(coreRuntime.MenuAssets())
+		host.ui = raylibui.New()
 	}
 
 	stopCPUProfile, err := profileutil.StartCPU(opts.CPUProfile, opts.CPUProfileDelay)
@@ -78,7 +77,7 @@ func Run(opts Options) error {
 		frameDelta := now.Sub(last).Seconds()
 		last = now
 		if host.core == nil {
-			if host.updateMenu() {
+			if host.updateMenu(frameDelta) {
 				break
 			}
 		}
@@ -108,8 +107,9 @@ func Run(opts Options) error {
 				host.drawUI()
 			}
 		} else {
-			width, height := currentScreenSize()
-			host.menuRenderer.Draw(coreRuntime.MenuState(), width, height)
+			if host.ui != nil && coreRuntime.MenuAssets() != nil {
+				host.renderErr = host.ui.Render(host.menuFrame.Viewport, host.menuFrame.Draw, coreRuntime.MenuAssets().Resources)
+			}
 		}
 		rl.EndDrawing()
 	}
@@ -126,20 +126,14 @@ func (a *adapter) startGame() {
 	a.uiResources = uiresources.NewDefaultCatalog()
 }
 
-func (a *adapter) updateMenu() bool {
+func (a *adapter) updateMenu(deltaSeconds float64) bool {
 	if a == nil || a.runtime == nil || a.runtime.MenuState() == nil {
 		return false
 	}
-	mouse := rl.GetMousePosition()
 	width, height := currentScreenSize()
-	directive, err := a.runtime.UpdateMenu(width, height, menu.Input{
-		CursorX:         int(mouse.X),
-		CursorY:         int(mouse.Y),
-		WheelY:          float64(rl.GetMouseWheelMove()),
-		PrimaryDown:     rl.IsMouseButtonDown(rl.MouseButtonLeft),
-		PrimaryPressed:  rl.IsMouseButtonPressed(rl.MouseButtonLeft),
-		PrimaryReleased: rl.IsMouseButtonReleased(rl.MouseButtonLeft),
-	})
+	viewport := uicore.Size{W: float64(width), H: float64(height)}
+	menuFrame, directive, err := a.runtime.UpdateMenu(raylibui.InputFrame(viewport, deltaSeconds))
+	a.menuFrame = menuFrame
 	if err != nil {
 		log.Printf("continue last game: %v", err)
 		return false
@@ -150,7 +144,11 @@ func (a *adapter) updateMenu() bool {
 	if !directive.GameStarted {
 		return false
 	}
-	a.menuRenderer.Unload()
+	if a.ui != nil {
+		a.ui.Close()
+		a.ui = nil
+	}
+	a.menuFrame = presentationmenu.UIState{}
 	a.startGame()
 	a.ensureRenderTexture()
 	a.ensureMinimapTexture()

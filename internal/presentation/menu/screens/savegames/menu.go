@@ -4,8 +4,8 @@ import (
 	"image/color"
 
 	"github.com/siredmar/mdcii-engine/internal/anno1602/savegame"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/singleplayer"
 )
 
 const (

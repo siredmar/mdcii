@@ -74,6 +74,30 @@ func TestBuilderRequiresExplicitWidgetMeaning(t *testing.T) {
 	}
 }
 
+func TestBuilderOffsetsGadgetsAndSelectsStaticFrame(t *testing.T) {
+	blueprint := Blueprint{
+		GadgetID: 1002,
+		Bounds:   core.Rect{X: 10, Y: 20, W: 30, H: 40},
+		Base:     draw.ImageRef{Collection: "menu", Frame: 5},
+	}
+	builder := Builder{
+		Catalog: NewCatalogFromBlueprints(blueprint),
+		Prefix:  "screen",
+		Offset:  core.Point{X: 100, Y: 200},
+	}
+	imageWidget, err := builder.ImageFrame(1002, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imageWidget.Bounds() != (core.Rect{X: 110, Y: 220, W: 30, H: 40}) {
+		t.Fatalf("bounds = %+v", imageWidget.Bounds())
+	}
+	sprite, ok := imageWidget.Drawable.(theme.Sprite)
+	if !ok || sprite.Ref != (draw.ImageRef{Collection: "menu", Frame: 8}) {
+		t.Fatalf("drawable = %#v", imageWidget.Drawable)
+	}
+}
+
 func TestResourcesResolveRegisteredBSHFrames(t *testing.T) {
 	resources := NewResources()
 	want := image.NewRGBA(image.Rect(0, 0, 2, 3))

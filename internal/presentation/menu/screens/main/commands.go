@@ -1,6 +1,6 @@
 package mainmenu
 
-import "github.com/siredmar/mdcii-engine/internal/menu/screens"
+import "github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
 
 type Quit struct{}
 

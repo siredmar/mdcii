@@ -1,7 +1,7 @@
 package scenariodetail
 
 import (
-	"github.com/siredmar/mdcii-engine/internal/menu/screens"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
 )
 
 type StartScenario struct {

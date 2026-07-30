@@ -3,19 +3,23 @@
 package ebiten
 
 import (
+	"image/color"
 	"log"
 
 	"github.com/hajimehoshi/ebiten/v2"
-	"github.com/hajimehoshi/ebiten/v2/inpututil"
 
 	appcore "github.com/siredmar/mdcii-engine/internal/app"
-	"github.com/siredmar/mdcii-engine/internal/menu"
-	menuebiten "github.com/siredmar/mdcii-engine/internal/menu/renderer/ebiten"
+	presentationmenu "github.com/siredmar/mdcii-engine/internal/presentation/menu"
+	ebitenui "github.com/siredmar/mdcii-engine/internal/ui/backend/ebiten"
+	"github.com/siredmar/mdcii-engine/internal/ui/core"
 )
 
 type launcher struct {
 	runtime      *appcore.Runtime
-	menuRenderer *menuebiten.Renderer
+	menuRenderer *ebitenui.Renderer
+	menuFrame    presentationmenu.UIState
+	menuTarget   *ebiten.Image
+	renderErr    error
 	game         *gameViewport
 
 	outsideWidth  float64
@@ -33,25 +37,21 @@ func newLauncher(runtime *appcore.Runtime) (*launcher, error) {
 		}
 		l.game = game
 	} else {
-		l.menuRenderer = menuebiten.New(runtime.MenuAssets())
+		l.menuRenderer = ebitenui.New(func() *ebiten.Image { return l.menuTarget })
 	}
 	return l, nil
 }
 
 func (l *launcher) Update() error {
+	if l.renderErr != nil {
+		return l.renderErr
+	}
 	if l.game != nil {
 		return l.game.Update()
 	}
-	mouseX, mouseY := ebiten.CursorPosition()
-	_, wheelY := ebiten.Wheel()
-	directive, err := l.runtime.UpdateMenu(l.screenWidth, l.screenHeight, menu.Input{
-		CursorX:         mouseX,
-		CursorY:         mouseY,
-		WheelY:          wheelY,
-		PrimaryDown:     ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft),
-		PrimaryPressed:  inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft),
-		PrimaryReleased: inpututil.IsMouseButtonJustReleased(ebiten.MouseButtonLeft),
-	})
+	viewport := core.Size{W: float64(l.screenWidth), H: float64(l.screenHeight)}
+	menuFrame, directive, err := l.runtime.UpdateMenu(ebitenui.InputFrame(viewport, 0))
+	l.menuFrame = menuFrame
 	if err != nil {
 		log.Printf("continue last game: %v", err)
 		return nil
@@ -62,6 +62,8 @@ func (l *launcher) Update() error {
 	if !directive.GameStarted {
 		return nil
 	}
+	l.menuRenderer = nil
+	l.menuFrame = presentationmenu.UIState{}
 	game, err := newGameViewport(l.runtime)
 	if err != nil {
 		return err
@@ -78,7 +80,13 @@ func (l *launcher) Draw(screen *ebiten.Image) {
 		l.game.Draw(screen)
 		return
 	}
-	l.menuRenderer.Draw(screen, l.runtime.MenuState())
+	screen.Fill(color.Black)
+	if l.menuRenderer == nil || l.runtime.MenuAssets() == nil {
+		return
+	}
+	l.menuTarget = screen
+	l.renderErr = l.menuRenderer.Render(l.menuFrame.Viewport, l.menuFrame.Draw, l.runtime.MenuAssets().Resources)
+	l.menuTarget = nil
 }
 
 func (l *launcher) Layout(outsideWidth, outsideHeight int) (int, int) {

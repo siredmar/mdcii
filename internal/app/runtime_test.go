@@ -5,9 +5,9 @@ import (
 	"testing"
 
 	gamecore "github.com/siredmar/mdcii-engine/internal/game"
-	"github.com/siredmar/mdcii-engine/internal/menu"
-	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/singleplayer"
+	"github.com/siredmar/mdcii-engine/internal/ui/core"
 )
 
 func TestRuntimeReportsExitDirective(t *testing.T) {
@@ -65,7 +65,7 @@ func TestRuntimeKeepsMenuWhenGameLoadFails(t *testing.T) {
 func TestRuntimeIgnoresMenuUpdatesAfterGameStarts(t *testing.T) {
 	runtime := &Runtime{session: &Session{mode: SessionGame, game: &App{}}}
 
-	directive, err := runtime.UpdateMenu(800, 600, menu.Input{})
+	_, directive, err := runtime.UpdateMenu(core.InputFrame{})
 	if err != nil {
 		t.Fatal(err)
 	}

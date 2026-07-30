@@ -2,11 +2,11 @@ package app
 
 import (
 	"github.com/siredmar/mdcii-engine/internal/anno1602/scenario"
-	"github.com/siredmar/mdcii-engine/internal/menu"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens"
-	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/scenariodetail"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens/singleplayer"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/scenariodetail"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/singleplayer"
 )
 
 type SessionMode uint8

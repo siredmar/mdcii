@@ -3,8 +3,8 @@ package singleplayer
 import (
 	"testing"
 
-	"github.com/siredmar/mdcii-engine/internal/menu/screens"
-	mainmenu "github.com/siredmar/mdcii-engine/internal/menu/screens/main"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
+	mainmenu "github.com/siredmar/mdcii-engine/internal/presentation/menu/screens/main"
 )
 
 func TestDefinition(t *testing.T) {

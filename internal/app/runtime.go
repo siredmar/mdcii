@@ -1,9 +1,10 @@
 package app
 
 import (
-	"github.com/siredmar/mdcii-engine/internal/menu"
-	"github.com/siredmar/mdcii-engine/internal/menu/screens"
 	"github.com/siredmar/mdcii-engine/internal/presentation/game/shell"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu"
+	"github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
+	"github.com/siredmar/mdcii-engine/internal/ui/core"
 )
 
 // Directive describes a lifecycle action that the native host must perform.
@@ -15,7 +16,8 @@ type Directive struct {
 // Runtime owns renderer-independent menu and game orchestration. Native hosts
 // retain their event loops, input polling, rendering resources, and cleanup.
 type Runtime struct {
-	session *Session
+	session       *Session
+	menuPresenter menu.Presenter
 }
 
 func NewRuntime(opts Options) (*Runtime, error) {
@@ -58,11 +60,16 @@ func (r *Runtime) ShellModel(scale float32, hasMinimap bool) shell.Model {
 	}
 }
 
-func (r *Runtime) UpdateMenu(width, height int, input menu.Input) (Directive, error) {
+func (r *Runtime) UpdateMenu(input core.InputFrame) (menu.UIState, Directive, error) {
 	if r.session.Mode() != SessionMenu {
-		return Directive{}, nil
+		return menu.UIState{}, Directive{}, nil
 	}
-	return r.applyMenuCommand(r.session.MenuState().Update(width, height, input))
+	state, err := r.menuPresenter.Frame(r.session.MenuState(), input)
+	if err != nil {
+		return menu.UIState{}, Directive{}, err
+	}
+	directive, err := r.applyMenuCommand(state.Command)
+	return state, directive, err
 }
 
 func (r *Runtime) applyMenuCommand(command screens.Command) (Directive, error) {

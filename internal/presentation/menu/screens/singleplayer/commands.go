@@ -1,6 +1,6 @@
 package singleplayer
 
-import "github.com/siredmar/mdcii-engine/internal/menu/screens"
+import "github.com/siredmar/mdcii-engine/internal/presentation/menu/screens"
 
 type OpenGame struct {
 	Path string

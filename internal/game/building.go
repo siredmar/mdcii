@@ -110,7 +110,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	case core.Harbor:
 		gs.AddIslandCapacityProvider(islandID)
 		gs.World.Set(id, StorageComp{
-			Wares:    make(map[core.WareType]float64),
+			Wares:    make(map[core.Ware]float64),
 			Capacity: 50,
 		})
 		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
@@ -127,7 +127,7 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int
 	case core.Marketplace:
 		gs.AddIslandCapacityProvider(islandID)
 		gs.World.Set(id, StorageComp{
-			Wares:    make(map[core.WareType]float64),
+			Wares:    make(map[core.Ware]float64),
 			Capacity: 50,
 		})
 		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
@@ -502,7 +502,7 @@ func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID
 	}
 	gs.AddIslandCapacityProvider(islandID)
 	gs.World.Set(id, StorageComp{
-		Wares:    make(map[core.WareType]float64),
+		Wares:    make(map[core.Ware]float64),
 		Capacity: 50,
 	})
 	// The original Kontor/Markt carry Radius 0 in haeuser.cod; fall back to the

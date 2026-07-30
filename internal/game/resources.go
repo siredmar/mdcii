@@ -8,6 +8,10 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/game/storage/ledger"
 )
 
+// WarehouseStock is a format-neutral snapshot of one island's shared stock.
+// Map membership records an available ware even when its amount is zero.
+type WarehouseStock map[core.Ware]float64
+
 // AddIslandCapacityProvider increases the per-resource storage capacity for an island.
 func (gs *GameState) AddIslandCapacityProvider(islandID int) {
 	res, id, ok := gs.IslandResources(islandID)
@@ -19,7 +23,7 @@ func (gs *GameState) AddIslandCapacityProvider(islandID int) {
 	}
 	gs.World.Spawn(IslandResourceComp{
 		IslandID:  islandID,
-		Wares:     make(map[string]float64),
+		Wares:     make(map[core.Ware]float64),
 		Capacity:  50,
 		Providers: 1,
 	})
@@ -45,51 +49,13 @@ func (gs *GameState) RemoveIslandCapacityProvider(islandID int) {
 	ecs.SetComponent(gs.World, id, *res)
 }
 
-// AllWareNames returns every distinct resource that exists in the game economy:
-// the union of every producer's output and inputs, plus any ware already held
-// in island storage. Sorted alphabetically.
-func (gs *GameState) AllWareNames() []string {
-	set := make(map[string]struct{})
-	for _, id := range ecs.Query1[OriginalProductionComp](gs.World) {
-		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		if prod.Produces != "" {
-			set[prod.Produces] = struct{}{}
-		}
-		for ware := range prod.Inputs {
-			if ware != "" {
-				set[ware] = struct{}{}
-			}
-		}
-	}
-	for _, id := range ecs.Query1[IslandResourceComp](gs.World) {
-		res, ok := ecs.GetComponent[IslandResourceComp](gs.World, id)
-		if !ok {
-			continue
-		}
-		for ware := range res.Wares {
-			if ware != "" {
-				set[ware] = struct{}{}
-			}
-		}
-	}
-	out := make([]string, 0, len(set))
-	for ware := range set {
-		out = append(out, ware)
-	}
-	sort.Strings(out)
-	return out
-}
-
 // IslandResources returns the shared resource storage for an island.
 func (gs *GameState) IslandResources(islandID int) (*IslandResourceComp, ecs.EntityID, bool) {
 	for _, id := range ecs.Query1[IslandResourceComp](gs.World) {
 		res, ok := ecs.GetComponent[IslandResourceComp](gs.World, id)
 		if ok && res.IslandID == islandID {
 			if res.Wares == nil {
-				res.Wares = make(map[string]float64)
+				res.Wares = make(map[core.Ware]float64)
 			}
 			return res, id, true
 		}
@@ -97,11 +63,43 @@ func (gs *GameState) IslandResources(islandID int) (*IslandResourceComp, ecs.Ent
 	return nil, 0, false
 }
 
-func (gs *GameState) AddIslandWare(islandID int, ware core.WareType, amount float64) float64 {
-	return gs.AddIslandWareName(islandID, core.WareNames[ware], amount)
+// SetIslandWarehouseStock replaces an island's shared stock from a neutral
+// snapshot. Values are limited to the island's per-ware capacity.
+func (gs *GameState) SetIslandWarehouseStock(islandID int, stock WarehouseStock) bool {
+	res, id, ok := gs.IslandResources(islandID)
+	if !ok {
+		return false
+	}
+	wares := make(map[core.Ware]float64, len(stock))
+	for ware, amount := range stock {
+		if ware == "" || amount < 0 {
+			continue
+		}
+		wares[ware] = min(amount, res.Capacity)
+	}
+	res.Wares = wares
+	ecs.SetComponent(gs.World, id, *res)
+	return true
 }
 
-func (gs *GameState) AddIslandWareName(islandID int, ware string, amount float64) float64 {
+// IslandWares returns only the ware slots registered for one island, sorted
+// alphabetically. Zero-stock slots are included.
+func (gs *GameState) IslandWares(islandID int) []core.Ware {
+	res, _, ok := gs.IslandResources(islandID)
+	if !ok {
+		return nil
+	}
+	wares := make([]core.Ware, 0, len(res.Wares))
+	for ware := range res.Wares {
+		if ware != "" {
+			wares = append(wares, ware)
+		}
+	}
+	sort.Strings(wares)
+	return wares
+}
+
+func (gs *GameState) AddIslandWare(islandID int, ware core.Ware, amount float64) float64 {
 	if amount <= 0 {
 		return 0
 	}
@@ -120,11 +118,7 @@ func (gs *GameState) AddIslandWareName(islandID int, ware string, amount float64
 	return amount
 }
 
-func (gs *GameState) RemoveIslandWare(islandID int, ware core.WareType, amount float64) float64 {
-	return gs.RemoveIslandWareName(islandID, core.WareNames[ware], amount)
-}
-
-func (gs *GameState) RemoveIslandWareName(islandID int, ware string, amount float64) float64 {
+func (gs *GameState) RemoveIslandWare(islandID int, ware core.Ware, amount float64) float64 {
 	if amount <= 0 {
 		return 0
 	}

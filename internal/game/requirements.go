@@ -336,7 +336,7 @@ func (gs *GameState) requirementFacts(id ecs.EntityID) requirements.BuildingFact
 		}
 	}
 	if producer, ok := ecs.GetComponent[ProducerComp](gs.World, id); ok && facts.Produces == "" {
-		facts.Produces = core.WareNames[producer.Produces]
+		facts.Produces = producer.Produces
 	}
 	if buildRange, ok := ecs.GetComponent[BuildRangeComp](gs.World, id); ok && buildRange.Range > 0 {
 		facts.Radius = buildRange.Range

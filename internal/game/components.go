@@ -104,7 +104,7 @@ type BuildingAnimationComp struct {
 
 // ProducerComp marks a building that produces a ware over time.
 type ProducerComp struct {
-	Produces core.WareType
+	Produces core.Ware
 	Rate     float64
 	Stock    float64
 	MaxStock float64
@@ -117,8 +117,8 @@ type OriginalBuildingComp struct {
 	BuildSample    string
 	ProductionKind string
 	BuildingGroup  int
-	Produces       string
-	RawMaterial    string
+	Produces       core.Ware
+	RawMaterial    core.Ware
 	AnimationSteps int
 	GrowthDuration float64
 }
@@ -126,7 +126,7 @@ type OriginalBuildingComp struct {
 // IslandResourceComp stores resources and shared capacity for one island.
 type IslandResourceComp struct {
 	IslandID  int
-	Wares     map[string]float64
+	Wares     map[core.Ware]float64
 	Capacity  float64
 	Providers int
 }
@@ -138,14 +138,12 @@ func (c IslandResourceComp) ECSScopes() []ecs.ScopeID {
 // BuildingResourceComp stores per-building local production stock.
 //
 // Inbox holds delivered inputs the building consumes; Outbox holds finished
-// goods awaiting collection. Both are string-keyed to match the original
-// production model's arbitrary ware names (IronOre, Grain…). The legacy Wares
-// map is retained for save-compatibility; readers must nil-guard every map,
-// as old saves unmarshal them to nil.
+// goods awaiting collection. Ware identifiers are open-ended so loaders and
+// game definitions can provide additional vocabularies without changing ECS.
 type BuildingResourceComp struct {
-	Wares    map[string]float64
-	Inbox    map[string]float64
-	Outbox   map[string]float64
+	Wares    map[core.Ware]float64
+	Inbox    map[core.Ware]float64
+	Outbox   map[core.Ware]float64
 	Capacity float64
 }
 
@@ -167,10 +165,10 @@ const (
 
 // OriginalProductionComp models decoded haeuser.cod production timing and inputs.
 type OriginalProductionComp struct {
-	Produces         string
+	Produces         core.Ware
 	ProduceAmount    float64
-	Inputs           map[string]float64
-	DepositResource  string
+	Inputs           map[core.Ware]float64
+	DepositResource  core.Ware
 	DepositRemaining float64
 	Interval         float64
 	Elapsed          float64
@@ -186,7 +184,7 @@ type OriginalProductionComp struct {
 
 // StorageComp holds ware storage (used by harbors, marketplaces, ships).
 type StorageComp struct {
-	Wares    map[core.WareType]float64
+	Wares    map[core.Ware]float64
 	Capacity float64
 }
 
@@ -222,7 +220,7 @@ const (
 
 // CartComp describes a cart that transports goods.
 //
-// Carrying/CarryingWare/Amount hold collected output on a return trip;
+// CarryingWare/Amount hold collected output on a return trip;
 // DeliverWare/DeliverAmount hold the input-delivery job intent on the outbound
 // trip. A cart carries a single ware type per run.
 type CartComp struct {
@@ -233,10 +231,9 @@ type CartComp struct {
 	PathIdx       int
 	Progress      float64
 	Speed         float64
-	Carrying      core.WareType
-	CarryingWare  string
+	CarryingWare  core.Ware
 	Amount        float64
-	DeliverWare   string
+	DeliverWare   core.Ware
 	DeliverAmount float64
 	// Kind selects the cart's behavior: CartHub (default) or
 	// CartProducerCollector. Appended for JSON forward-compatibility.
@@ -245,7 +242,6 @@ type CartComp struct {
 
 // ShipComp describes a ship entity.
 type ShipComp struct {
-	Slots            [4]core.WareSlot
 	TargetX, TargetY float64
 	Speed            float64
 	Moving           bool

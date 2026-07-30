@@ -82,7 +82,7 @@ func TestProducerCollectorFetchesInputFromMarketplaceStock(t *testing.T) {
 	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 3, 0)
 	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
 	// Stock the island with the input the smelter needs.
-	gs.AddIslandWareName(1, "IronOre", 30)
+	gs.AddIslandWare(1, "IronOre", 30)
 
 	// Smelter (IronOre -> Iron) near the marketplace, in radius.
 	smelter := spawnCollectorTestProducer(gs, 6, 3, "Iron", map[string]float64{"IronOre": 1}, 20, nil)
@@ -393,7 +393,7 @@ func TestHubDeliveryRotatesAcrossContinuouslyNeedyBuildings(t *testing.T) {
 		BuildRangeComp{Range: 20, CenterX: 1, CenterY: 1},
 	)
 	gs.AddIslandCapacityProvider(1)
-	gs.AddIslandWareName(1, "IronOre", 100)
+	gs.AddIslandWare(1, "IronOre", 100)
 
 	var producers []ecs.EntityID
 	for _, x := range []int{3, 6, 9} {

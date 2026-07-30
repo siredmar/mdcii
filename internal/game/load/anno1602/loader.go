@@ -11,6 +11,8 @@ type Loader struct {
 	catalog *buildings.Buildings
 }
 
+// NewLoader creates the Anno 1602 adapter for the format-neutral load.Loader
+// interface.
 func NewLoader(gameDir string, catalog *buildings.Buildings) *Loader {
 	return &Loader{gameDir: gameDir, catalog: catalog}
 }

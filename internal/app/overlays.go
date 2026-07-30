@@ -86,12 +86,12 @@ func (a *App) currentIslandID(camera render.Camera) int {
 	return a.state.IslandIDAtTile(tileX, tileY)
 }
 
-func (a *App) islandResourcesBounds() screenBounds {
+func (a *App) islandResourcesBounds(wareCount int) screenBounds {
 	lines := 3
-	if wares := a.state.AllWareNames(); len(wares) == 0 {
+	if wareCount == 0 {
 		lines++
 	} else {
-		lines += len(wares)
+		lines += wareCount
 	}
 	return screenBounds{
 		x: islandResourcesX - 8, y: islandResourcesY - 8,
@@ -104,17 +104,18 @@ func (a *App) appendIslandResourcesOverlay(overlay *render.Overlay, camera rende
 		return
 	}
 	currentID := a.currentIslandID(camera)
-	wares := a.state.AllWareNames()
 
 	var resources *game.IslandResourceComp
+	var wares []core.Ware
 	if currentID != 0 {
 		if value, _, ok := a.state.IslandResources(currentID); ok {
 			resources = value
+			wares = a.state.IslandWares(currentID)
 		}
 	}
 
 	x, y := islandResourcesX, islandResourcesY
-	bounds := a.islandResourcesBounds()
+	bounds := a.islandResourcesBounds(len(wares))
 	overlay.Rects = append(overlay.Rects, render.ScreenRect{
 		X: bounds.x, Y: bounds.y, W: bounds.width, H: bounds.height,
 		R: 0x11, G: 0x11, B: 0x11, A: 0xE0,
@@ -133,7 +134,7 @@ func (a *App) appendIslandResourcesOverlay(overlay *render.Overlay, camera rende
 	), x, y)
 	y += islandResourceLineH
 	if len(wares) == 0 {
-		a.appendOverlayText(overlay, "  (no resources in game)", x, y)
+		a.appendOverlayText(overlay, "  (no ware slots)", x, y)
 		return
 	}
 	for _, ware := range wares {
@@ -201,8 +202,13 @@ func (a *App) appendSelectedShipOverlay(overlay *render.Overlay, camera render.C
 	})
 	a.appendOverlayText(overlay, "Ship Cargo:", x, y)
 	y += 16
-	for ware := core.WareType(0); ware <= core.Cotton; ware++ {
-		a.appendOverlayText(overlay, fmt.Sprintf("%s: %.0f/50", core.WareNames[ware], storage.Wares[ware]), x, y)
+	wares := make([]core.Ware, 0, len(storage.Wares))
+	for ware := range storage.Wares {
+		wares = append(wares, ware)
+	}
+	sort.Strings(wares)
+	for _, ware := range wares {
+		a.appendOverlayText(overlay, fmt.Sprintf("%s: %.0f/50", ware, storage.Wares[ware]), x, y)
 		y += 14
 	}
 }

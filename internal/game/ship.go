@@ -29,7 +29,7 @@ func (gs *GameState) CreateShip(worldX, worldY float64) ecs.EntityID {
 		WorldPosComp{X: worldX, Y: worldY},
 		ShipComp{Speed: 50.0},
 		StorageComp{
-			Wares: map[core.WareType]float64{
+			Wares: map[core.Ware]float64{
 				core.Tools: 30,
 				core.Wood:  20,
 				core.Food:  40,
@@ -141,63 +141,63 @@ func (gs *GameState) CanBuildHarbor(shipID ecs.EntityID, tx, ty int) bool {
 }
 
 // TransferWaresToHarbor moves wares from a ship to a harbor's storage.
-func (gs *GameState) TransferWaresToHarbor(shipID, harborID ecs.EntityID, wareType core.WareType, amount float64) {
+func (gs *GameState) TransferWaresToHarbor(shipID, harborID ecs.EntityID, ware core.Ware, amount float64) {
 	ss, sok := ecs.GetComponent[StorageComp](gs.World, shipID)
 	hs, hok := ecs.GetComponent[StorageComp](gs.World, harborID)
 	if !sok || !hok {
 		return
 	}
 	if ic, ok := ecs.GetComponent[IslandComp](gs.World, harborID); ok {
-		available := ss.Wares[wareType]
+		available := ss.Wares[ware]
 		if amount > available {
 			amount = available
 		}
-		moved := gs.AddIslandWare(ic.IslandID, wareType, amount)
+		moved := gs.AddIslandWare(ic.IslandID, ware, amount)
 		if moved <= 0 {
 			return
 		}
-		ss.Wares[wareType] -= moved
-		mirrorStorageWare(hs, wareType, moved)
+		ss.Wares[ware] -= moved
+		mirrorStorageWare(hs, ware, moved)
 		ecs.SetComponent(gs.World, shipID, *ss)
 		ecs.SetComponent(gs.World, harborID, *hs)
 		return
 	}
-	transferWares(ss, hs, wareType, amount)
+	transferWares(ss, hs, ware, amount)
 	ecs.SetComponent(gs.World, shipID, *ss)
 	ecs.SetComponent(gs.World, harborID, *hs)
 }
 
 // TransferWaresFromHarbor moves wares from a harbor's storage to a ship.
-func (gs *GameState) TransferWaresFromHarbor(shipID, harborID ecs.EntityID, wareType core.WareType, amount float64) {
+func (gs *GameState) TransferWaresFromHarbor(shipID, harborID ecs.EntityID, ware core.Ware, amount float64) {
 	ss, sok := ecs.GetComponent[StorageComp](gs.World, shipID)
 	hs, hok := ecs.GetComponent[StorageComp](gs.World, harborID)
 	if !sok || !hok {
 		return
 	}
 	if ic, ok := ecs.GetComponent[IslandComp](gs.World, harborID); ok {
-		if amount > storageSpace(ss, wareType) {
-			amount = storageSpace(ss, wareType)
+		if amount > storageSpace(ss, ware) {
+			amount = storageSpace(ss, ware)
 		}
-		moved := gs.RemoveIslandWare(ic.IslandID, wareType, amount)
+		moved := gs.RemoveIslandWare(ic.IslandID, ware, amount)
 		if moved <= 0 {
 			return
 		}
 		if ss.Wares == nil {
-			ss.Wares = make(map[core.WareType]float64)
+			ss.Wares = make(map[core.Ware]float64)
 		}
-		ss.Wares[wareType] += moved
-		consumeStorageMirror(hs, wareType, moved)
+		ss.Wares[ware] += moved
+		consumeStorageMirror(hs, ware, moved)
 		ecs.SetComponent(gs.World, shipID, *ss)
 		ecs.SetComponent(gs.World, harborID, *hs)
 		return
 	}
-	transferWares(hs, ss, wareType, amount)
+	transferWares(hs, ss, ware, amount)
 	ecs.SetComponent(gs.World, shipID, *ss)
 	ecs.SetComponent(gs.World, harborID, *hs)
 }
 
-func storageSpace(st *StorageComp, wareType core.WareType) float64 {
-	return ledger.Space(st.Wares, storageCapacity(st), wareType)
+func storageSpace(st *StorageComp, ware core.Ware) float64 {
+	return ledger.Space(st.Wares, storageCapacity(st), ware)
 }
 
 func storageCapacity(st *StorageComp) float64 {
@@ -207,24 +207,24 @@ func storageCapacity(st *StorageComp) float64 {
 	return math.Inf(1)
 }
 
-func mirrorStorageWare(st *StorageComp, wareType core.WareType, amount float64) {
+func mirrorStorageWare(st *StorageComp, ware core.Ware, amount float64) {
 	if st.Wares == nil {
-		st.Wares = make(map[core.WareType]float64)
+		st.Wares = make(map[core.Ware]float64)
 	}
-	ledger.Add(st.Wares, storageCapacity(st), wareType, amount)
+	ledger.Add(st.Wares, storageCapacity(st), ware, amount)
 }
 
-func consumeStorageMirror(st *StorageComp, wareType core.WareType, amount float64) {
+func consumeStorageMirror(st *StorageComp, ware core.Ware, amount float64) {
 	if st.Wares == nil {
 		return
 	}
-	ledger.Remove(st.Wares, wareType, amount)
+	ledger.Remove(st.Wares, ware, amount)
 }
 
 // transferWares moves wares between two storage components.
-func transferWares(src, dst *StorageComp, wareType core.WareType, amount float64) float64 {
+func transferWares(src, dst *StorageComp, ware core.Ware, amount float64) float64 {
 	if dst.Wares == nil {
-		dst.Wares = make(map[core.WareType]float64)
+		dst.Wares = make(map[core.Ware]float64)
 	}
-	return ledger.Transfer(src.Wares, dst.Wares, storageCapacity(dst), wareType, amount)
+	return ledger.Transfer(src.Wares, dst.Wares, storageCapacity(dst), ware, amount)
 }

@@ -73,17 +73,11 @@ func LoadBuildingCatalog(gameDir string) (*buildingscod.Buildings, error) {
 	return haeusercache.Load(gameDir)
 }
 
-// ApplyBuildingRadii registers every decoded COD building as a core.BuildingType.
-// Legacy simple BuildingDefs keep their built-in fallback radii; runtime code
-// selects the COD-derived types when a catalog is available.
-func ApplyBuildingRadii(catalog *buildingscod.Buildings) {
-	if catalog == nil {
-		return
-	}
-	RegisterCODBuildingTypes(catalog)
-}
-
+// RegisterCODBuildingTypes replaces stale catalog entries and registers every
+// decoded COD building definition. COD values, including radii, are copied
+// without consulting bootstrap definitions.
 func RegisterCODBuildingTypes(catalog *buildingscod.Buildings) {
+	core.ResetBuildingDefs()
 	if catalog == nil {
 		return
 	}
@@ -220,7 +214,7 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 		}
 	}
 	cfg.FarmCODID = farm.Id
-	cfg.FarmType = core.Farm
+	cfg.FarmType = core.BuildingTypeForCODID(farm.Id)
 	cfg.Resource = originalRawMaterialName(farm.HouseProduction.Rohstoff)
 	if cfg.Resource == "" {
 		cfg.Resource = originalWareName(farm.HouseProduction.Ware)
@@ -228,9 +222,6 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 	cfg.ResourceOutput = originalWareName(farm.HouseProduction.Ware)
 	if cfg.ResourceOutput == "" {
 		cfg.ResourceOutput = cfg.Resource
-	}
-	if farm.HouseProduction.Radius > 0 {
-		core.SetBuildingRadius(core.Farm, farm.HouseProduction.Radius)
 	}
 	if field := rawGrowthFieldForPlantation(catalog, farm); field != nil {
 		cfg.FieldCODID = field.Id
@@ -712,6 +703,7 @@ func importKontor2Stock(state *game.GameState, parser *gam.GamParser) {
 	for _, island := range parser.Islands5 {
 		islandsByOriginalNumber[island.IslandNumber] = island
 	}
+	stockByIsland := make(map[int]game.WarehouseStock)
 	for _, entry := range parser.Kontor2.Entries {
 		island, ok := islandsByOriginalNumber[entry.IslandNumber]
 		if !ok {
@@ -725,66 +717,21 @@ func importKontor2Stock(state *game.GameState, parser *gam.GamParser) {
 		if islandID == 0 {
 			continue
 		}
+		stock := stockByIsland[islandID]
+		if stock == nil {
+			stock = make(game.WarehouseStock)
+			stockByIsland[islandID] = stock
+		}
 		for _, slot := range entry.StockSlots {
-			ware := originalKontorWareName(slot.WareCode)
+			ware := importedWare(slot.WareCode)
 			if ware == "" {
 				continue
 			}
-			state.AddIslandWareName(islandID, ware, slot.Tons())
+			stock[ware] += slot.Tons()
 		}
 	}
-}
-
-func originalKontorWareName(code uint16) string {
-	switch code {
-	case 0x0961:
-		return string(buildingscod.WareIronOre)
-	case 0x0965:
-		return string(buildingscod.WareGold)
-	case 0x05e1:
-		return string(buildingscod.WareWool)
-	case 0x05e7:
-		return string(buildingscod.WareSugarCane)
-	case 0x05e3:
-		return string(buildingscod.WareTobacco)
-	case 0x05e9:
-		return string(buildingscod.WareMeat)
-	case 0x05df:
-		return string(buildingscod.WareGrain)
-	case 0x01f5:
-		return string(buildingscod.WareFlour)
-	case 0x0209:
-		return string(buildingscod.WareIron)
-	case 0x0205:
-		return string(buildingscod.WareSwords)
-	case 0x0211:
-		return string(buildingscod.WareMusket)
-	case 0x020f:
-		return string(buildingscod.WareCannons)
-	case 0x0433:
-		return string(buildingscod.WareFood)
-	case 0x020d:
-		return string(buildingscod.WareTobaccoGoods)
-	case 0x05dd:
-		return string(buildingscod.WareSpices)
-	case 0x05e5:
-		return string(buildingscod.WareCocoa)
-	case 0x0207:
-		return string(buildingscod.WareAlcohol)
-	case 0x01fb:
-		return string(buildingscod.WareCloth)
-	case 0x01f9:
-		return string(buildingscod.WareClothing)
-	case 0x0215:
-		return string(buildingscod.WareJewelry)
-	case 0x0203:
-		return string(buildingscod.WareTool)
-	case 0x07d1:
-		return string(buildingscod.WareWood)
-	case 0x0201:
-		return string(buildingscod.WareStones)
-	default:
-		return ""
+	for islandID, stock := range stockByIsland {
+		state.SetIslandWarehouseStock(islandID, stock)
 	}
 }
 

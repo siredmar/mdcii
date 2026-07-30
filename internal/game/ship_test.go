@@ -44,12 +44,12 @@ func countShips(gs *GameState) int {
 func TestShipHarborTransfersMirrorIslandResources(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	shipID := gs.World.Spawn(StorageComp{
-		Wares:    map[core.WareType]float64{core.Wood: 40},
+		Wares:    map[core.Ware]float64{core.Wood: 40},
 		Capacity: 100,
 	})
 	harborID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
 	)
 	gs.AddIslandCapacityProvider(1)
 
@@ -91,12 +91,12 @@ func TestShipHarborTransfersMirrorIslandResources(t *testing.T) {
 func TestShipHarborTransfersUseIslandCapacityBeyondHarborMirror(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	shipID := gs.World.Spawn(StorageComp{
-		Wares:    map[core.WareType]float64{core.Wood: 80},
+		Wares:    map[core.Ware]float64{core.Wood: 80},
 		Capacity: 100,
 	})
 	harborID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
 	)
 	gs.AddIslandCapacityProvider(1)
 	gs.AddIslandCapacityProvider(1)
@@ -146,12 +146,12 @@ func TestShipHarborTransfersUseIslandCapacityBeyondHarborMirror(t *testing.T) {
 func TestShipUnloadRespectsIslandCapacity(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	shipID := gs.World.Spawn(StorageComp{
-		Wares:    map[core.WareType]float64{core.Wood: 10},
+		Wares:    map[core.Ware]float64{core.Wood: 10},
 		Capacity: 100,
 	})
 	harborID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
 	)
 	gs.AddIslandCapacityProvider(1)
 	islandRes, resID, ok := gs.IslandResources(1)
@@ -180,8 +180,8 @@ func TestShipUnloadRespectsIslandCapacity(t *testing.T) {
 }
 
 func TestTransferWaresDoesNotDiscardWhenDestinationFull(t *testing.T) {
-	src := &StorageComp{Wares: map[core.WareType]float64{core.Wood: 10}}
-	dst := &StorageComp{Wares: map[core.WareType]float64{core.Wood: 50}, Capacity: 50}
+	src := &StorageComp{Wares: map[core.Ware]float64{core.Wood: 10}}
+	dst := &StorageComp{Wares: map[core.Ware]float64{core.Wood: 50}, Capacity: 50}
 
 	moved := transferWares(src, dst, core.Wood, 10)
 

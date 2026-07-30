@@ -156,7 +156,7 @@ func New(opts Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load building catalog: %w", err)
 	}
-	originalsave.ApplyBuildingRadii(catalog)
+	originalsave.RegisterCODBuildingTypes(catalog)
 	buildings, err := originalsave.BuildMenuCatalog(catalog)
 	if err != nil {
 		return nil, fmt.Errorf("build menu catalog: %w", err)

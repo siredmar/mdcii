@@ -27,7 +27,7 @@ type PlacementRef struct {
 }
 
 type MaterialCost struct {
-	WareID string
+	WareID model.Ware
 	Amount int
 }
 

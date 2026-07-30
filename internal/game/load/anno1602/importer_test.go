@@ -3,6 +3,7 @@ package anno1602
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/anno1602/chunks"
@@ -363,6 +364,8 @@ func countVisualsForAtlasID(state *game.GameState, atlasID int) int {
 }
 
 func TestRegisterCODBuildingTypesCreatesCoreTypePerCODID(t *testing.T) {
+	staleType := core.BuildingTypeForCODID(9999)
+	core.RegisterBuildingDef(core.BuildingDef{Type: staleType, CODID: 9999})
 	catalog := &buildingscod.Buildings{
 		BuildingsVector: []*buildingscod.Building{
 			{Id: 1302, Kind: buildingscod.KindForrest, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypRawMaterial, Ware: buildingscod.WareGrain}},
@@ -371,6 +374,12 @@ func TestRegisterCODBuildingTypesCreatesCoreTypePerCODID(t *testing.T) {
 	}
 
 	RegisterCODBuildingTypes(catalog)
+	if _, ok := core.BuildingDefs[staleType]; ok {
+		t.Fatal("registering a COD catalog retained a stale definition")
+	}
+	if _, ok := core.BuildingDefs[core.Harbor]; !ok {
+		t.Fatal("registering a COD catalog removed bootstrap definitions")
+	}
 
 	grainType := core.BuildingTypeForCODID(1302)
 	if got, ok := core.BuildingDefs[grainType]; !ok || got.Type != grainType || got.Width != 1 || got.Height != 1 {
@@ -403,7 +412,7 @@ func TestImportedCapacityProviderServesIslandResourcesAfterSaveLoad(t *testing.T
 	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
 	warehouseID := entityForOriginalCODID(t, state, 2101)
 	shipID := state.World.Spawn(game.StorageComp{
-		Wares:    map[core.WareType]float64{core.Wood: 10},
+		Wares:    map[core.Ware]float64{core.Wood: 10},
 		Capacity: 50,
 	})
 
@@ -461,9 +470,10 @@ func TestGameStateFromParserImportsKontor2Stock(t *testing.T) {
 				LocalY:       0,
 				Variant:      0,
 				StockSlots: []chunks.Kontor2StockSlot{
-					{WareCode: 0x0433, RawAmount: 352},
-					{WareCode: 0x0203, RawAmount: 800},
-					{WareCode: 0x0201, RawAmount: 32},
+					{WareCode: wareCodeFood, RawAmount: 352},
+					{WareCode: wareCodeTool, RawAmount: 800},
+					{WareCode: wareCodeStones, RawAmount: 32},
+					{WareCode: wareCodeSugarCane, RawAmount: 0},
 				},
 			}},
 		},
@@ -474,14 +484,61 @@ func TestGameStateFromParserImportsKontor2Stock(t *testing.T) {
 	if !ok {
 		t.Fatal("missing island resources")
 	}
-	if islandRes.Wares["Food"] != 22 {
-		t.Fatalf("food stock = %.0f, want 22", islandRes.Wares["Food"])
+	if islandRes.Wares[core.WareFood] != 22 {
+		t.Fatalf("food stock = %.0f, want 22", islandRes.Wares[core.WareFood])
 	}
-	if islandRes.Wares["Tool"] != 50 {
-		t.Fatalf("tool stock = %.0f, want 50", islandRes.Wares["Tool"])
+	if islandRes.Wares[core.WareTool] != 50 {
+		t.Fatalf("tool stock = %.0f, want 50", islandRes.Wares[core.WareTool])
 	}
-	if islandRes.Wares["Stones"] != 2 {
-		t.Fatalf("stone stock = %.0f, want 2", islandRes.Wares["Stones"])
+	if islandRes.Wares[core.WareStones] != 2 {
+		t.Fatalf("stone stock = %.0f, want 2", islandRes.Wares[core.WareStones])
+	}
+	if amount, exists := islandRes.Wares[core.WareSugarCane]; !exists || amount != 0 {
+		t.Fatalf("zero-stock sugar cane slot = %.0f, exists %v", amount, exists)
+	}
+	wares := state.IslandWares(1)
+	wantWares := []core.Ware{core.WareFood, core.WareStones, core.WareSugarCane, core.WareTool}
+	if !slices.Equal(wares, wantWares) {
+		t.Fatalf("island ware slots = %v, want %v", wares, wantWares)
+	}
+}
+
+func TestImportedWareCodes(t *testing.T) {
+	tests := []struct {
+		code uint16
+		ware core.Ware
+	}{
+		{wareCodeIronOre, core.WareIronOre},
+		{wareCodeGold, core.WareGold},
+		{wareCodeWool, core.WareWool},
+		{wareCodeSugarCane, core.WareSugarCane},
+		{wareCodeTobacco, core.WareTobacco},
+		{wareCodeMeat, core.WareMeat},
+		{wareCodeGrain, core.WareGrain},
+		{wareCodeFlour, core.WareFlour},
+		{wareCodeIron, core.WareIron},
+		{wareCodeSwords, core.WareSwords},
+		{wareCodeMusket, core.WareMusket},
+		{wareCodeCannons, core.WareCannons},
+		{wareCodeFood, core.WareFood},
+		{wareCodeTobaccoGoods, core.WareTobaccoGoods},
+		{wareCodeSpices, core.WareSpices},
+		{wareCodeCocoa, core.WareCocoa},
+		{wareCodeAlcohol, core.WareAlcohol},
+		{wareCodeCloth, core.WareCloth},
+		{wareCodeClothing, core.WareClothing},
+		{wareCodeJewelry, core.WareJewelry},
+		{wareCodeTool, core.WareTool},
+		{wareCodeWood, core.WareWood},
+		{wareCodeStones, core.WareStones},
+	}
+	for _, test := range tests {
+		if got := importedWare(test.code); got != test.ware {
+			t.Errorf("ware code %#04x = %q, want %q", test.code, got, test.ware)
+		}
+	}
+	if got := importedWare(0xffff); got != "" {
+		t.Fatalf("unknown ware code = %q, want empty", got)
 	}
 }
 
@@ -791,6 +848,7 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 		},
 	}
 
+	RegisterCODBuildingTypes(catalog)
 	cfg := FieldConfigFromCatalog(catalog)
 	// AnimationAmount 5 => MaxStage 4 (last frame index), so a ready field
 	// renders the final mature frame instead of wrapping to the bare frame 0.
@@ -803,7 +861,10 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 	if cfg.TreeMaxStage != 4 || cfg.TreeGrowthDuration != 225 {
 		t.Fatalf("tree growth config = stage %d duration %.2f, want stage 4 and 225s per frame", cfg.TreeMaxStage, cfg.TreeGrowthDuration)
 	}
-	if got := core.BuildingDefs[core.Farm].Production.Radius; got != 7 {
+	if cfg.FarmType != core.BuildingTypeForCODID(3000) {
+		t.Fatalf("farm type = %d, want COD-backed type", cfg.FarmType)
+	}
+	if got := core.BuildingDefs[cfg.FarmType].Production.Radius; got != 7 {
 		t.Fatalf("farm radius = %d, want cod radius 7", got)
 	}
 }
@@ -1171,8 +1232,8 @@ func assertNoBlockingFootprintOverlap(t *testing.T, state *game.GameState) {
 func assertVisualHasAtlasFrames(t *testing.T, id ecs.EntityID, vis *game.BuildingVisualComp, atlasObj *atlas.TextureAtlas) {
 	t.Helper()
 
-	if vis.AtlasID <= 0 {
-		t.Fatalf("entity %d atlas id = %d, want original haeuser.cod tile id", id, vis.AtlasID)
+	if vis.AtlasID < 0 {
+		t.Fatalf("entity %d atlas id = %d, want non-negative original haeuser.cod tile id", id, vis.AtlasID)
 	}
 	atlasImage, ok := atlasObj.ImagesMeta[vis.AtlasID]
 	if !ok {

@@ -376,6 +376,36 @@ func TestFrameScalesOverlayForPhysicalTarget(t *testing.T) {
 	}
 }
 
+func TestIslandResourcesOverlayUsesSelectedIslandWareSlots(t *testing.T) {
+	application := testApp(10, 10)
+	islandID := application.state.IslandIDAtTile(0, 0)
+	application.state.AddIslandCapacityProvider(islandID)
+	application.state.SetIslandWarehouseStock(islandID, game.WarehouseStock{
+		core.WareGrain: 0,
+		core.WareFood:  5,
+	})
+	core.RegisterBuildingDef(core.BuildingDef{
+		Type:     core.BuildingTypeForCODID(9998),
+		Produces: core.WareIron,
+	})
+	application.state.SelectedBuilding = application.state.World.Spawn(game.IslandComp{IslandID: islandID})
+	application.showResources = true
+
+	overlay := &render.Overlay{}
+	application.appendIslandResourcesOverlay(overlay, application.Camera())
+	lines := make([]string, 0, len(overlay.Text))
+	for _, item := range overlay.Text {
+		lines = append(lines, item.Text)
+	}
+	text := strings.Join(lines, "\n")
+	if !strings.Contains(text, "Food: 5") || !strings.Contains(text, "Grain: 0") {
+		t.Fatalf("island resource overlay = %q, want selected island stock slots", text)
+	}
+	if strings.Contains(text, "Iron:") {
+		t.Fatalf("island resource overlay includes unrelated catalog ware: %q", text)
+	}
+}
+
 func TestBuildPreviewCarriesValidAndInvalidGhostTint(t *testing.T) {
 	application := testApp(30, 30)
 	application.Update(0, Input{SelectBuild: true, BuildType: core.House})

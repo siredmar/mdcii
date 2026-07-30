@@ -1352,7 +1352,7 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 		}
 		if ware == "" {
 			if producer, ok := ecs.GetComponent[ProducerComp](gs.World, pid); ok && producer.Stock >= 1.0 {
-				ware = core.WareNames[producer.Produces]
+				ware = producer.Produces
 			}
 		}
 		if ware == "" || gs.cartDepositSpace(cart.OwnerID, ware) < 1.0 {
@@ -1469,7 +1469,7 @@ func (gs *GameState) cartFindDeliveryWithClaims(cart *CartComp, claimed map[ecs.
 		}
 		// Reserve the load from island stock now so a second cart can't claim
 		// the same units before it's deposited.
-		loaded := gs.RemoveIslandWareName(ownerIsland.IslandID, ware, amount)
+		loaded := gs.RemoveIslandWare(ownerIsland.IslandID, ware, amount)
 		if loaded <= 0 {
 			return false
 		}
@@ -1540,7 +1540,7 @@ func (gs *GameState) cartDeliverToProducer(cart *CartComp) {
 	} else if cart.DeliverWare != "" && cart.DeliverAmount > 0 {
 		// Target vanished mid-trip; return the reserved load to island stock.
 		if ic, ok := ecs.GetComponent[IslandComp](gs.World, cart.OwnerID); ok {
-			gs.AddIslandWareName(ic.IslandID, cart.DeliverWare, cart.DeliverAmount)
+			gs.AddIslandWare(ic.IslandID, cart.DeliverWare, cart.DeliverAmount)
 		}
 	}
 
@@ -1622,7 +1622,7 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	if amount > cartMaxLoad {
 		amount = cartMaxLoad
 	}
-	if space := gs.cartDepositSpace(cart.OwnerID, core.WareNames[p.Produces]); amount > space {
+	if space := gs.cartDepositSpace(cart.OwnerID, p.Produces); amount > space {
 		amount = space
 	}
 	if amount <= 0 {
@@ -1633,8 +1633,7 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	p.Stock -= amount
 	ecs.SetComponent(gs.World, cart.TargetID, *p)
 
-	cart.Carrying = p.Produces
-	cart.CarryingWare = core.WareNames[p.Produces]
+	cart.CarryingWare = p.Produces
 	cart.Amount = amount
 
 	reversed := make([]mapgen.TileCoord, len(cart.Path))
@@ -1676,10 +1675,6 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 	ecs.SetComponent(gs.World, cart.TargetID, *res)
 	gs.syncOriginalProductionAnimationFrame(cart.TargetID, prod, res)
 
-	cart.Carrying = 0
-	if wareType, ok := originalCartWareType(prod.Produces); ok {
-		cart.Carrying = wareType
-	}
 	cart.CarryingWare = prod.Produces
 	cart.Amount = amount
 	reversed := make([]mapgen.TileCoord, len(cart.Path))
@@ -1719,10 +1714,6 @@ func (gs *GameState) cartPickupFieldBackedGoods(cart *CartComp) {
 	res.Outbox[ware] -= amount
 	ecs.SetComponent(gs.World, cart.TargetID, *res)
 
-	cart.Carrying = 0
-	if wareType, ok := originalCartWareType(ware); ok {
-		cart.Carrying = wareType
-	}
 	cart.CarryingWare = ware
 	cart.Amount = amount
 	reversed := make([]mapgen.TileCoord, len(cart.Path))
@@ -1744,29 +1735,7 @@ func fieldBackedOutboxWare(res *BuildingResourceComp) (string, float64) {
 	return "", 0
 }
 
-func originalCartWareType(ware string) (core.WareType, bool) {
-	switch ware {
-	case "Tool", "Tools":
-		return core.Tools, true
-	case "Wood":
-		return core.Wood, true
-	case "Food":
-		return core.Food, true
-	case "Stones", "Stone":
-		return core.Stone, true
-	default:
-		return 0, false
-	}
-}
-
-func cartWareName(cart *CartComp) string {
-	if cart.CarryingWare != "" {
-		return cart.CarryingWare
-	}
-	return core.WareNames[cart.Carrying]
-}
-
-func (gs *GameState) cartDepositSpace(ownerID ecs.EntityID, ware string) float64 {
+func (gs *GameState) cartDepositSpace(ownerID ecs.EntityID, ware core.Ware) float64 {
 	if ware == "" {
 		return 0
 	}
@@ -1785,27 +1754,21 @@ func (gs *GameState) cartDepositSpace(ownerID ecs.EntityID, ware string) float64
 
 // cartDepositGoods deposits carried goods into the home building's storage.
 func (gs *GameState) cartDepositGoods(cart *CartComp) {
-	wareName := cartWareName(cart)
-	storageWare, canStoreLegacy := originalCartWareType(wareName)
-	if wareName == core.WareNames[cart.Carrying] && wareName != "" {
-		storageWare = cart.Carrying
-		canStoreLegacy = true
-	}
+	wareName := cart.CarryingWare
 	deposited := cart.Amount
 	if ic, ok := ecs.GetComponent[IslandComp](gs.World, cart.OwnerID); ok {
-		deposited = gs.AddIslandWareName(ic.IslandID, wareName, cart.Amount)
+		deposited = gs.AddIslandWare(ic.IslandID, wareName, cart.Amount)
 	}
 
 	st, ok := ecs.GetComponent[StorageComp](gs.World, cart.OwnerID)
-	if ok && canStoreLegacy {
+	if ok && wareName != "" {
 		if st.Wares == nil {
-			st.Wares = make(map[core.WareType]float64)
+			st.Wares = make(map[core.Ware]float64)
 		}
-		ledger.Add(st.Wares, storageCapacity(st), storageWare, deposited)
+		ledger.Add(st.Wares, storageCapacity(st), wareName, deposited)
 		ecs.SetComponent(gs.World, cart.OwnerID, *st)
 	}
 
-	cart.Carrying = 0
 	cart.CarryingWare = ""
 	cart.Amount = 0
 	cart.Path = nil

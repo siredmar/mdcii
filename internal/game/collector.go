@@ -324,7 +324,7 @@ func (gs *GameState) collectorPickup(cart *CartComp) {
 	if _, isHub := ecs.GetComponent[HarborComp](gs.World, cart.TargetID); isHub {
 		// Pull from island stock via the hub.
 		if ic, ok := ecs.GetComponent[IslandComp](gs.World, cart.OwnerID); ok {
-			amount = gs.RemoveIslandWareName(ic.IslandID, ware, cartMaxLoad)
+			amount = gs.RemoveIslandWare(ic.IslandID, ware, cartMaxLoad)
 		}
 		if amount <= 0 {
 			cart.State = CartIdle
@@ -349,11 +349,6 @@ func (gs *GameState) collectorPickup(cart *CartComp) {
 	}
 
 	cart.Amount = amount
-	if wt, ok := originalCartWareType(ware); ok {
-		cart.Carrying = wt
-	} else {
-		cart.Carrying = 0
-	}
 
 	reversed := make([]mapgen.TileCoord, len(cart.Path))
 	for i, tc := range cart.Path {
@@ -378,7 +373,6 @@ func (gs *GameState) collectorDeposit(cart *CartComp) {
 		}
 	}
 	cart.Amount = 0
-	cart.Carrying = 0
 	cart.CarryingWare = ""
 	cart.Path = nil
 	cart.PathIdx = 0

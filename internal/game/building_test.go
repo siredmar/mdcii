@@ -996,11 +996,11 @@ func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
 	)
 	gs.AddIslandCapacityProvider(1)
 
-	cart := &CartComp{OwnerID: ownerID, Carrying: core.Wood, Amount: 30}
+	cart := &CartComp{OwnerID: ownerID, CarryingWare: core.Wood, Amount: 30}
 	gs.cartDepositGoods(cart)
 
 	res, _, ok := gs.IslandResources(1)
@@ -1010,11 +1010,11 @@ func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
 	if got := res.Wares["Wood"]; got != 30 {
 		t.Fatalf("island wood after cart deposit = %.0f, want 30", got)
 	}
-	if cart.Amount != 0 || cart.Carrying != 0 || cart.State != CartIdle {
+	if cart.Amount != 0 || cart.CarryingWare != "" || cart.State != CartIdle {
 		t.Fatalf("cart was not reset after deposit: %+v", *cart)
 	}
 
-	cart = &CartComp{OwnerID: ownerID, Carrying: core.Wood, Amount: 40}
+	cart = &CartComp{OwnerID: ownerID, CarryingWare: core.Wood, Amount: 40}
 	gs.cartDepositGoods(cart)
 	res, _, ok = gs.IslandResources(1)
 	if !ok {
@@ -1029,12 +1029,12 @@ func TestCartDepositUsesIslandCapacityBeyondLegacyStorage(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
 	)
 	gs.AddIslandCapacityProvider(1)
 	gs.AddIslandCapacityProvider(1)
 
-	cart := &CartComp{OwnerID: ownerID, Carrying: core.Wood, Amount: 80}
+	cart := &CartComp{OwnerID: ownerID, CarryingWare: core.Wood, Amount: 80}
 	gs.cartDepositGoods(cart)
 
 	res, _, ok := gs.IslandResources(1)
@@ -1057,12 +1057,12 @@ func TestCartDepositCapacityPolicies(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 
 	legacyOwner := gs.World.Spawn(
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 0},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 0},
 	)
 	if space := gs.cartDepositSpace(legacyOwner, "Wood"); !math.IsInf(space, 1) {
 		t.Fatalf("legacy zero-capacity space = %v, want unlimited", space)
 	}
-	legacyCart := &CartComp{OwnerID: legacyOwner, Carrying: core.Wood, Amount: 80}
+	legacyCart := &CartComp{OwnerID: legacyOwner, CarryingWare: core.Wood, Amount: 80}
 	gs.cartDepositGoods(legacyCart)
 	legacyStorage, _ := ecs.GetComponent[StorageComp](gs.World, legacyOwner)
 	if got := legacyStorage.Wares[core.Wood]; got != 80 {
@@ -1116,7 +1116,7 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
 	)
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
@@ -1131,7 +1131,7 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	}
 	gs.cartPickupGoods(cart)
 
-	if cart.State != CartReturning || cart.Carrying != core.Wood || cart.Amount != 10 {
+	if cart.State != CartReturning || cart.CarryingWare != core.Wood || cart.Amount != 10 {
 		t.Fatalf("cart after pickup = %+v, want returning with 10 wood", *cart)
 	}
 	producerRes, ok := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
@@ -1156,7 +1156,7 @@ func TestCartPickupOriginalGoodsRespectsIslandCapacity(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
 	)
 	gs.AddIslandCapacityProvider(1)
 	islandRes, resID, ok := gs.IslandResources(1)
@@ -1233,7 +1233,7 @@ func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
-		StorageComp{Wares: map[core.WareType]float64{}, Capacity: 50},
+		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
 	)
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
@@ -1248,7 +1248,7 @@ func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 	}
 	gs.cartPickupGoods(cart)
 
-	if cart.State != CartReturning || cart.Carrying != 0 || cart.CarryingWare != "Iron" || cart.Amount != 6 {
+	if cart.State != CartReturning || cart.CarryingWare != "Iron" || cart.Amount != 6 {
 		t.Fatalf("cart after iron pickup = %+v, want returning with 6 iron", *cart)
 	}
 	producerRes, ok := ecs.GetComponent[BuildingResourceComp](gs.World, targetID)
@@ -1310,7 +1310,7 @@ func TestCartDeliversInputToStarvedConnectedProducer(t *testing.T) {
 	)
 	gs.AddIslandCapacityProvider(1)
 	// Island holds an input the producer needs.
-	gs.AddIslandWareName(1, "IronOre", 25)
+	gs.AddIslandWare(1, "IronOre", 25)
 	targetID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 1},
 		IslandComp{IslandID: 1},
@@ -1366,7 +1366,7 @@ func TestCartDeliveryIgnoresDisconnectedProducer(t *testing.T) {
 		IslandComp{IslandID: 1},
 	)
 	gs.AddIslandCapacityProvider(1)
-	gs.AddIslandWareName(1, "IronOre", 25)
+	gs.AddIslandWare(1, "IronOre", 25)
 	// Producer far away, no road connecting it to the hub.
 	gs.World.Spawn(
 		PositionComp{X: 6, Y: 6},
@@ -1400,7 +1400,7 @@ func TestCartDeliveryStopsWhenInboxSatisfied(t *testing.T) {
 		IslandComp{IslandID: 1},
 	)
 	gs.AddIslandCapacityProvider(1)
-	gs.AddIslandWareName(1, "IronOre", 25)
+	gs.AddIslandWare(1, "IronOre", 25)
 	// Inbox already holds one full cycle's worth of input; no delivery needed.
 	gs.World.Spawn(
 		PositionComp{X: 3, Y: 1},
@@ -1431,7 +1431,7 @@ func TestCartDeliveryReturnsReservedLoadWhenTargetGone(t *testing.T) {
 	)
 	gs.AddIslandCapacityProvider(1)
 	// Island holds 15; the cart's 10-ton load was already debited on loading.
-	gs.AddIslandWareName(1, "IronOre", 15)
+	gs.AddIslandWare(1, "IronOre", 15)
 
 	// Cart mid-delivery whose target no longer exists.
 	cart := &CartComp{
@@ -1462,7 +1462,7 @@ func TestTransportSustainsProductionWithoutDebugInfinite(t *testing.T) {
 	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
 
 	// Seed the island with an input the smelter consumes.
-	gs.AddIslandWareName(1, "IronOre", 40)
+	gs.AddIslandWare(1, "IronOre", 40)
 
 	// A smelter that turns IronOre into Iron, placed a few tiles away.
 	smelterID := gs.World.Spawn(

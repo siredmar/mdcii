@@ -6,42 +6,58 @@ import (
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
-func TestAllWareNamesUnionsProducersAndIslandStock(t *testing.T) {
+func TestIslandWaresUsesOnlyWarehouseStock(t *testing.T) {
 	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
-
-	// A producer that consumes IronOre+Wood and produces Iron.
 	gs.World.Spawn(
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 10},
 		OriginalProductionComp{
 			Produces: "Iron",
-			Inputs:   map[string]float64{"IronOre": 1, "Wood": 1},
+			Inputs:   map[string]float64{"IronOre": 1},
 			Interval: 2,
 		},
 	)
-	// Island storage that already holds a ware no producer touches.
-	gs.World.Spawn(IslandResourceComp{
-		IslandID: 1,
-		Wares:    map[string]float64{"Grain": 3},
-		Capacity: 50,
-	})
+	gs.AddIslandCapacityProvider(1)
+	gs.SetIslandWarehouseStock(1, WarehouseStock{"Grain": 0, "Food": 5})
+	gs.AddIslandCapacityProvider(2)
+	gs.SetIslandWarehouseStock(2, WarehouseStock{"Wood": 2})
 
-	names := gs.AllWareNames()
-	want := map[string]bool{"Iron": false, "IronOre": false, "Wood": false, "Grain": false}
-	for _, n := range names {
-		if _, ok := want[n]; ok {
-			want[n] = true
-		}
+	wares := gs.IslandWares(1)
+	if len(wares) != 2 || wares[0] != "Food" || wares[1] != "Grain" {
+		t.Fatalf("island wares = %v, want only sorted Food and Grain slots", wares)
 	}
-	for ware, seen := range want {
-		if !seen {
-			t.Fatalf("AllWareNames missing %q; got %v", ware, names)
-		}
+	res, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
 	}
-	// Sorted ascending.
-	for i := 1; i < len(names); i++ {
-		if names[i-1] > names[i] {
-			t.Fatalf("AllWareNames not sorted: %v", names)
-		}
+	if amount, exists := res.Wares["Grain"]; !exists || amount != 0 {
+		t.Fatalf("zero-stock Grain slot = %.0f, exists %v", amount, exists)
+	}
+}
+
+func TestSetIslandWarehouseStockCopiesAndClampsSnapshot(t *testing.T) {
+	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs.AddIslandCapacityProvider(1)
+	stock := WarehouseStock{"Food": 80, "Grain": 0, "": 3, "Wood": -1}
+	if !gs.SetIslandWarehouseStock(1, stock) {
+		t.Fatal("setting stock failed")
+	}
+	stock["Food"] = 1
+
+	resources, _, ok := gs.IslandResources(1)
+	if !ok {
+		t.Fatal("missing island resources")
+	}
+	if got := resources.Wares["Food"]; got != 50 {
+		t.Fatalf("food stock = %.0f, want capacity-clamped 50", got)
+	}
+	if amount, exists := resources.Wares["Grain"]; !exists || amount != 0 {
+		t.Fatalf("zero-stock Grain slot = %.0f, exists %v", amount, exists)
+	}
+	if _, exists := resources.Wares[""]; exists {
+		t.Fatal("empty ware was retained")
+	}
+	if _, exists := resources.Wares["Wood"]; exists {
+		t.Fatal("negative stock was retained")
 	}
 }
 

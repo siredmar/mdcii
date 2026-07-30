@@ -305,7 +305,7 @@ func (gs *GameState) providerRules(id ecs.EntityID, facts requirements.BuildingF
 	}
 	return []requirements.ProviderRule{{
 		ID:            "compatibility-goods-transport",
-		ProviderAnyOf: []requirements.Selector{{BuildingTypes: []core.BuildingType{facts.BuildingType}}},
+		ProviderAnyOf: []requirements.Selector{{BuildingIDs: []core.BuildingID{facts.BuildingID}}},
 		TargetAnyOf:   []requirements.Selector{{ProducesGoods: requirements.BoolTrue}},
 		Provides:      requirements.SetOf(requirements.ServiceGoodsTransport),
 		Reachability:  requirements.ReachabilityRangeAndRoad,
@@ -315,7 +315,7 @@ func (gs *GameState) providerRules(id ecs.EntityID, facts requirements.BuildingF
 func (gs *GameState) requirementFacts(id ecs.EntityID) requirements.BuildingFacts {
 	facts := requirements.BuildingFacts{}
 	if building, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
-		facts.BuildingType = building.Type
+		facts.BuildingID = building.Type
 		if def, exists := core.BuildingDefs[building.Type]; exists {
 			facts = annorequirements.Facts(def)
 		}

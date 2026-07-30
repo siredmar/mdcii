@@ -52,8 +52,8 @@ func TestGoodsTransportRegistersEveryReachableHub(t *testing.T) {
 
 func TestRequirementRoadMayLeaveAndReenterProviderRange(t *testing.T) {
 	const (
-		fireStationType core.BuildingType = 91_001
-		targetType      core.BuildingType = 91_002
+		fireStationType core.BuildingID = "test:fire-station"
+		targetType      core.BuildingID = "test:target"
 	)
 	gs := NewGameState(testMap(16, 12, mapgen.TileGrass))
 	gs.ConfigureBuildingRequirements(testRequirementCatalog(t,
@@ -87,8 +87,8 @@ func TestRequirementRoadMayLeaveAndReenterProviderRange(t *testing.T) {
 
 func TestRangeOnlyRequirementTracksOverlappingProviders(t *testing.T) {
 	const (
-		churchType    core.BuildingType = 92_001
-		residenceType core.BuildingType = 92_002
+		churchType    core.BuildingID = "test:church"
+		residenceType core.BuildingID = "test:residence"
 	)
 	gs := NewGameState(testMap(16, 12, mapgen.TileGrass))
 	gs.ConfigureBuildingRequirements(testRequirementCatalog(t,
@@ -130,16 +130,16 @@ func TestNativeLoadRebuildsGoodsTransportRegistrations(t *testing.T) {
 	}
 }
 
-func testRequirementCatalog(t *testing.T, providerType, targetType core.BuildingType, service requirements.Service, reachability requirements.Reachability) requirements.Catalog {
+func testRequirementCatalog(t *testing.T, providerType, targetType core.BuildingID, service requirements.Service, reachability requirements.Reachability) requirements.Catalog {
 	t.Helper()
 	facts := []requirements.BuildingFacts{
-		{BuildingType: providerType, Kind: "Provider"},
-		{BuildingType: targetType, Kind: "Target"},
+		{BuildingID: providerType, Kind: "Provider"},
+		{BuildingID: targetType, Kind: "Target"},
 	}
 	catalog, err := requirements.Compile(facts, requirements.RuleSet{
 		Requirements: []requirements.RequirementRule{{
 			ID:    "target-requirement",
-			AnyOf: []requirements.Selector{{BuildingTypes: []core.BuildingType{targetType}}},
+			AnyOf: []requirements.Selector{{BuildingIDs: []core.BuildingID{targetType}}},
 			Requirements: []requirements.Requirement{{
 				Service: service,
 				When:    condition.Always{},
@@ -147,8 +147,8 @@ func testRequirementCatalog(t *testing.T, providerType, targetType core.Building
 		}},
 		Providers: []requirements.ProviderRule{{
 			ID:            "provider-rule",
-			ProviderAnyOf: []requirements.Selector{{BuildingTypes: []core.BuildingType{providerType}}},
-			TargetAnyOf:   []requirements.Selector{{BuildingTypes: []core.BuildingType{targetType}}},
+			ProviderAnyOf: []requirements.Selector{{BuildingIDs: []core.BuildingID{providerType}}},
+			TargetAnyOf:   []requirements.Selector{{BuildingIDs: []core.BuildingID{targetType}}},
 			Provides:      requirements.SetOf(service),
 			Reachability:  reachability,
 		}},
@@ -159,7 +159,7 @@ func testRequirementCatalog(t *testing.T, providerType, targetType core.Building
 	return catalog
 }
 
-func spawnRequirementBuilding(gs *GameState, buildingType core.BuildingType, x, y, radius int) ecs.EntityID {
+func spawnRequirementBuilding(gs *GameState, buildingType core.BuildingID, x, y, radius int) ecs.EntityID {
 	components := []any{
 		PositionComp{X: x, Y: y},
 		BuildingComp{Type: buildingType, Width: 1, Height: 1, Built: true},

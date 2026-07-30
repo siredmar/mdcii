@@ -6,7 +6,6 @@ import (
 
 	buildingscod "github.com/siredmar/mdcii-engine/internal/anno1602/cod/buildings"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
-	core "github.com/siredmar/mdcii-engine/internal/game/model"
 )
 
 func TestBuildMenuCatalogUsesOnlyBGruppeOneResidences(t *testing.T) {
@@ -37,8 +36,8 @@ func TestBuildMenuCatalogUsesOnlyBGruppeOneResidences(t *testing.T) {
 	}
 	var got []int
 	for _, variant := range residence.PlacementVariants() {
-		codID, ok := core.CODIDForBuildingType(variant.Placement.BuildingType)
-		if !ok || variant.Graphic.AtlasID != codID {
+		codID := variant.Graphic.AtlasID
+		if variant.Placement.BuildingID != buildingID(codID) {
 			t.Fatalf("invalid derived variant: %+v", variant)
 		}
 		got = append(got, codID)

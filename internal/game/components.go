@@ -15,7 +15,7 @@ type WorldPosComp mapgen.WorldPos
 
 // BuildingComp describes a placed building.
 type BuildingComp struct {
-	Type     core.BuildingType
+	Type     core.BuildingID
 	Width    int
 	Height   int
 	Rotation int
@@ -273,7 +273,7 @@ type RoadComp struct {
 	Connections uint8 // bit flags: 1=N, 2=E, 4=S, 8=W
 	// BaseType preserves the selected road material while BuildingComp.Type is
 	// promoted between the straight, corner, T, and crossing COD variants.
-	BaseType core.BuildingType
+	BaseType core.BuildingID
 }
 
 // RoadConnectionComp remains registered only to decode legacy native saves.

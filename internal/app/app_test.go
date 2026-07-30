@@ -31,8 +31,8 @@ func TestUpdateConsumesRendererNeutralInput(t *testing.T) {
 	if application.state.Rotation != 1 {
 		t.Fatalf("view rotation = %d, want 1", application.state.Rotation)
 	}
-	if application.state.Mode != game.ModeBuild || application.state.SelectedBuildingType != core.House {
-		t.Fatalf("mode/type = %v/%v, want build/house", application.state.Mode, application.state.SelectedBuildingType)
+	if application.state.Mode != game.ModeBuild || application.state.SelectedBuildingID != core.House {
+		t.Fatalf("mode/type = %v/%v, want build/house", application.state.Mode, application.state.SelectedBuildingID)
 	}
 	if application.camX <= start.X || application.camY >= start.Y {
 		t.Fatalf("camera did not consume pan input: before=(%v,%v) after=(%v,%v)", start.X, start.Y, application.camX, application.camY)
@@ -84,7 +84,7 @@ func TestWheelOverUICannotZoomWorld(t *testing.T) {
 
 func TestUpdateAdvancesGlobalAnimationTimersOnce(t *testing.T) {
 	application := testApp(30, 30)
-	application.state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	application.state.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		core.House:     {AnimationTime: 90},
 		core.FisherHut: {AnimationTime: 130},
 	})
@@ -197,17 +197,13 @@ func TestResidencePlacementRandomizesDerivedBarracksVariants(t *testing.T) {
 	if !ok {
 		t.Fatal("residence catalog entry is missing")
 	}
-	allowed := make(map[int]bool)
+	allowed := make(map[core.BuildingID]int)
 	for _, variant := range residence.PlacementVariants() {
-		codID, ok := core.CODIDForBuildingType(variant.Placement.BuildingType)
-		if !ok {
-			t.Fatalf("residence variant has non-COD building type %d", variant.Placement.BuildingType)
-		}
-		allowed[codID] = true
+		allowed[variant.Placement.BuildingID] = variant.Graphic.AtlasID
 	}
-	seen := make(map[int]bool)
+	seen := make(map[core.BuildingID]bool)
 	for i := 0; i < 12; i++ {
-		previewType := application.state.SelectedBuildingType
+		previewType := application.state.SelectedBuildingID
 		tileX, tileY := 4+i*2, 12
 		x, y := application.screenPointForTile(tileX, tileY)
 		application.Update(0, Input{CursorX: x, CursorY: y, PrimaryPressed: true})
@@ -221,17 +217,17 @@ func TestResidencePlacementRandomizesDerivedBarracksVariants(t *testing.T) {
 			t.Fatalf("placed entity %d has no building component", entityID)
 		}
 		if building.Type != previewType {
-			t.Fatalf("placed type = %d, preview type = %d", building.Type, previewType)
+			t.Fatalf("placed ID = %q, preview ID = %q", building.Type, previewType)
 		}
-		codID, ok := core.CODIDForBuildingType(building.Type)
-		if !ok || !allowed[codID] {
-			t.Fatalf("placed barracks COD ID = %d, want one of %v", codID, allowed)
+		atlasID, ok := allowed[building.Type]
+		if !ok {
+			t.Fatalf("placed barracks ID = %q, want one of %v", building.Type, allowed)
 		}
 		visual, ok := ecs.GetComponent[game.BuildingVisualComp](application.state.World, entityID)
-		if !ok || visual.AtlasID != codID {
-			t.Fatalf("placed barracks visual = %+v, want atlas ID %d", visual, codID)
+		if !ok || visual.AtlasID != atlasID {
+			t.Fatalf("placed barracks visual = %+v, want atlas ID %d", visual, atlasID)
 		}
-		seen[codID] = true
+		seen[building.Type] = true
 	}
 	if len(seen) != len(allowed) {
 		t.Fatalf("placed barracks variants = %v, want all of %v", seen, allowed)
@@ -250,8 +246,8 @@ func TestEveryCatalogBuildingCanEnterPlacementAndBePlaced(t *testing.T) {
 				if building.Placement.Kind == buildingcatalog.PlacementRoad {
 					wantMode = game.ModeRoad
 				}
-				if application.state.Mode != wantMode || !hasPlacementType(building, application.state.SelectedBuildingType) {
-					t.Fatalf("mode/type = %v/%v", application.state.Mode, application.state.SelectedBuildingType)
+				if application.state.Mode != wantMode || !hasPlacementType(building, application.state.SelectedBuildingID) {
+					t.Fatalf("mode/type = %v/%v", application.state.Mode, application.state.SelectedBuildingID)
 				}
 				x, y := application.screenPointForTile(10, 10)
 				application.Update(0, Input{CursorX: x, CursorY: y, PrimaryPressed: true})
@@ -268,7 +264,7 @@ func TestEveryCatalogBuildingCanEnterPlacementAndBePlaced(t *testing.T) {
 
 func TestDemolitionRemovesCatalogRoadThroughRoadNetwork(t *testing.T) {
 	application := testApp(20, 20)
-	roadType := core.BuildingTypeForCODID(411)
+	roadType := core.NewBuildingID("test", 411)
 	center := application.state.PlaceRoadType(roadType, 10, 10)
 	application.state.PlaceRoadType(roadType, 11, 10)
 	application.state.PlaceRoadType(roadType, 10, 9)
@@ -385,7 +381,7 @@ func TestIslandResourcesOverlayUsesSelectedIslandWareSlots(t *testing.T) {
 		core.WareFood:  5,
 	})
 	core.RegisterBuildingDef(core.BuildingDef{
-		Type:     core.BuildingTypeForCODID(9998),
+		Type:     core.NewBuildingID("test", 9998),
 		Produces: core.WareIron,
 	})
 	application.state.SelectedBuilding = application.state.World.Spawn(game.IslandComp{IslandID: islandID})
@@ -440,7 +436,7 @@ func TestBuildPreviewUsesInitialAnimationFrame(t *testing.T) {
 func TestValidBuildPreviewOmitsFootprintDiamonds(t *testing.T) {
 	application := testApp(30, 30)
 	application.state.Mode = game.ModeBuild
-	application.state.SelectedBuildingType = core.House
+	application.state.SelectedBuildingID = core.House
 	cursorX, cursorY := application.screenPointForTile(10, 10)
 	application.input = Input{CursorX: cursorX, CursorY: cursorY}
 
@@ -475,7 +471,7 @@ func TestBuildModeShadowsOutsideCombinedHarborAndMarketplaceRanges(t *testing.T)
 func TestBuildModeDrawsSelectedBuildingRadiusAsYellowBoundary(t *testing.T) {
 	application := testApp(30, 30)
 	application.state.Mode = game.ModeBuild
-	application.state.SelectedBuildingType = core.House
+	application.state.SelectedBuildingID = core.House
 	cursorX, cursorY := application.screenPointForTile(12, 12)
 	application.input = Input{CursorX: cursorX, CursorY: cursorY}
 
@@ -542,7 +538,7 @@ func TestSelectedBuildingWithoutRadiusDoesNotShadeWorld(t *testing.T) {
 func TestInvalidBuildPreviewFootprintTilesRemainRowMajor(t *testing.T) {
 	application := testApp(30, 30)
 	application.state.Mode = game.ModeBuild
-	application.state.SelectedBuildingType = core.Marketplace
+	application.state.SelectedBuildingID = core.Marketplace
 	application.state.BuildRotation = 1
 	application.state.PlaceBuilding(core.House, 10, 10)
 	cursorX, cursorY := application.screenPointForTile(10, 10)
@@ -697,7 +693,7 @@ func testApp(width, height int) *App {
 		for _, building := range category.Buildings {
 			for _, variant := range building.PlacementVariants() {
 				core.RegisterBuildingDef(core.BuildingDef{
-					Type: variant.Placement.BuildingType, Name: string(building.ID),
+					Type: variant.Placement.BuildingID, Name: string(building.ID),
 					Width: 1, Height: 1, CODID: variant.Graphic.AtlasID,
 				})
 			}
@@ -713,7 +709,7 @@ func testApp(width, height int) *App {
 	return newApp(state, nil, buildings, texts, Options{})
 }
 
-func spawnAppBuildAreaHub(application *App, buildingType core.BuildingType, x, y, radius int) ecs.EntityID {
+func spawnAppBuildAreaHub(application *App, buildingType core.BuildingID, x, y, radius int) ecs.EntityID {
 	return application.state.World.Spawn(
 		game.PositionComp{X: x, Y: y},
 		game.BuildingComp{Type: buildingType, Width: 1, Height: 1, Built: true},
@@ -722,7 +718,7 @@ func spawnAppBuildAreaHub(application *App, buildingType core.BuildingType, x, y
 	)
 }
 
-func spawnAppRangedBuilding(application *App, buildingType core.BuildingType, x, y, radius int) ecs.EntityID {
+func spawnAppRangedBuilding(application *App, buildingType core.BuildingID, x, y, radius int) ecs.EntityID {
 	return application.state.World.Spawn(
 		game.PositionComp{X: x, Y: y},
 		game.BuildingComp{Type: buildingType, Width: 1, Height: 1, Built: true},
@@ -751,16 +747,18 @@ func containsTileDiamond(diamonds []render.TileDiamond, tileX, tileY int) bool {
 }
 
 func testBuildingCatalog() buildingcatalog.Catalog {
-	catalog, err := buildingcatalog.DefaultWithResidenceCODIDs([]int{7101, 7102, 7103})
+	catalog, err := buildingcatalog.DefaultWithSource(func(_ buildingcatalog.BuildingID, atlasID int) core.BuildingID {
+		return core.NewBuildingID("test", atlasID)
+	}, []int{7101, 7102, 7103})
 	if err != nil {
 		panic(err)
 	}
 	return catalog
 }
 
-func hasPlacementType(building buildingcatalog.Building, buildingType core.BuildingType) bool {
+func hasPlacementType(building buildingcatalog.Building, buildingType core.BuildingID) bool {
 	for _, variant := range building.PlacementVariants() {
-		if variant.Placement.BuildingType == buildingType {
+		if variant.Placement.BuildingID == buildingType {
 			return true
 		}
 	}

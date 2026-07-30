@@ -44,7 +44,7 @@ type DrawItem struct {
 	HasVisual       bool
 	BuildingRot     int // BuildingComp.Rotation
 	ViewRotation    int // current world rotation (0-3)
-	BuildingType    int // core.BuildingType as int
+	BuildingID      string
 	IsRoad          bool
 	RoadConnections uint8 // N/E/S/W mask in map coordinates
 	IsTree          bool

@@ -14,7 +14,7 @@ import (
 )
 
 // CanPlaceBuilding checks whether a building of the given type can be placed at (x, y).
-func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
+func (gs *GameState) CanPlaceBuilding(btype core.BuildingID, x, y int) bool {
 	if btype == core.Field {
 		_, ok := gs.FarmForFieldAt(x, y)
 		return ok && gs.footprintWithinBuildArea(x, y, 1, 1)
@@ -49,11 +49,11 @@ func (gs *GameState) CanPlaceBuilding(btype core.BuildingType, x, y int) bool {
 }
 
 // PlaceBuilding creates a building entity at (x, y) and returns its ID.
-func (gs *GameState) PlaceBuilding(btype core.BuildingType, x, y int) ecs.EntityID {
+func (gs *GameState) PlaceBuilding(btype core.BuildingID, x, y int) ecs.EntityID {
 	return gs.PlaceBuildingRotated(btype, x, y, gs.BuildRotation)
 }
 
-func (gs *GameState) PlaceBuildingRotated(btype core.BuildingType, x, y, rot int) ecs.EntityID {
+func (gs *GameState) PlaceBuildingRotated(btype core.BuildingID, x, y, rot int) ecs.EntityID {
 	if btype == core.Field {
 		return gs.PlaceField(x, y)
 	}
@@ -313,7 +313,7 @@ func BuildingDrawDepth(pos PositionComp, bc BuildingComp, mapW, mapH, viewRotati
 	return depth
 }
 
-func (gs *GameState) canReplaceOccupantForBuild(id ecs.EntityID, btype core.BuildingType) bool {
+func (gs *GameState) canReplaceOccupantForBuild(id ecs.EntityID, btype core.BuildingID) bool {
 	if btype == core.Tree || btype == core.Road || btype == core.Field {
 		return false
 	}
@@ -329,7 +329,7 @@ func (gs *GameState) WoodcutterForTreeAt(x, y int) (ecs.EntityID, bool) {
 	return gs.producerForCultivationAt(core.Woodcutter, x, y)
 }
 
-func (gs *GameState) producerForCultivationAt(ownerType core.BuildingType, x, y int) (ecs.EntityID, bool) {
+func (gs *GameState) producerForCultivationAt(ownerType core.BuildingID, x, y int) (ecs.EntityID, bool) {
 	if !gs.Map.InBounds(x, y) || !gs.Map.IsLand(x, y) || gs.buildingAt(x, y) != 0 {
 		return 0, false
 	}
@@ -495,7 +495,7 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 
 // ConfigureCapacityProviderBuilding attaches storage, build-range, and carts to a
 // building that contributes island capacity.
-func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID, x, y, width, height int, btype core.BuildingType, radius int) {
+func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID, x, y, width, height int, btype core.BuildingID, radius int) {
 	def, ok := core.BuildingDefs[btype]
 	if !ok {
 		return

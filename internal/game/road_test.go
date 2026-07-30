@@ -447,16 +447,20 @@ func TestRebuildRoadIndexRestoresLookup(t *testing.T) {
 
 func TestRoadTopologyPromotesAndDemotesCODVariants(t *testing.T) {
 	const baseCODID = 9411
+	roadVariants := [4]core.BuildingID{}
+	for offset := range roadVariants {
+		roadVariants[offset] = core.NewBuildingID("test", baseCODID+offset)
+	}
 	for offset := 0; offset < 4; offset++ {
-		buildingType := core.BuildingTypeForCODID(baseCODID + offset)
+		buildingID := roadVariants[offset]
 		core.RegisterBuildingDef(core.BuildingDef{
-			Type: buildingType, Name: "test road", Width: 1, Height: 1,
-			CODID: baseCODID + offset, Kind: "Street",
+			Type: buildingID, Name: "test road", Width: 1, Height: 1,
+			AtlasID: baseCODID + offset, RoadVariants: roadVariants, Kind: "Street",
 		})
 	}
 
 	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
-	baseType := core.BuildingTypeForCODID(baseCODID)
+	baseType := core.NewBuildingID("test", baseCODID)
 	center := gs.PlaceRoadType(baseType, 4, 4)
 	gs.PlaceRoadType(baseType, 3, 4)
 	gs.PlaceRoadType(baseType, 5, 4)
@@ -572,9 +576,9 @@ func assertRoadTopology(t *testing.T, gs *GameState, id ecs.EntityID, connection
 		t.Fatalf("RoadComp = %+v ok=%v, want connections %04b", road, ok, connections)
 	}
 	building, ok := ecs.GetComponent[BuildingComp](gs.World, id)
-	wantType := core.BuildingTypeForCODID(codID)
+	wantType := core.NewBuildingID("test", codID)
 	if !ok || building.Type != wantType || building.Rotation != rotation {
-		t.Fatalf("BuildingComp = %+v ok=%v, want type %d rotation %d", building, ok, wantType, rotation)
+		t.Fatalf("BuildingComp = %+v ok=%v, want ID %q rotation %d", building, ok, wantType, rotation)
 	}
 	visual, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
 	if !ok || visual.AtlasID != codID {

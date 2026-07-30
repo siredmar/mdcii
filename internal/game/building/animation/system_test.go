@@ -74,11 +74,11 @@ func BenchmarkSystemUpdateWithManyAnimatedBuildings(b *testing.B) {
 
 func animationTestState() *game.GameState {
 	state := &game.GameState{World: ecs.NewWorld()}
-	state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
-		1: {AnimationTime: 90},
-		2: {AnimationTime: 130},
-		3: {AnimationTime: 130},
-		4: {AnimationTime: 220},
+	state.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+		"test:1": {AnimationTime: 90},
+		"test:2": {AnimationTime: 130},
+		"test:3": {AnimationTime: 130},
+		"test:4": {AnimationTime: 220},
 	})
 	return state
 }

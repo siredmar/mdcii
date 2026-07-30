@@ -111,7 +111,7 @@ func (b *Backend) resolveBuilding(it *render.DrawItem, cam Camera) (resolved, bo
 		connections := render.RoadConnectionsForView(it.RoadConnections, it.ViewRotation)
 		img = b.atlas.Road[strconv.Itoa(int(connections))]
 		hasTileAnchor = true
-	} else if imgs, ok := b.atlas.Buildings[core.BuildingType(it.BuildingType)]; ok {
+	} else if imgs, ok := b.atlas.Buildings[core.BuildingID(it.BuildingID)]; ok {
 		viewRot := (it.BuildingRot - cam.Rotation + 4) % 4
 		img = imgs[viewRot]
 	}
@@ -126,7 +126,7 @@ func (b *Backend) resolveBuilding(it *render.DrawItem, cam Camera) (resolved, bo
 		if it.IsTree {
 			anchorY = b.atlas.TreeFootY
 		} else if !it.IsRoad {
-			anchorY = b.atlas.FootprintY[core.BuildingType(it.BuildingType)]
+			anchorY = b.atlas.FootprintY[core.BuildingID(it.BuildingID)]
 		}
 	}
 	drawX, drawY := screenplan.BuildingAnchor(*it, anchorX, anchorY, cam)

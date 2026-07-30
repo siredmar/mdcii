@@ -2,8 +2,8 @@ package model
 
 // newBootstrapBuildingDefs returns the minimal definitions needed when no Anno
 // installation is loaded. These are fallbacks, not the original-game catalog.
-func newBootstrapBuildingDefs() map[BuildingType]BuildingDef {
-	return map[BuildingType]BuildingDef{
+func newBootstrapBuildingDefs() map[BuildingID]BuildingDef {
+	return map[BuildingID]BuildingDef{
 		Harbor:      {Type: Harbor, Name: "Harbor", Width: 2, Height: 3, Production: BuildingProduction{Radius: 16}, MaxCarts: 2},
 		Marketplace: {Type: Marketplace, Name: "Marketplace", Width: 4, Height: 3, Production: BuildingProduction{Radius: 15}, MaxCarts: 1},
 		House:       {Type: House, Name: "House", Width: 2, Height: 2, Production: BuildingProduction{Radius: 6}},

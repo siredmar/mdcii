@@ -35,19 +35,19 @@ func TestRebuildIslandOwnershipMigratesOwnedEntities(t *testing.T) {
 
 func TestIslandScopePreventsCrossIslandRequirementRegistration(t *testing.T) {
 	const (
-		providerType core.BuildingType = 93_001
-		targetType   core.BuildingType = 93_002
+		providerType core.BuildingID = "test:provider"
+		targetType   core.BuildingID = "test:target"
 	)
 	gs := NewGameState(twoIslandTestMap())
 	catalog, err := requirements.Compile(
 		[]requirements.BuildingFacts{
-			{BuildingType: providerType, Kind: "Provider"},
-			{BuildingType: targetType, Kind: "Target"},
+			{BuildingID: providerType, Kind: "Provider"},
+			{BuildingID: targetType, Kind: "Target"},
 		},
 		requirements.RuleSet{
 			Requirements: []requirements.RequirementRule{{
 				ID:    "cross-island-target",
-				AnyOf: []requirements.Selector{{BuildingTypes: []core.BuildingType{targetType}}},
+				AnyOf: []requirements.Selector{{BuildingIDs: []core.BuildingID{targetType}}},
 				Requirements: []requirements.Requirement{{
 					Service: requirements.ServiceWorship,
 					When:    condition.Always{},
@@ -55,8 +55,8 @@ func TestIslandScopePreventsCrossIslandRequirementRegistration(t *testing.T) {
 			}},
 			Providers: []requirements.ProviderRule{{
 				ID:            "cross-island-provider",
-				ProviderAnyOf: []requirements.Selector{{BuildingTypes: []core.BuildingType{providerType}}},
-				TargetAnyOf:   []requirements.Selector{{BuildingTypes: []core.BuildingType{targetType}}},
+				ProviderAnyOf: []requirements.Selector{{BuildingIDs: []core.BuildingID{providerType}}},
+				TargetAnyOf:   []requirements.Selector{{BuildingIDs: []core.BuildingID{targetType}}},
 				Provides:      requirements.SetOf(requirements.ServiceWorship),
 				Reachability:  requirements.ReachabilityRange,
 			}},

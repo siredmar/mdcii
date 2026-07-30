@@ -7,7 +7,7 @@ import (
 )
 
 type BuildingPolicy struct {
-	BuildingType model.BuildingType
+	BuildingID   model.BuildingID
 	Requirements []Requirement
 	Providers    []ProviderRule
 }
@@ -15,7 +15,7 @@ type BuildingPolicy struct {
 // Catalog holds validated rules and their policies compiled by building type.
 type Catalog struct {
 	rules    RuleSet
-	policies map[model.BuildingType]BuildingPolicy
+	policies map[model.BuildingID]BuildingPolicy
 }
 
 func Compile(facts []BuildingFacts, rules RuleSet) (Catalog, error) {
@@ -27,23 +27,23 @@ func Compile(facts []BuildingFacts, rules RuleSet) (Catalog, error) {
 			Requirements: append([]RequirementRule(nil), rules.Requirements...),
 			Providers:    append([]ProviderRule(nil), rules.Providers...),
 		},
-		policies: make(map[model.BuildingType]BuildingPolicy, len(facts)),
+		policies: make(map[model.BuildingID]BuildingPolicy, len(facts)),
 	}
 	for _, building := range facts {
-		catalog.policies[building.BuildingType] = catalog.PolicyForFacts(building)
+		catalog.policies[building.BuildingID] = catalog.PolicyForFacts(building)
 	}
 	return catalog, nil
 }
 
-func (c Catalog) Policy(buildingType model.BuildingType) (BuildingPolicy, bool) {
+func (c Catalog) Policy(buildingType model.BuildingID) (BuildingPolicy, bool) {
 	policy, ok := c.policies[buildingType]
 	return policy, ok
 }
 
 // PolicyForFacts also supports compatibility entities whose runtime components
-// provide more specific facts than their BuildingType definition.
+// provide more specific facts than their BuildingID definition.
 func (c Catalog) PolicyForFacts(facts BuildingFacts) BuildingPolicy {
-	policy := BuildingPolicy{BuildingType: facts.BuildingType}
+	policy := BuildingPolicy{BuildingID: facts.BuildingID}
 	for _, rule := range c.rules.Requirements {
 		if MatchesAny(rule.AnyOf, facts) {
 			policy.Requirements = append(policy.Requirements, rule.Requirements...)

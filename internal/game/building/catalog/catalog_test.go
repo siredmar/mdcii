@@ -39,9 +39,11 @@ func TestDefaultCatalogSupportsNamedAndIndexedAccess(t *testing.T) {
 	}
 }
 
-func TestDefaultWithResidenceCODIDsBuildsPlacementVariants(t *testing.T) {
-	codIDs := []int{7101, 7102, 7103}
-	catalog, err := DefaultWithResidenceCODIDs(codIDs)
+func TestDefaultWithSourceBuildsPlacementVariants(t *testing.T) {
+	atlasIDs := []int{7101, 7102, 7103}
+	catalog, err := DefaultWithSource(func(_ BuildingID, atlasID int) model.BuildingID {
+		return model.NewBuildingID("test", atlasID)
+	}, atlasIDs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,12 +52,12 @@ func TestDefaultWithResidenceCODIDsBuildsPlacementVariants(t *testing.T) {
 		t.Fatal("indexed residence lookup failed")
 	}
 	variants := building.PlacementVariants()
-	if len(variants) != len(codIDs) {
-		t.Fatalf("residence variant count = %d, want %d", len(variants), len(codIDs))
+	if len(variants) != len(atlasIDs) {
+		t.Fatalf("residence variant count = %d, want %d", len(variants), len(atlasIDs))
 	}
-	for i, codID := range codIDs {
-		if got := variants[i]; got.Placement.BuildingType != model.BuildingTypeForCODID(codID) || got.Graphic.AtlasID != codID {
-			t.Fatalf("residence variant %d = %+v, want COD ID %d", i, got, codID)
+	for i, atlasID := range atlasIDs {
+		if got := variants[i]; got.Placement.BuildingID != model.NewBuildingID("test", atlasID) || got.Graphic.AtlasID != atlasID {
+			t.Fatalf("residence variant %d = %+v, want atlas ID %d", i, got, atlasID)
 		}
 	}
 }

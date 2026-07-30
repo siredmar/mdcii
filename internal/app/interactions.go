@@ -130,24 +130,24 @@ func (a *App) handleMenuInput(input Input) {
 	}
 }
 
-func (a *App) enterBuildMode(buildingType core.BuildingType) {
+func (a *App) enterBuildMode(buildingType core.BuildingID) {
 	a.state.Mode = game.ModeBuild
-	a.state.SelectedBuildingType = buildingType
+	a.state.SelectedBuildingID = buildingType
 	a.clearEntitySelection()
 }
 
-func (a *App) enterRoadMode(buildingType core.BuildingType) {
+func (a *App) enterRoadMode(buildingType core.BuildingID) {
 	a.state.Mode = game.ModeRoad
-	a.state.SelectedBuildingType = buildingType
+	a.state.SelectedBuildingID = buildingType
 	a.clearEntitySelection()
 }
 
-func (a *App) randomPlacementType(building buildingcatalog.Building) core.BuildingType {
+func (a *App) randomPlacementType(building buildingcatalog.Building) core.BuildingID {
 	variants := building.PlacementVariants()
 	if len(variants) == 1 || a.placementRNG == nil {
-		return variants[0].Placement.BuildingType
+		return variants[0].Placement.BuildingID
 	}
-	return variants[a.placementRNG.Intn(len(variants))].Placement.BuildingType
+	return variants[a.placementRNG.Intn(len(variants))].Placement.BuildingID
 }
 
 func (a *App) selectNextPlacementVariant() {
@@ -155,7 +155,7 @@ func (a *App) selectNextPlacementVariant() {
 	if !ok {
 		return
 	}
-	a.state.SelectedBuildingType = a.randomPlacementType(building)
+	a.state.SelectedBuildingID = a.randomPlacementType(building)
 }
 
 func (a *App) clearEntitySelection() {
@@ -181,14 +181,14 @@ func (a *App) handleWorldClick() {
 
 	switch a.state.Mode {
 	case game.ModeBuild:
-		if a.state.CanPlaceBuilding(a.state.SelectedBuildingType, tx, ty) {
-			a.state.PlaceBuilding(a.state.SelectedBuildingType, tx, ty)
+		if a.state.CanPlaceBuilding(a.state.SelectedBuildingID, tx, ty) {
+			a.state.PlaceBuilding(a.state.SelectedBuildingID, tx, ty)
 			a.invalidateWorld()
 			a.selectNextPlacementVariant()
 		}
 	case game.ModeRoad:
-		if a.state.CanPlaceRoadType(a.state.SelectedBuildingType, tx, ty) &&
-			a.state.PlaceRoadType(a.state.SelectedBuildingType, tx, ty) != 0 {
+		if a.state.CanPlaceRoadType(a.state.SelectedBuildingID, tx, ty) &&
+			a.state.PlaceRoadType(a.state.SelectedBuildingID, tx, ty) != 0 {
 			a.invalidateWorld()
 		}
 	case game.ModeDelete:

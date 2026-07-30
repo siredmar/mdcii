@@ -298,19 +298,8 @@ func (a *App) appendBuildingWareSection(overlay *render.Overlay, header string, 
 }
 
 func (a *App) debugCODLine(id ecs.EntityID) string {
-	codID, ok := -1, false
-	if building, hasBuilding := ecs.GetComponent[game.BuildingComp](a.state.World, id); hasBuilding {
-		if value, hasCOD := core.CODIDForBuildingType(building.Type); hasCOD {
-			codID, ok = value, true
-		}
-	}
-	if !ok {
-		if original, hasOriginal := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, id); hasOriginal {
-			codID, ok = original.CODID, true
-		}
-	}
-	if ok {
-		return fmt.Sprintf("COD-ID: %d", codID)
+	if original, ok := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, id); ok {
+		return fmt.Sprintf("COD-ID: %d", original.CODID)
 	}
 	return "COD-ID: -"
 }

@@ -23,7 +23,7 @@ func (gs *GameState) CanPlaceRoad(x, y int) bool {
 
 // CanPlaceRoadType applies normal building occupancy and build-area rules to a
 // selected road material.
-func (gs *GameState) CanPlaceRoadType(btype core.BuildingType, x, y int) bool {
+func (gs *GameState) CanPlaceRoadType(btype core.BuildingID, x, y int) bool {
 	return gs.Map.InBounds(x, y) && gs.Map.IsLand(x, y) && !gs.HasRoad(x, y) && gs.CanPlaceBuilding(btype, x, y)
 }
 
@@ -32,9 +32,9 @@ func (gs *GameState) PlaceRoad(x, y int) ecs.EntityID {
 	return gs.PlaceRoadType(core.Road, x, y)
 }
 
-// PlaceRoadType creates a road using the selected COD road material. Its
+// PlaceRoadType creates a road using the selected road material. Its
 // concrete BuildingComp.Type is then derived from the live connection mask.
-func (gs *GameState) PlaceRoadType(btype core.BuildingType, x, y int) ecs.EntityID {
+func (gs *GameState) PlaceRoadType(btype core.BuildingID, x, y int) ecs.EntityID {
 	if !gs.Map.InBounds(x, y) || !gs.Map.IsLand(x, y) {
 		return 0
 	}
@@ -181,7 +181,7 @@ func (gs *GameState) refreshRoadTopologyAt(x, y int) {
 	road.Connections = connections
 
 	building, hasBuilding := ecs.GetComponent[BuildingComp](gs.World, id)
-	if road.BaseType == 0 && hasBuilding {
+	if road.BaseType == "" && hasBuilding {
 		road.BaseType, _ = roadVariantFamilyBase(building.Type)
 	}
 	ecs.SetComponent(gs.World, id, *road)
@@ -196,7 +196,7 @@ func (gs *GameState) refreshRoadTopologyAt(x, y int) {
 	building.Type = variant
 	building.Rotation = rotation
 	ecs.SetComponent(gs.World, id, *building)
-	if atlasID, ok := core.CODIDForBuildingType(variant); ok {
+	if atlasID, ok := gs.AtlasBuildingIDForType(variant); ok {
 		visual, _ := ecs.GetComponent[BuildingVisualComp](gs.World, id)
 		if visual == nil {
 			visual = &BuildingVisualComp{}
@@ -214,29 +214,24 @@ func (gs *GameState) refreshAllRoadTopologies() {
 	}
 }
 
-func roadVariantFamilyBase(buildingType core.BuildingType) (core.BuildingType, bool) {
-	if buildingType == core.Road {
+func roadVariantFamilyBase(buildingID core.BuildingID) (core.BuildingID, bool) {
+	if buildingID == core.Road {
 		return core.Road, true
 	}
-	codID, ok := core.CODIDForBuildingType(buildingType)
+	definition, ok := core.BuildingDefs[buildingID]
 	if !ok {
-		return buildingType, false
+		return buildingID, false
 	}
-	digit := codID % 10
-	if digit < 1 || digit > 4 {
-		return buildingType, false
-	}
-	baseID := codID - digit + 1
-	for offset := 0; offset < 4; offset++ {
-		definition, exists := core.BuildingDefs[core.BuildingTypeForCODID(baseID+offset)]
-		if !exists || definition.Kind != "Street" {
-			return buildingType, false
+	for _, variant := range definition.RoadVariants {
+		variantDef, exists := core.BuildingDefs[variant]
+		if variant == "" || !exists || variantDef.Kind != "Street" {
+			return buildingID, false
 		}
 	}
-	return core.BuildingTypeForCODID(baseID), true
+	return definition.RoadVariants[0], true
 }
 
-func roadVariantForConnections(baseType core.BuildingType, connections uint8) (core.BuildingType, int, bool) {
+func roadVariantForConnections(baseType core.BuildingID, connections uint8) (core.BuildingID, int, bool) {
 	baseType, supported := roadVariantFamilyBase(baseType)
 	if !supported {
 		return baseType, 0, false
@@ -253,8 +248,7 @@ func roadVariantForConnections(baseType core.BuildingType, connections uint8) (c
 		offset = 3
 	}
 	if baseType != core.Road {
-		codID, _ := core.CODIDForBuildingType(baseType)
-		baseType = core.BuildingTypeForCODID(codID + offset)
+		baseType = core.BuildingDefs[baseType].RoadVariants[offset]
 	}
 	return baseType, roadRotationForConnections(connections), true
 }

@@ -36,12 +36,12 @@ func (a *App) StatusText() string {
 func (a *App) modeLabel() string {
 	switch a.state.Mode {
 	case game.ModeBuild:
-		if definition, ok := core.BuildingDefs[a.state.SelectedBuildingType]; ok {
+		if definition, ok := core.BuildingDefs[a.state.SelectedBuildingID]; ok {
 			return "build " + definition.Name
 		}
 		return "build"
 	case game.ModeRoad:
-		if definition, ok := core.BuildingDefs[a.state.SelectedBuildingType]; ok {
+		if definition, ok := core.BuildingDefs[a.state.SelectedBuildingID]; ok {
 			return "road " + definition.Name
 		}
 		return "road"
@@ -108,7 +108,7 @@ func (a *App) appendEditPreview(overlay *render.Overlay) {
 		return
 	}
 	if a.state.Mode == game.ModeRoad {
-		canPlace := a.state.CanPlaceRoadType(a.state.SelectedBuildingType, tx, ty)
+		canPlace := a.state.CanPlaceRoadType(a.state.SelectedBuildingID, tx, ty)
 		r, g, b := previewColor(canPlace)
 		overlay.TileDiamonds = append(overlay.TileDiamonds, render.TileDiamond{TileX: tx, TileY: ty, R: r, G: g, B: b, A: 0x80})
 		a.appendOverlayText(overlay, "road: left-click place  Esc cancel", 16, 54)
@@ -122,8 +122,8 @@ func (a *App) appendEditPreview(overlay *render.Overlay) {
 		return
 	}
 
-	canPlace := a.state.CanPlaceBuilding(a.state.SelectedBuildingType, tx, ty)
-	definition := core.BuildingDefs[a.state.SelectedBuildingType]
+	canPlace := a.state.CanPlaceBuilding(a.state.SelectedBuildingID, tx, ty)
+	definition := core.BuildingDefs[a.state.SelectedBuildingID]
 	if !canPlace {
 		r, g, b := previewColor(false)
 		width, height := game.RotatedFootprint(definition.Width, definition.Height, a.state.BuildRotation)
@@ -145,16 +145,16 @@ func (a *App) buildPreviewItem(camera render.Camera) (render.DrawItem, bool) {
 	if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
 		return render.DrawItem{}, false
 	}
-	canPlace := a.state.CanPlaceBuilding(a.state.SelectedBuildingType, tx, ty)
-	atlasID, hasVisual := a.state.AtlasBuildingIDForType(a.state.SelectedBuildingType)
-	if !hasVisual && a.state.SelectedBuildingType != core.Tree {
+	canPlace := a.state.CanPlaceBuilding(a.state.SelectedBuildingID, tx, ty)
+	atlasID, hasVisual := a.state.AtlasBuildingIDForType(a.state.SelectedBuildingID)
+	if !hasVisual && a.state.SelectedBuildingID != core.Tree {
 		return render.DrawItem{}, false
 	}
-	definition := core.BuildingDefs[a.state.SelectedBuildingType]
+	definition := core.BuildingDefs[a.state.SelectedBuildingID]
 	width, height := game.RotatedFootprint(definition.Width, definition.Height, a.state.BuildRotation)
 	position := game.PositionComp{X: tx, Y: ty}
 	building := game.BuildingComp{
-		Type: a.state.SelectedBuildingType, Width: width, Height: height,
+		Type: a.state.SelectedBuildingID, Width: width, Height: height,
 		Rotation: a.state.BuildRotation, Built: true,
 	}
 	offsetX, offsetY := 0, 0
@@ -172,7 +172,7 @@ func (a *App) buildPreviewItem(camera render.Camera) (render.DrawItem, bool) {
 		Layer: 2, TileVX: viewX, TileVY: viewY, AtlasID: atlasID,
 		Frame: 0, HasVisual: hasVisual,
 		BuildingRot: a.state.BuildRotation, ViewRotation: camera.Rotation,
-		BuildingType: int(a.state.SelectedBuildingType), IsTree: a.state.SelectedBuildingType == core.Tree,
+		BuildingID: string(a.state.SelectedBuildingID), IsTree: a.state.SelectedBuildingID == core.Tree,
 		TintR: tintR, TintG: tintG, TintB: tintB, TintA: 0xFF,
 	}, true
 }
@@ -268,7 +268,7 @@ func (a *App) radiusContext() (buildingradius.Coverage, bool) {
 		if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
 			return buildingradius.Coverage{}, false
 		}
-		definition, exists := core.BuildingDefs[a.state.SelectedBuildingType]
+		definition, exists := core.BuildingDefs[a.state.SelectedBuildingID]
 		if !exists || definition.Production.Radius <= 0 {
 			return buildingradius.Coverage{}, false
 		}

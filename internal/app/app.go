@@ -66,7 +66,7 @@ type Input struct {
 	RotateRight      bool
 	Cancel           bool
 	SelectBuild      bool
-	BuildType        core.BuildingType
+	BuildType        core.BuildingID
 	SelectRoad       bool
 	SelectDelete     bool
 	ToggleBuildMenu  bool
@@ -156,7 +156,7 @@ func New(opts Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load building catalog: %w", err)
 	}
-	originalsave.RegisterCODBuildingTypes(catalog)
+	originalsave.RegisterCODBuildingIDs(catalog)
 	buildings, err := originalsave.BuildMenuCatalog(catalog)
 	if err != nil {
 		return nil, fmt.Errorf("build menu catalog: %w", err)
@@ -346,7 +346,7 @@ func configureBuildingVisuals(state *game.GameState, buildings buildingcatalog.C
 	for _, category := range buildings.OrderedCategories() {
 		for _, building := range category.Buildings {
 			for _, variant := range building.PlacementVariants() {
-				visuals[variant.Placement.BuildingType] = game.BuildingVisualDef{AtlasID: variant.Graphic.AtlasID}
+				visuals[variant.Placement.BuildingID] = game.BuildingVisualDef{AtlasID: variant.Graphic.AtlasID}
 			}
 		}
 	}

@@ -9,29 +9,29 @@ import (
 
 func TestConfigureBuildingAnimationTimersDeduplicatesCatalogValues(t *testing.T) {
 	state := &GameState{World: ecs.NewWorld()}
-	state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
-		101:              {AnimationTime: -1},
-		102:              {AnimationTime: 90},
-		103:              {AnimationTime: 130},
-		104:              {AnimationTime: 130},
-		105:              {AnimationTime: 220},
-		106:              {AnimationTime: -1, AnimationSteps: 4, AnimationMode: int(AnimationAlways)},
+	state.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+		"test:101":       {AnimationTime: -1},
+		"test:102":       {AnimationTime: 90},
+		"test:103":       {AnimationTime: 130},
+		"test:104":       {AnimationTime: 130},
+		"test:105":       {AnimationTime: 220},
+		"test:106":       {AnimationTime: -1, AnimationSteps: 4, AnimationMode: int(AnimationAlways)},
 		core.Marketplace: {AnimationTime: -1, AnimationSteps: 3, AnimationMode: int(AnimationAlways)},
 	})
 
 	if len(state.animationTimers) != 5 {
 		t.Fatalf("timer bucket count = %d, want 5", len(state.animationTimers))
 	}
-	if _, ok := state.AnimationTimerForBuilding(101); ok {
+	if _, ok := state.AnimationTimerForBuilding("test:101"); ok {
 		t.Fatal("TIMENEVER building unexpectedly has a timer")
 	}
-	if first, _ := state.AnimationTimerForBuilding(103); first != 130 {
+	if first, _ := state.AnimationTimerForBuilding("test:103"); first != 130 {
 		t.Fatalf("building 3 timer = %d, want 130", first)
 	}
-	if second, _ := state.AnimationTimerForBuilding(104); second != 130 {
+	if second, _ := state.AnimationTimerForBuilding("test:104"); second != 130 {
 		t.Fatalf("building 4 timer = %d, want shared 130", second)
 	}
-	if fallback, _ := state.AnimationTimerForBuilding(106); fallback != defaultAnimationTimerID {
+	if fallback, _ := state.AnimationTimerForBuilding("test:106"); fallback != defaultAnimationTimerID {
 		t.Fatalf("TIMENEVER always-running timer = %d, want fallback %d", fallback, defaultAnimationTimerID)
 	}
 	if market, _ := state.AnimationTimerForBuilding(core.Marketplace); market != marketplaceAnimationTimerID {
@@ -41,8 +41,8 @@ func TestConfigureBuildingAnimationTimersDeduplicatesCatalogValues(t *testing.T)
 
 func TestMarketplaceAnimationAdvancesEvery45Seconds(t *testing.T) {
 	state := &GameState{World: ecs.NewWorld()}
-	marketplaceType := core.BuildingTypeForCODID(809)
-	state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	marketplaceType := core.NewBuildingID("test", 809)
+	state.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		marketplaceType: {
 			ProductionKind: "Market",
 			AnimationTime:  -1,
@@ -64,9 +64,9 @@ func TestMarketplaceAnimationAdvancesEvery45Seconds(t *testing.T) {
 
 func TestAdvanceAnimationTimersKeepsPerBucketRemainders(t *testing.T) {
 	state := &GameState{World: ecs.NewWorld()}
-	state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
-		1: {AnimationTime: 90},
-		2: {AnimationTime: 130},
+	state.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+		"test:1": {AnimationTime: 90},
+		"test:2": {AnimationTime: 130},
 	})
 
 	state.AdvanceAnimationTimers(0.12)
@@ -79,9 +79,9 @@ func TestAdvanceAnimationTimersKeepsPerBucketRemainders(t *testing.T) {
 
 func TestNormalizeLoadedBuildingAnimationsMigratesLegacyMarkerAndIdleFrame(t *testing.T) {
 	state := &GameState{World: ecs.NewWorld()}
-	alwaysType := core.BuildingType(999)
-	fieldDrivenType := core.BuildingType(1000)
-	state.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	alwaysType := core.BuildingID("test:always")
+	fieldDrivenType := core.BuildingID("test:field-driven")
+	state.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		core.House:      {AnimationTime: 130},
 		alwaysType:      {AnimationTime: -1, AnimationSteps: 3, AnimationMode: int(AnimationAlways)},
 		fieldDrivenType: {AnimationTime: 90, AnimationSteps: 5, AnimationMode: int(AnimationNone)},

@@ -73,10 +73,10 @@ func LoadBuildingCatalog(gameDir string) (*buildingscod.Buildings, error) {
 	return haeusercache.Load(gameDir)
 }
 
-// RegisterCODBuildingTypes replaces stale catalog entries and registers every
+// RegisterCODBuildingIDs replaces stale catalog entries and registers every
 // decoded COD building definition. COD values, including radii, are copied
 // without consulting bootstrap definitions.
-func RegisterCODBuildingTypes(catalog *buildingscod.Buildings) {
+func RegisterCODBuildingIDs(catalog *buildingscod.Buildings) {
 	core.ResetBuildingDefs()
 	if catalog == nil {
 		return
@@ -84,14 +84,14 @@ func RegisterCODBuildingTypes(catalog *buildingscod.Buildings) {
 	growthDurations := forestGrowthDurations(catalog)
 	seen := make(map[int]bool)
 	for _, b := range catalog.BuildingsVector {
-		registerCODBuildingType(b, seen, growthDurations)
+		registerCODBuildingID(b, seen, growthDurations)
 	}
 	for _, b := range catalog.Buildings {
-		registerCODBuildingType(b, seen, growthDurations)
+		registerCODBuildingID(b, seen, growthDurations)
 	}
 }
 
-func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool, growthDurations map[int]float64) {
+func registerCODBuildingID(b *buildingscod.Building, seen map[int]bool, growthDurations map[int]float64) {
 	if b == nil || b.Id < 0 || seen[b.Id] {
 		return
 	}
@@ -123,11 +123,13 @@ func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool, growth
 		inputs[material] += amount
 	}
 	core.RegisterBuildingDef(core.BuildingDef{
-		Type:            core.BuildingTypeForCODID(b.Id),
+		Type:            buildingID(b.Id),
 		Name:            fmt.Sprintf("COD %d %s %s", b.Id, b.Kind, prod.Kind),
 		Width:           positiveOrDefault(b.Size.W, 1),
 		Height:          positiveOrDefault(b.Size.H, 1),
 		Production:      core.BuildingProduction{Radius: prod.Radius},
+		AtlasID:         b.Id,
+		RoadVariants:    importedRoadVariants(b),
 		CODID:           b.Id,
 		Kind:            string(b.Kind),
 		BuildSample:     string(b.BuildSample),
@@ -145,6 +147,23 @@ func registerCODBuildingType(b *buildingscod.Building, seen map[int]bool, growth
 		GrowthDuration:  growthDurations[b.Id],
 		DepositResource: originalOreDepositResource(prod),
 	})
+}
+
+func importedRoadVariants(b *buildingscod.Building) [4]core.BuildingID {
+	if b == nil || b.Kind != buildingscod.KindStreet {
+		return [4]core.BuildingID{}
+	}
+	digit := b.Id % 10
+	if digit < 1 || digit > 4 {
+		return [4]core.BuildingID{}
+	}
+	baseID := b.Id - digit + 1
+	return [4]core.BuildingID{
+		buildingID(baseID),
+		buildingID(baseID + 1),
+		buildingID(baseID + 2),
+		buildingID(baseID + 3),
+	}
 }
 
 func forestGrowthDurations(catalog *buildingscod.Buildings) map[int]float64 {
@@ -214,7 +233,7 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 		}
 	}
 	cfg.FarmCODID = farm.Id
-	cfg.FarmType = core.BuildingTypeForCODID(farm.Id)
+	cfg.FarmType = buildingID(farm.Id)
 	cfg.Resource = originalRawMaterialName(farm.HouseProduction.Rohstoff)
 	if cfg.Resource == "" {
 		cfg.Resource = originalWareName(farm.HouseProduction.Ware)
@@ -311,7 +330,7 @@ func catalogBuildingByID(catalog *buildingscod.Buildings, id int) *buildingscod.
 }
 
 func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Buildings) *game.GameState {
-	RegisterCODBuildingTypes(buildingCatalog)
+	RegisterCODBuildingIDs(buildingCatalog)
 	gameMap := newMapForIslands(parser.Islands5)
 	for _, island := range parser.Islands5 {
 		copyIslandTiles(gameMap, island, buildingCatalog)
@@ -457,7 +476,7 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 			}
 		}
 	}
-	buildingType := core.BuildingTypeForCODID(codBuilding.Id)
+	buildingType := buildingID(codBuilding.Id)
 	isRoad := codBuilding.Kind.IsRoad()
 	animationFrame := field.AnimationCount
 	animationMode := originalAnimationMode(codBuilding)
@@ -588,7 +607,7 @@ func importedVisualBlocksBuild(kind buildingscod.Kind) bool {
 	return kind.IsBuilding()
 }
 
-func originalCapacityProviderType(codBuilding *buildingscod.Building) (core.BuildingType, bool) {
+func originalCapacityProviderType(codBuilding *buildingscod.Building) (core.BuildingID, bool) {
 	switch {
 	case codBuilding.Kind == buildingscod.KindHeadquarters:
 		return core.Harbor, true

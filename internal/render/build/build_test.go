@@ -64,7 +64,7 @@ func TestBuildSceneEmitsBuildingItems(t *testing.T) {
 	for _, it := range scene.Items {
 		if it.Kind == render.ItemBuilding {
 			buildings++
-			if it.BuildingType != int(core.Farm) {
+			if it.BuildingID != string(core.Farm) {
 				continue
 			}
 			if it.Shadowed {
@@ -99,7 +99,7 @@ func TestBuildSceneInvalidateRebuildsIndex(t *testing.T) {
 
 func TestBuildingItemResolvesIndependentAnimationPhasesFromSharedClock(t *testing.T) {
 	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		core.House: {AnimationTime: 100},
 	})
 	visual := game.BuildingVisualComp{AtlasID: 501}
@@ -194,7 +194,7 @@ type itemSnapshot struct {
 	HasVisual    bool            `json:"hasVisual,omitempty"`
 	BuildingRot  int             `json:"buildingRot,omitempty"`
 	ViewRotation int             `json:"viewRotation,omitempty"`
-	BuildingType int             `json:"buildingType,omitempty"`
+	BuildingID   string          `json:"buildingType,omitempty"`
 	IsRoad       bool            `json:"isRoad,omitempty"`
 	IsTree       bool            `json:"isTree,omitempty"`
 	Shadowed     bool            `json:"shadowed,omitempty"`
@@ -225,7 +225,7 @@ func mustSceneSnapshotJSON(t *testing.T, scene *render.Scene) []byte {
 			HasVisual:    it.HasVisual,
 			BuildingRot:  it.BuildingRot,
 			ViewRotation: it.ViewRotation,
-			BuildingType: it.BuildingType,
+			BuildingID:   it.BuildingID,
 			IsRoad:       it.IsRoad,
 			IsTree:       it.IsTree,
 			Shadowed:     it.Shadowed,

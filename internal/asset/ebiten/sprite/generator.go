@@ -22,11 +22,11 @@ const (
 
 // SpriteAtlas holds all programmatically generated game sprites.
 type SpriteAtlas struct {
-	Tiles     map[string]*ebiten.Image               // "water", "grass", "sand"
-	Buildings map[core.BuildingType][4]*ebiten.Image // 4 rotations
+	Tiles     map[string]*ebiten.Image             // "water", "grass", "sand"
+	Buildings map[core.BuildingID][4]*ebiten.Image // 4 rotations
 	// FootprintY stores the Y offset in the image where the footprint diamond top starts.
 	// Used for correct anchoring when drawing.
-	FootprintY map[core.BuildingType]float64
+	FootprintY map[core.BuildingID]float64
 	Ship       [4]*ebiten.Image
 	Tree       [4]*ebiten.Image
 	TreeFootY  float64
@@ -38,8 +38,8 @@ type SpriteAtlas struct {
 func NewSpriteAtlas(animations *animation.Animations) *SpriteAtlas {
 	a := &SpriteAtlas{
 		Tiles:      make(map[string]*ebiten.Image),
-		Buildings:  make(map[core.BuildingType][4]*ebiten.Image),
-		FootprintY: make(map[core.BuildingType]float64),
+		Buildings:  make(map[core.BuildingID][4]*ebiten.Image),
+		FootprintY: make(map[core.BuildingID]float64),
 		Road:       make(map[string]*ebiten.Image),
 		Animations: animations,
 	}

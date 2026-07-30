@@ -186,7 +186,7 @@ func (b *SceneBuilder) buildingItem(entry buildingEntry, cam render.Camera, shad
 		HasVisual:       entry.hasVisual,
 		BuildingRot:     bc.Rotation,
 		ViewRotation:    cam.Rotation,
-		BuildingType:    int(bc.Type),
+		BuildingID:      string(bc.Type),
 		IsRoad:          entry.isRoad,
 		RoadConnections: entry.roadConnections,
 		IsTree:          bc.Type == core.Tree,

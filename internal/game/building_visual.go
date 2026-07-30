@@ -10,7 +10,7 @@ type BuildingVisualDef struct {
 	AtlasID int `json:"atlas_id"`
 }
 
-type BuildingVisualCatalog map[core.BuildingType]BuildingVisualDef
+type BuildingVisualCatalog map[core.BuildingID]BuildingVisualDef
 
 func DefaultBuildingVisualCatalog() BuildingVisualCatalog {
 	return BuildingVisualCatalog{
@@ -32,7 +32,7 @@ func (catalog BuildingVisualCatalog) ValidateAtlasIDs(hasAtlasID func(int) bool)
 		if hasAtlasID(def.AtlasID) {
 			continue
 		}
-		name := fmt.Sprintf("building type %d", btype)
+		name := fmt.Sprintf("building %q", btype)
 		if buildDef, ok := core.BuildingDefs[btype]; ok {
 			name = buildDef.Name
 		}
@@ -49,7 +49,7 @@ func (gs *GameState) SetBuildingVisualCatalog(catalog BuildingVisualCatalog) {
 	gs.BuildingVisuals = catalog
 }
 
-func (gs *GameState) AtlasBuildingIDForType(btype core.BuildingType) (int, bool) {
+func (gs *GameState) AtlasBuildingIDForType(btype core.BuildingID) (int, bool) {
 	catalog := gs.BuildingVisuals
 	if catalog == nil {
 		catalog = DefaultBuildingVisualCatalog()
@@ -58,8 +58,8 @@ func (gs *GameState) AtlasBuildingIDForType(btype core.BuildingType) (int, bool)
 	if ok {
 		return def.AtlasID, true
 	}
-	if codID, ok := core.CODIDForBuildingType(btype); ok {
-		return codID, true
+	if buildDef, ok := core.BuildingDefs[btype]; ok && buildDef.AtlasID > 0 {
+		return buildDef.AtlasID, true
 	}
 	return 0, false
 }
@@ -84,10 +84,10 @@ func DefaultFieldConfig() FieldConfig {
 
 func (gs *GameState) SetFieldConfig(config FieldConfig) {
 	base := gs.FieldConfig
-	if base.FarmType == 0 {
+	if base.FarmType == "" {
 		base = DefaultFieldConfig()
 	}
-	if config.FarmType == 0 {
+	if config.FarmType == "" {
 		config.FarmType = base.FarmType
 	}
 	if config.FarmCODID <= 0 {

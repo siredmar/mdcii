@@ -122,7 +122,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 		t.Fatalf("imported mill animation frame after 0.18s = %d, want 2", frame)
 	}
 
-	if generatedTrees := countBuildingType(state, core.Tree); generatedTrees != 0 {
+	if generatedTrees := countBuildingID(state, core.Tree); generatedTrees != 0 {
 		t.Fatalf("generated tree entities = %d, want 0", generatedTrees)
 	}
 	if !state.CanPlaceBuilding(core.Woodcutter, 3, 5) {
@@ -143,10 +143,10 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 		t.Fatalf("island capacity = %v providers = %d, want 100 and 2", islandRes.Capacity, islandRes.Providers)
 	}
 	warehouseID := entityForOriginalCODID(t, state, 2101)
-	assertImportedCODBuildingType(t, state, warehouseID, 2101)
+	assertImportedCODBuildingID(t, state, warehouseID, 2101)
 	assertImportedCapacityProvider(t, state, warehouseID, 1, true)
 	marketID := entityForOriginalCODID(t, state, 809)
-	assertImportedCODBuildingType(t, state, marketID, 809)
+	assertImportedCODBuildingID(t, state, marketID, 809)
 	assertImportedCapacityProvider(t, state, marketID, 1, false)
 	marketAnimation, ok := ecs.GetComponent[game.BuildingAnimationComp](state.World, marketID)
 	if !ok {
@@ -157,7 +157,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	}
 
 	producerID := entityForOriginalCODID(t, state, 501)
-	assertImportedCODBuildingType(t, state, producerID, 501)
+	assertImportedCODBuildingID(t, state, producerID, 501)
 	prod, ok := ecs.GetComponent[game.OriginalProductionComp](state.World, producerID)
 	if !ok {
 		t.Fatal("missing original production component")
@@ -363,8 +363,8 @@ func countVisualsForAtlasID(state *game.GameState, atlasID int) int {
 	return count
 }
 
-func TestRegisterCODBuildingTypesCreatesCoreTypePerCODID(t *testing.T) {
-	staleType := core.BuildingTypeForCODID(9999)
+func TestRegisterCODBuildingIDsCreatesCoreTypePerCODID(t *testing.T) {
+	staleType := buildingID(9999)
 	core.RegisterBuildingDef(core.BuildingDef{Type: staleType, CODID: 9999})
 	catalog := &buildingscod.Buildings{
 		BuildingsVector: []*buildingscod.Building{
@@ -373,7 +373,7 @@ func TestRegisterCODBuildingTypesCreatesCoreTypePerCODID(t *testing.T) {
 		},
 	}
 
-	RegisterCODBuildingTypes(catalog)
+	RegisterCODBuildingIDs(catalog)
 	if _, ok := core.BuildingDefs[staleType]; ok {
 		t.Fatal("registering a COD catalog retained a stale definition")
 	}
@@ -381,11 +381,11 @@ func TestRegisterCODBuildingTypesCreatesCoreTypePerCODID(t *testing.T) {
 		t.Fatal("registering a COD catalog removed bootstrap definitions")
 	}
 
-	grainType := core.BuildingTypeForCODID(1302)
+	grainType := buildingID(1302)
 	if got, ok := core.BuildingDefs[grainType]; !ok || got.Type != grainType || got.Width != 1 || got.Height != 1 {
 		t.Fatalf("grain COD building def = %+v ok=%v, want registered 1x1 COD type", got, ok)
 	}
-	vineyardType := core.BuildingTypeForCODID(1517)
+	vineyardType := buildingID(1517)
 	if got, ok := core.BuildingDefs[vineyardType]; !ok || got.Type != vineyardType || got.Width != 2 || got.Height != 2 || got.Production.Radius != 2 {
 		t.Fatalf("vineyard COD building def = %+v ok=%v, want registered 2x2 radius 2 COD type", got, ok)
 	}
@@ -584,7 +584,7 @@ func assertImportedCapacityProvider(t *testing.T, state *game.GameState, id ecs.
 	}
 }
 
-func countBuildingType(state *game.GameState, btype core.BuildingType) int {
+func countBuildingID(state *game.GameState, btype core.BuildingID) int {
 	count := 0
 	for _, id := range state.World.Query("game.BuildingComp") {
 		bc, ok := ecs.GetComponent[game.BuildingComp](state.World, id)
@@ -595,16 +595,16 @@ func countBuildingType(state *game.GameState, btype core.BuildingType) int {
 	return count
 }
 
-func assertImportedCODBuildingType(t *testing.T, state *game.GameState, id ecs.EntityID, codID int) {
+func assertImportedCODBuildingID(t *testing.T, state *game.GameState, id ecs.EntityID, codID int) {
 	t.Helper()
 	bc, ok := ecs.GetComponent[game.BuildingComp](state.World, id)
 	if !ok {
 		t.Fatalf("entity %d missing BuildingComp", id)
 	}
-	if want := core.BuildingTypeForCODID(codID); bc.Type != want {
-		t.Fatalf("entity %d building type = %d, want COD type %d for COD id %d", id, bc.Type, want, codID)
+	if want := buildingID(codID); bc.Type != want {
+		t.Fatalf("entity %d building ID = %q, want %q for COD id %d", id, bc.Type, want, codID)
 	}
-	if _, ok := core.BuildingDefs[core.BuildingTypeForCODID(codID)]; !ok {
+	if _, ok := core.BuildingDefs[buildingID(codID)]; !ok {
 		t.Fatalf("missing core BuildingDef for COD id %d", codID)
 	}
 }
@@ -848,7 +848,7 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 		},
 	}
 
-	RegisterCODBuildingTypes(catalog)
+	RegisterCODBuildingIDs(catalog)
 	cfg := FieldConfigFromCatalog(catalog)
 	// AnimationAmount 5 => MaxStage 4 (last frame index), so a ready field
 	// renders the final mature frame instead of wrapping to the bare frame 0.
@@ -861,8 +861,8 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 	if cfg.TreeMaxStage != 4 || cfg.TreeGrowthDuration != 225 {
 		t.Fatalf("tree growth config = stage %d duration %.2f, want stage 4 and 225s per frame", cfg.TreeMaxStage, cfg.TreeGrowthDuration)
 	}
-	if cfg.FarmType != core.BuildingTypeForCODID(3000) {
-		t.Fatalf("farm type = %d, want COD-backed type", cfg.FarmType)
+	if cfg.FarmType != buildingID(3000) {
+		t.Fatalf("farm ID = %q, want COD-backed ID", cfg.FarmType)
 	}
 	if got := core.BuildingDefs[cfg.FarmType].Production.Radius; got != 7 {
 		t.Fatalf("farm radius = %d, want cod radius 7", got)

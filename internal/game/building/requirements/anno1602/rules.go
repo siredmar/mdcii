@@ -31,20 +31,20 @@ func DefaultRules() requirements.RuleSet {
 	}
 }
 
-func Compile(definitions map[model.BuildingType]model.BuildingDef) (requirements.Catalog, error) {
+func Compile(definitions map[model.BuildingID]model.BuildingDef) (requirements.Catalog, error) {
 	return requirements.Compile(AllFacts(definitions), DefaultRules())
 }
 
 func producerSelectors() []requirements.Selector {
 	return []requirements.Selector{
 		{ProducesGoods: requirements.BoolTrue},
-		{BuildingTypes: []model.BuildingType{model.FisherHut, model.Woodcutter, model.Farm}},
+		{BuildingIDs: []model.BuildingID{model.FisherHut, model.Woodcutter, model.Farm}},
 	}
 }
 
 func marketAndHarborSelectors() []requirements.Selector {
 	return []requirements.Selector{
-		{BuildingTypes: []model.BuildingType{model.Harbor, model.Marketplace}},
+		{BuildingIDs: []model.BuildingID{model.Harbor, model.Marketplace}},
 		{BuildSamples: []string{string(buildingscod.BuildSampleWarehouse), string(buildingscod.BuildSampleMarket)}},
 		{ProductionKinds: []string{string(buildingscod.ProdtypMarket)}},
 	}

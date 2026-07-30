@@ -10,12 +10,12 @@ import (
 
 func TestCompileBuildsPoliciesFromFacts(t *testing.T) {
 	const (
-		providerType model.BuildingType = 91_001
-		targetType   model.BuildingType = 91_002
+		providerType model.BuildingID = "test:provider"
+		targetType   model.BuildingID = "test:target"
 	)
 	facts := []requirements.BuildingFacts{
-		{BuildingType: providerType, ProductionKind: "FireStation"},
-		{BuildingType: targetType, BuildingGroup: 1},
+		{BuildingID: providerType, ProductionKind: "FireStation"},
+		{BuildingID: targetType, BuildingGroup: 1},
 	}
 	rules := requirements.RuleSet{
 		Requirements: []requirements.RequirementRule{{
@@ -56,8 +56,8 @@ func TestCompileBuildsPoliciesFromFacts(t *testing.T) {
 }
 
 func TestCompileRejectsDuplicateRuleIDs(t *testing.T) {
-	facts := []requirements.BuildingFacts{{BuildingType: model.BuildingType(91_001)}}
-	selector := []requirements.Selector{{BuildingTypes: []model.BuildingType{facts[0].BuildingType}}}
+	facts := []requirements.BuildingFacts{{BuildingID: "test:building"}}
+	selector := []requirements.Selector{{BuildingIDs: []model.BuildingID{facts[0].BuildingID}}}
 	_, err := requirements.Compile(facts, requirements.RuleSet{
 		Requirements: []requirements.RequirementRule{{
 			ID:           "duplicate",

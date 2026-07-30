@@ -7,17 +7,47 @@ import (
 )
 
 func Default() Catalog {
-	return defaultCatalog(fallbackResidence(BuildingResidence))
+	return defaultCatalog(nil, nil)
 }
 
-func DefaultWithResidenceCODIDs(codIDs []int) (Catalog, error) {
-	if len(codIDs) == 0 {
-		return Catalog{}, fmt.Errorf("residence COD IDs are required")
+type PlacementResolver func(BuildingID, int) model.BuildingID
+
+func DefaultWithSource(resolve PlacementResolver, residenceAtlasIDs []int) (Catalog, error) {
+	if resolve == nil {
+		return Catalog{}, fmt.Errorf("building placement resolver is required")
 	}
-	return defaultCatalog(residence(BuildingResidence, codIDs[0], codIDs[1:]...)), nil
+	if len(residenceAtlasIDs) == 0 {
+		return Catalog{}, fmt.Errorf("residence atlas IDs are required")
+	}
+	return defaultCatalog(resolve, residenceAtlasIDs), nil
 }
 
-func defaultCatalog(residenceBuilding Building) Catalog {
+func defaultCatalog(resolve PlacementResolver, residenceAtlasIDs []int) Catalog {
+	original := func(id BuildingID, atlasID int, kind PlacementKind) Building {
+		placementID := model.BuildingID("catalog:" + string(id))
+		if resolve != nil {
+			placementID = resolve(id, atlasID)
+		}
+		return Building{
+			ID:        id,
+			Placement: PlacementRef{BuildingID: placementID, Kind: kind},
+			Graphic:   GraphicRef{AtlasID: atlasID},
+		}
+	}
+
+	residenceBuilding := fallbackResidence(BuildingResidence)
+	if len(residenceAtlasIDs) != 0 {
+		residenceBuilding = original(BuildingResidence, residenceAtlasIDs[0], PlacementBuilding)
+		for _, atlasID := range residenceAtlasIDs[1:] {
+			variant := original(BuildingResidence, atlasID, PlacementBuilding)
+			residenceBuilding.Variants = append(residenceBuilding.Variants, BuildingVariant{
+				Placement: variant.Placement,
+				Graphic:   variant.Graphic,
+			})
+		}
+	}
+	residenceBuilding.Progression = &ProgressionRef{Family: "residence", InitialTier: "barracks"}
+
 	public := Public{
 		Residence:     residenceBuilding,
 		Marketplace:   original(BuildingMarketplace, 809, PlacementBuilding),
@@ -155,32 +185,8 @@ func defaultCatalog(residenceBuilding Building) Catalog {
 func fallbackResidence(id BuildingID) Building {
 	building := Building{
 		ID:        id,
-		Placement: PlacementRef{BuildingType: model.House, Kind: PlacementBuilding},
+		Placement: PlacementRef{BuildingID: model.House, Kind: PlacementBuilding},
 		Graphic:   GraphicRef{AtlasID: 606},
-	}
-	building.Progression = &ProgressionRef{Family: "residence", InitialTier: "barracks"}
-	return building
-}
-
-func original(id BuildingID, codID int, kind PlacementKind) Building {
-	return Building{
-		ID: id,
-		Placement: PlacementRef{
-			BuildingType: model.BuildingTypeForCODID(codID),
-			Kind:         kind,
-		},
-		Graphic: GraphicRef{AtlasID: codID},
-	}
-}
-
-func residence(id BuildingID, primaryCODID int, variantCODIDs ...int) Building {
-	building := original(id, primaryCODID, PlacementBuilding)
-	for _, codID := range variantCODIDs {
-		variant := original(id, codID, PlacementBuilding)
-		building.Variants = append(building.Variants, BuildingVariant{
-			Placement: variant.Placement,
-			Graphic:   variant.Graphic,
-		})
 	}
 	building.Progression = &ProgressionRef{Family: "residence", InitialTier: "barracks"}
 	return building

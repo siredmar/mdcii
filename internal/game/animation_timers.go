@@ -25,14 +25,14 @@ type animationTimer struct {
 
 // ConfigureBuildingAnimationTimers deduplicates the timers referenced by the
 // building catalog and records which building type uses each timer.
-func (gs *GameState) ConfigureBuildingAnimationTimers(defs map[core.BuildingType]core.BuildingDef) {
+func (gs *GameState) ConfigureBuildingAnimationTimers(defs map[core.BuildingID]core.BuildingDef) {
 	existing := make(map[AnimationTimerID]animationTimer, len(gs.animationTimers))
 	for _, timer := range gs.animationTimers {
 		existing[timer.ID] = timer
 	}
 
-	gs.animationTimerByBuilding = make(map[core.BuildingType]AnimationTimerID)
-	gs.animationModeByBuilding = make(map[core.BuildingType]AnimationMode, len(defs))
+	gs.animationTimerByBuilding = make(map[core.BuildingID]AnimationTimerID)
+	gs.animationModeByBuilding = make(map[core.BuildingID]AnimationMode, len(defs))
 	ids := make(map[AnimationTimerID]struct{})
 	for buildingType, def := range defs {
 		mode := AnimationMode(def.AnimationMode)
@@ -74,7 +74,7 @@ func (gs *GameState) ConfigureBuildingAnimationTimers(defs map[core.BuildingType
 }
 
 // AnimationTimerForBuilding returns the global timer assigned to a building type.
-func (gs *GameState) AnimationTimerForBuilding(buildingType core.BuildingType) (AnimationTimerID, bool) {
+func (gs *GameState) AnimationTimerForBuilding(buildingType core.BuildingID) (AnimationTimerID, bool) {
 	id, ok := gs.animationTimerByBuilding[buildingType]
 	return id, ok
 }

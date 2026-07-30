@@ -28,18 +28,18 @@ type IslandInfo struct {
 
 // GameState is the central game state manager.
 type GameState struct {
-	World                *ecs.World
-	Map                  *mapgen.GameMap
-	Mode                 GameMode
-	SelectedBuildingType core.BuildingType
-	SelectedShip         ecs.EntityID
-	SelectedBuilding     ecs.EntityID
-	Rotation             int
-	BuildRotation        int
-	BuildingVisuals      BuildingVisualCatalog
-	FieldConfig          FieldConfig
-	Islands              map[int]*IslandInfo
-	IslandIDs            [][]int
+	World              *ecs.World
+	Map                *mapgen.GameMap
+	Mode               GameMode
+	SelectedBuildingID core.BuildingID
+	SelectedShip       ecs.EntityID
+	SelectedBuilding   ecs.EntityID
+	Rotation           int
+	BuildRotation      int
+	BuildingVisuals    BuildingVisualCatalog
+	FieldConfig        FieldConfig
+	Islands            map[int]*IslandInfo
+	IslandIDs          [][]int
 
 	// DebugInfiniteResources keeps every original producer supplied with its
 	// inputs and drains its output each tick, so production (and the bound
@@ -48,8 +48,8 @@ type GameState struct {
 	DebugInfiniteResources   bool
 	animationTimers          []animationTimer
 	animationTimerIndex      map[AnimationTimerID]int
-	animationTimerByBuilding map[core.BuildingType]AnimationTimerID
-	animationModeByBuilding  map[core.BuildingType]AnimationMode
+	animationTimerByBuilding map[core.BuildingID]AnimationTimerID
+	animationModeByBuilding  map[core.BuildingID]AnimationMode
 
 	// roadIndex maps island then tile to its road entity, giving O(1) scoped
 	// lookups for pathfinding. Maintained in PlaceRoad/DeleteRoad and rebuilt
@@ -82,7 +82,7 @@ type GameState struct {
 }
 
 type FieldConfig struct {
-	FarmType           core.BuildingType
+	FarmType           core.BuildingID
 	FarmCODID          int
 	WoodcutterCODID    int
 	FieldCODID         int

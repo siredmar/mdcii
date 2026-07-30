@@ -22,8 +22,8 @@ type GraphicRef struct {
 }
 
 type PlacementRef struct {
-	BuildingType model.BuildingType
-	Kind         PlacementKind
+	BuildingID model.BuildingID
+	Kind       PlacementKind
 }
 
 type MaterialCost struct {
@@ -154,7 +154,7 @@ func (c Catalog) Validate() error {
 				if variant.Graphic.AtlasID <= 0 {
 					return fmt.Errorf("building %q variant %d has invalid atlas id %d", building.ID, variantIndex, variant.Graphic.AtlasID)
 				}
-				if variant.Placement.BuildingType == 0 || variant.Placement.Kind == "" {
+				if variant.Placement.BuildingID == "" || variant.Placement.Kind == "" {
 					return fmt.Errorf("building %q variant %d has incomplete placement metadata", building.ID, variantIndex)
 				}
 			}
@@ -175,7 +175,7 @@ func (c Catalog) ValidateRegisteredBuildingDefs() error {
 	for _, category := range c.ordered {
 		for _, building := range category.Buildings {
 			for variantIndex, variant := range building.PlacementVariants() {
-				definition, ok := model.BuildingDefs[variant.Placement.BuildingType]
+				definition, ok := model.BuildingDefs[variant.Placement.BuildingID]
 				if !ok {
 					return fmt.Errorf("building %q variant %d has no registered model definition", building.ID, variantIndex)
 				}

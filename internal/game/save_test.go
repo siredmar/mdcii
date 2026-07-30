@@ -130,7 +130,7 @@ func TestSaveLoadPreservesProductionAnimationMode(t *testing.T) {
 
 func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		core.House: {AnimationTime: 130},
 	})
 	gs.AdvanceAnimationTimers(0.4)
@@ -177,6 +177,29 @@ func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 	}
 	if vis.AtlasID != 2001 || vis.AnimationFrame != 3 || vis.AnchorOffsetX != 1 || vis.AnchorOffsetY != 2 || vis.DrawOffsetY != -4 || !vis.HasAnchorOffset {
 		t.Fatalf("loaded visual = %+v, want saved animation state", *vis)
+	}
+}
+
+func TestSaveLoadPreservesNamespacedBuildingID(t *testing.T) {
+	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	want := core.NewBuildingID("test-source", 4201)
+	id := gs.World.Spawn(BuildingComp{Type: want, Width: 2, Height: 3, Built: true})
+
+	path := filepath.Join(t.TempDir(), "game.json")
+	if err := gs.SaveGame(path); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadGame(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	building, ok := ecs.GetComponent[BuildingComp](loaded.World, id)
+	if !ok {
+		t.Fatal("missing loaded building component")
+	}
+	if building.Type != want {
+		t.Fatalf("loaded building ID = %q, want %q", building.Type, want)
 	}
 }
 

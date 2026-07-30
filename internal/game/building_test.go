@@ -53,7 +53,7 @@ func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
 }
 
 func TestPlacedBuildingsCarryTypeCoverageRadius(t *testing.T) {
-	for _, btype := range []core.BuildingType{core.Woodcutter, core.House, core.FisherHut} {
+	for _, btype := range []core.BuildingID{core.Woodcutter, core.House, core.FisherHut} {
 		gs := NewGameState(testMap(20, 20, mapgen.TileGrass))
 		id := gs.PlaceBuilding(btype, 5, 5)
 		br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
@@ -194,7 +194,7 @@ func TestBuildingVisualCatalogValidatesAtlasIDs(t *testing.T) {
 
 func TestCuratedBuildingFootprintsMatchCODVisuals(t *testing.T) {
 	tests := []struct {
-		btype core.BuildingType
+		btype core.BuildingID
 		w     int
 		h     int
 	}{
@@ -213,7 +213,7 @@ func TestCuratedBuildingFootprintsMatchCODVisuals(t *testing.T) {
 }
 
 func TestAtlasBuildingAnchorOffsetsStayInsideRotatedFootprints(t *testing.T) {
-	for _, btype := range []core.BuildingType{core.Harbor, core.Marketplace, core.House, core.FisherHut, core.Woodcutter} {
+	for _, btype := range []core.BuildingID{core.Harbor, core.Marketplace, core.House, core.FisherHut, core.Woodcutter} {
 		def := core.BuildingDefs[btype]
 		for rot := 0; rot < 4; rot++ {
 			w, h := RotatedFootprint(def.Width, def.Height, rot)
@@ -386,7 +386,7 @@ func TestRebuildBuildingOccupancyIndexesDirectSpawnsWithStableOverlap(t *testing
 
 func TestUpdateOriginalProductionContinuousModeStartsIndependentPhase(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		core.House: {AnimationTime: 100},
 	})
 	gs.AdvanceAnimationTimers(0.2)
@@ -429,7 +429,7 @@ func TestUpdateOriginalProductionContinuousModeStartsIndependentPhase(t *testing
 
 func TestContinuousAnimationStopsAtIdleAndRestartsFromBeginning(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		core.House: {AnimationTime: 100},
 	})
 	id := gs.World.Spawn(
@@ -513,7 +513,7 @@ func TestUpdateOriginalProductionOnProduceStepsFramePerUnit(t *testing.T) {
 func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.DebugInfiniteResources = true
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		core.House: {AnimationTime: 90},
 	})
 
@@ -564,7 +564,7 @@ func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) 
 
 func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T) {
 	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingType]core.BuildingDef{
+	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
 		core.House: {AnimationTime: 90},
 	})
 	id := gs.World.Spawn(

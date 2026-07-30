@@ -6,6 +6,7 @@ import (
 
 	buildingscod "github.com/siredmar/mdcii-engine/internal/anno1602/cod/buildings"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
+	model "github.com/siredmar/mdcii-engine/internal/game/model"
 )
 
 const residenceBuildingGroup = 1
@@ -15,7 +16,9 @@ func BuildMenuCatalog(codCatalog *buildingscod.Buildings) (buildingcatalog.Catal
 	if len(codIDs) == 0 {
 		return buildingcatalog.Catalog{}, fmt.Errorf("haeuser.cod contains no residence with BGruppe %d", residenceBuildingGroup)
 	}
-	return buildingcatalog.DefaultWithResidenceCODIDs(codIDs)
+	return buildingcatalog.DefaultWithSource(func(_ buildingcatalog.BuildingID, atlasID int) model.BuildingID {
+		return buildingID(atlasID)
+	}, codIDs)
 }
 
 func residenceCODIDs(codCatalog *buildingscod.Buildings) []int {

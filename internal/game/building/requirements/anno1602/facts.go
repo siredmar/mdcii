@@ -9,7 +9,7 @@ import (
 
 func Facts(def model.BuildingDef) requirements.BuildingFacts {
 	return requirements.BuildingFacts{
-		BuildingType:   def.Type,
+		BuildingID:     def.Type,
 		CODID:          def.CODID,
 		Kind:           def.Kind,
 		BuildSample:    def.BuildSample,
@@ -21,8 +21,8 @@ func Facts(def model.BuildingDef) requirements.BuildingFacts {
 	}
 }
 
-func AllFacts(definitions map[model.BuildingType]model.BuildingDef) []requirements.BuildingFacts {
-	types := make([]model.BuildingType, 0, len(definitions))
+func AllFacts(definitions map[model.BuildingID]model.BuildingDef) []requirements.BuildingFacts {
+	types := make([]model.BuildingID, 0, len(definitions))
 	for buildingType := range definitions {
 		types = append(types, buildingType)
 	}

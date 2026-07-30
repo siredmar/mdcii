@@ -22,7 +22,7 @@
       "hasVisual": true,
       "buildingRot": 1,
       "viewRotation": 1,
-      "buildingType": 5
+      "buildingType": "builtin:farm"
     },
     {
       "kind": 0,
@@ -31,7 +31,7 @@
       "tileVX": 20,
       "tileVY": 20,
       "viewRotation": 1,
-      "buildingType": 6,
+      "buildingType": "builtin:road",
       "isRoad": true
     },
     {

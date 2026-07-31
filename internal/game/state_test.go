@@ -7,10 +7,10 @@ import (
 )
 
 func TestIslandWaresUsesOnlyWarehouseStock(t *testing.T) {
-	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(6, 6, mapgen.TileGrass))
 	gs.World.Spawn(
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 10},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces: "Iron",
 			Inputs:   map[string]float64{"IronOre": 1},
 			Interval: 2,
@@ -35,7 +35,7 @@ func TestIslandWaresUsesOnlyWarehouseStock(t *testing.T) {
 }
 
 func TestSetIslandWarehouseStockCopiesAndClampsSnapshot(t *testing.T) {
-	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(6, 6, mapgen.TileGrass))
 	gs.AddIslandCapacityProvider(1)
 	stock := WarehouseStock{"Food": 80, "Grain": 0, "": 3, "Wood": -1}
 	if !gs.SetIslandWarehouseStock(1, stock) {
@@ -63,7 +63,7 @@ func TestSetIslandWarehouseStockCopiesAndClampsSnapshot(t *testing.T) {
 
 func TestIslandIDAtTileBoundsAndWater(t *testing.T) {
 	// A 6x6 grass map is a single island; surround-free so every tile is land.
-	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(6, 6, mapgen.TileGrass))
 
 	id := gs.IslandIDAtTile(2, 2)
 	if id == 0 {
@@ -80,14 +80,14 @@ func TestIslandIDAtTileBoundsAndWater(t *testing.T) {
 
 func TestIslandIDAtTileWaterIsZero(t *testing.T) {
 	// Water map: no land, so no island ids.
-	gs := NewGameState(testMap(5, 5, mapgen.TileWater))
+	gs := newTestGameState(testMap(5, 5, mapgen.TileWater))
 	if got := gs.IslandIDAtTile(2, 2); got != 0 {
 		t.Fatalf("water tile island id = %d, want 0", got)
 	}
 }
 
 func TestIslandNameKnownAndUnknown(t *testing.T) {
-	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(6, 6, mapgen.TileGrass))
 	id := gs.IslandIDAtTile(3, 3)
 	if id == 0 {
 		t.Fatal("expected a detected island")

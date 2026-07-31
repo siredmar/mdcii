@@ -271,8 +271,7 @@ func buildingRenderAnchorTile(world *ecs.World, id ecs.EntityID, pos *game.Posit
 		if vis.HasAnchorOffset {
 			offX, offY = vis.AnchorOffsetX, vis.AnchorOffsetY
 		} else {
-			def := core.BuildingDefs[bc.Type]
-			offX, offY = layout.AnchorTileOffset(def.Width, def.Height, bc.Rotation)
+			offX, offY = layout.AnchorTileOffset(bc.Width, bc.Height, bc.Rotation)
 		}
 		anchorTileX += offX
 		anchorTileY += offY

@@ -11,7 +11,7 @@ import (
 func TestEnsureStartingShipCreatesOneNearCenterWater(t *testing.T) {
 	m := testMap(9, 9, mapgen.TileWater)
 	m.SetTile(4, 4, mapgen.TileGrass)
-	gs := NewGameState(m)
+	gs := newTestGameState(m)
 
 	id := gs.EnsureStartingShip()
 	if id == 0 {
@@ -42,7 +42,7 @@ func countShips(gs *GameState) int {
 }
 
 func TestShipHarborTransfersMirrorIslandResources(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	shipID := gs.World.Spawn(StorageComp{
 		Wares:    map[core.Ware]float64{core.Wood: 40},
 		Capacity: 100,
@@ -89,7 +89,7 @@ func TestShipHarborTransfersMirrorIslandResources(t *testing.T) {
 }
 
 func TestShipHarborTransfersUseIslandCapacityBeyondHarborMirror(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	shipID := gs.World.Spawn(StorageComp{
 		Wares:    map[core.Ware]float64{core.Wood: 80},
 		Capacity: 100,
@@ -144,7 +144,7 @@ func TestShipHarborTransfersUseIslandCapacityBeyondHarborMirror(t *testing.T) {
 }
 
 func TestShipUnloadRespectsIslandCapacity(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	shipID := gs.World.Spawn(StorageComp{
 		Wares:    map[core.Ware]float64{core.Wood: 10},
 		Capacity: 100,

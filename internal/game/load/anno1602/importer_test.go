@@ -12,6 +12,7 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	buildingdata "github.com/siredmar/mdcii-engine/internal/game/building"
 	buildinganimation "github.com/siredmar/mdcii-engine/internal/game/building/animation"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/testsupport"
@@ -49,8 +50,8 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 			166:  {Id: 166, Kind: buildingscod.KindGround, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			606:  {Id: 606, Kind: buildingscod.KindBuilding, PositionOffset: 20, AnimationTime: 130, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}},
 			700:  {Id: 700, Kind: buildingscod.KindForrest, PositionOffset: 20, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}},
-			809:  {Id: 809, Kind: buildingscod.KindBuilding, AnimationTime: -1, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypMarket}},
+			2101: {Id: 2101, Kind: buildingscod.KindHeadquarters, BuildSample: buildingscod.BuildSampleWarehouse, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypWarehouse, Radius: 16, Figuranz: 2}},
+			809:  {Id: 809, Kind: buildingscod.KindBuilding, AnimationTime: -1, AnimationAmount: 3, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypMarket, Figuranz: 1}},
 			501: {
 				Id: 501, Kind: buildingscod.KindBuilding, BuildSample: buildingscod.BuildSampleMill, AnimationTime: 90, AnimationAmount: 5, Size: buildingscod.BuildingSize{W: 1, H: 1},
 				HouseProduction: buildingscod.HouseProductionType{
@@ -99,7 +100,7 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if len(animated) != 2 {
 		t.Fatalf("animated imported visual count = %d, want mill and marketplace", len(animated))
 	}
-	millID := entityForOriginalCODID(t, state, 501)
+	millID := entityForOriginalVisualID(t, state, 501)
 	animatedVisual, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, millID)
 	if !ok || animatedVisual.AtlasID != 501 {
 		t.Fatalf("always-running visual = %+v found=%v, want mill atlas 501", animatedVisual, ok)
@@ -125,11 +126,11 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if generatedTrees := countBuildingID(state, core.Tree); generatedTrees != 0 {
 		t.Fatalf("generated tree entities = %d, want 0", generatedTrees)
 	}
-	if !state.CanPlaceBuilding(core.Woodcutter, 3, 5) {
-		t.Fatal("woodcutter should be placeable over non-blocking imported ground visuals")
+	if !state.CanPlaceBuilding(buildingID(501), 3, 5) {
+		t.Fatal("catalog building should be placeable over non-blocking imported ground visuals")
 	}
-	if state.CanPlaceBuilding(core.Woodcutter, 4, 4) {
-		t.Fatal("woodcutter should not be placeable over imported building visuals")
+	if state.CanPlaceBuilding(buildingID(501), 4, 4) {
+		t.Fatal("catalog building should not be placeable over imported building visuals")
 	}
 	resourceIDs := state.World.Query("game.IslandResourceComp")
 	if len(resourceIDs) != 1 {
@@ -142,10 +143,10 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 	if islandRes.Capacity != 100 || islandRes.Providers != 2 {
 		t.Fatalf("island capacity = %v providers = %d, want 100 and 2", islandRes.Capacity, islandRes.Providers)
 	}
-	warehouseID := entityForOriginalCODID(t, state, 2101)
+	warehouseID := entityForOriginalVisualID(t, state, 2101)
 	assertImportedCODBuildingID(t, state, warehouseID, 2101)
 	assertImportedCapacityProvider(t, state, warehouseID, 1, true)
-	marketID := entityForOriginalCODID(t, state, 809)
+	marketID := entityForOriginalVisualID(t, state, 809)
 	assertImportedCODBuildingID(t, state, marketID, 809)
 	assertImportedCapacityProvider(t, state, marketID, 1, false)
 	marketAnimation, ok := ecs.GetComponent[game.BuildingAnimationComp](state.World, marketID)
@@ -156,9 +157,9 @@ func TestGameStateFromParserImportsIslandTilesAndAtlasVisuals(t *testing.T) {
 		t.Fatalf("marketplace animation timer duration = %v found=%v, want 45 seconds", duration, ok)
 	}
 
-	producerID := entityForOriginalCODID(t, state, 501)
+	producerID := entityForOriginalVisualID(t, state, 501)
 	assertImportedCODBuildingID(t, state, producerID, 501)
-	prod, ok := ecs.GetComponent[game.OriginalProductionComp](state.World, producerID)
+	prod, ok := ecs.GetComponent[game.ProductionComp](state.World, producerID)
 	if !ok {
 		t.Fatal("missing original production component")
 	}
@@ -215,7 +216,7 @@ func TestGameStateFromParserAnimatesAmbientWaterVisuals(t *testing.T) {
 		{codID: seaID, timerID: 130},
 		{codID: riverID, timerID: 150},
 	} {
-		id := entityForOriginalCODID(t, state, test.codID)
+		id := entityForOriginalVisualID(t, state, test.codID)
 		visual, ok := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
 		if !ok {
 			t.Fatalf("ambient water COD %d missing visual", test.codID)
@@ -234,7 +235,7 @@ func TestGameStateFromParserAnimatesAmbientWaterVisuals(t *testing.T) {
 
 	state.AdvanceAnimationTimers(0.15)
 	for _, codID := range []int{seaID, riverID} {
-		id := entityForOriginalCODID(t, state, codID)
+		id := entityForOriginalVisualID(t, state, codID)
 		visual, _ := ecs.GetComponent[game.BuildingVisualComp](state.World, id)
 		animation, _ := ecs.GetComponent[game.BuildingAnimationComp](state.World, id)
 		timerTick, _ := state.AnimationTimerTick(animation.TimerID)
@@ -280,7 +281,7 @@ func TestDeletingImportedBuildingsRevealsNaturalTerrainWithoutRestoringTrees(t *
 		}
 	}
 	for _, atlasID := range []int{166, 170, 180} {
-		id := entityForOriginalCODID(t, state, atlasID)
+		id := entityForOriginalVisualID(t, state, atlasID)
 		if _, ok := ecs.GetComponent[game.NonBlockingComp](state.World, id); !ok {
 			t.Fatalf("natural visual %d should be non-blocking", atlasID)
 		}
@@ -291,12 +292,12 @@ func TestDeletingImportedBuildingsRevealsNaturalTerrainWithoutRestoringTrees(t *
 			t.Fatal("tree hidden by an imported building must not be retained")
 		}
 	}
-	if got := countVisualsForAtlasID(state, implicitGrassCODID); got != 2 {
+	if got := countVisualsForAtlasID(state, implicitGrassVisualID); got != 2 {
 		t.Fatalf("implicit grass visual count = %d, want 2 beneath empty/tree-covered footprint tiles", got)
 	}
 
 	for _, codID := range []int{606, 1075, 2401, 607} {
-		state.DeleteBuilding(entityForOriginalCODID(t, state, codID))
+		state.DeleteBuilding(entityForOriginalVisualID(t, state, codID))
 	}
 
 	for x, want := range []mapgen.TileType{mapgen.TileGrass, mapgen.TileGrass, mapgen.TileSand, mapgen.TileGrass, mapgen.TileGrass} {
@@ -305,7 +306,7 @@ func TestDeletingImportedBuildingsRevealsNaturalTerrainWithoutRestoringTrees(t *
 		}
 	}
 	for _, atlasID := range []int{166, 170, 180} {
-		if id := entityForOriginalCODID(t, state, atlasID); !state.World.Alive(id) {
+		if id := entityForOriginalVisualID(t, state, atlasID); !state.World.Alive(id) {
 			t.Fatalf("natural visual %d was removed with the building", atlasID)
 		}
 	}
@@ -335,9 +336,9 @@ func TestImplicitIslandGrassSurvivesRotatedBuildingDemolition(t *testing.T) {
 			}}
 
 			state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
-			id := entityForOriginalCODID(t, state, 606)
+			id := entityForOriginalVisualID(t, state, 606)
 			state.DeleteBuilding(id)
-			if got := countVisualsForAtlasID(state, implicitGrassCODID); got != 2 {
+			if got := countVisualsForAtlasID(state, implicitGrassVisualID); got != 2 {
 				t.Fatalf("implicit grass visual count after rotation %d demolition = %d, want 2", rot, got)
 			}
 
@@ -363,9 +364,7 @@ func countVisualsForAtlasID(state *game.GameState, atlasID int) int {
 	return count
 }
 
-func TestRegisterCODBuildingIDsCreatesCoreTypePerCODID(t *testing.T) {
-	staleType := buildingID(9999)
-	core.RegisterBuildingDef(core.BuildingDef{Type: staleType, CODID: 9999})
+func TestGameDataCatalogCreatesNeutralDefinitionPerVisualID(t *testing.T) {
 	catalog := &buildingscod.Buildings{
 		BuildingsVector: []*buildingscod.Building{
 			{Id: 1302, Kind: buildingscod.KindForrest, Size: buildingscod.BuildingSize{W: 1, H: 1}, HouseProduction: buildingscod.HouseProductionType{Kind: buildingscod.ProdtypRawMaterial, Ware: buildingscod.WareGrain}},
@@ -373,21 +372,18 @@ func TestRegisterCODBuildingIDsCreatesCoreTypePerCODID(t *testing.T) {
 		},
 	}
 
-	RegisterCODBuildingIDs(catalog)
-	if _, ok := core.BuildingDefs[staleType]; ok {
-		t.Fatal("registering a COD catalog retained a stale definition")
-	}
-	if _, ok := core.BuildingDefs[core.Harbor]; !ok {
-		t.Fatal("registering a COD catalog removed bootstrap definitions")
+	gameData, err := GameDataCatalogFromDecoded(catalog)
+	if err != nil {
+		t.Fatal(err)
 	}
 
 	grainType := buildingID(1302)
-	if got, ok := core.BuildingDefs[grainType]; !ok || got.Type != grainType || got.Width != 1 || got.Height != 1 {
-		t.Fatalf("grain COD building def = %+v ok=%v, want registered 1x1 COD type", got, ok)
+	if got, ok := gameData.Definition(grainType); !ok || got.ID != grainType || got.Width != 1 || got.Height != 1 {
+		t.Fatalf("grain building definition = %+v ok=%v, want neutral 1x1 type", got, ok)
 	}
 	vineyardType := buildingID(1517)
-	if got, ok := core.BuildingDefs[vineyardType]; !ok || got.Type != vineyardType || got.Width != 2 || got.Height != 2 || got.Production.Radius != 2 {
-		t.Fatalf("vineyard COD building def = %+v ok=%v, want registered 2x2 radius 2 COD type", got, ok)
+	if got, ok := gameData.Definition(vineyardType); !ok || got.ID != vineyardType || got.Width != 2 || got.Height != 2 || got.Production.Radius != 2 {
+		t.Fatalf("vineyard building definition = %+v ok=%v, want neutral 2x2 radius 2 type", got, ok)
 	}
 }
 
@@ -410,7 +406,7 @@ func TestImportedCapacityProviderServesIslandResourcesAfterSaveLoad(t *testing.T
 		},
 	}
 	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
-	warehouseID := entityForOriginalCODID(t, state, 2101)
+	warehouseID := entityForOriginalVisualID(t, state, 2101)
 	shipID := state.World.Spawn(game.StorageComp{
 		Wares:    map[core.Ware]float64{core.Wood: 10},
 		Capacity: 50,
@@ -420,7 +416,11 @@ func TestImportedCapacityProviderServesIslandResourcesAfterSaveLoad(t *testing.T
 	if err := state.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := game.LoadGame(path)
+	store := buildingdata.NewStore(filepath.Join(t.TempDir(), "catalogs"))
+	if err := store.Save(state.Buildings); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := game.LoadGameWithCatalogs(path, store, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -604,8 +604,8 @@ func assertImportedCODBuildingID(t *testing.T, state *game.GameState, id ecs.Ent
 	if want := buildingID(codID); bc.Type != want {
 		t.Fatalf("entity %d building ID = %q, want %q for COD id %d", id, bc.Type, want, codID)
 	}
-	if _, ok := core.BuildingDefs[buildingID(codID)]; !ok {
-		t.Fatalf("missing core BuildingDef for COD id %d", codID)
+	if _, ok := state.BuildingDefinition(buildingID(codID)); !ok {
+		t.Fatalf("missing neutral building definition for imported id %d", codID)
 	}
 }
 
@@ -621,11 +621,11 @@ func visualForAtlasID(t *testing.T, state *game.GameState, atlasID int) *game.Bu
 	return nil
 }
 
-func entityForOriginalCODID(t *testing.T, state *game.GameState, codID int) ecs.EntityID {
+func entityForOriginalVisualID(t *testing.T, state *game.GameState, codID int) ecs.EntityID {
 	t.Helper()
-	for _, id := range state.World.Query("game.OriginalBuildingComp") {
-		orig, ok := ecs.GetComponent[game.OriginalBuildingComp](state.World, id)
-		if ok && orig.CODID == codID {
+	for _, id := range state.World.Query("game.BuildingBehaviorComp") {
+		orig, ok := ecs.GetComponent[game.BuildingBehaviorComp](state.World, id)
+		if ok && orig.VisualID == codID {
 			return id
 		}
 	}
@@ -797,9 +797,6 @@ func TestOriginalAnimationModeLoopsAmbientWaterKinds(t *testing.T) {
 }
 
 func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
-	oldFarm := core.BuildingDefs[core.Farm]
-	defer func() { core.BuildingDefs[core.Farm] = oldFarm }()
-
 	catalog := &buildingscod.Buildings{
 		BuildingsVector: []*buildingscod.Building{
 			{
@@ -848,11 +845,10 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 		},
 	}
 
-	RegisterCODBuildingIDs(catalog)
 	cfg := FieldConfigFromCatalog(catalog)
 	// AnimationAmount 5 => MaxStage 4 (last frame index), so a ready field
 	// renders the final mature frame instead of wrapping to the bare frame 0.
-	if cfg.FarmCODID != 3000 || cfg.FieldCODID != 3100 || cfg.Resource != "TobaccoPlant" || cfg.MaxStage != 4 {
+	if cfg.FarmVisualID != 3000 || cfg.FieldVisualID != 3100 || cfg.Resource != "TobaccoPlant" || cfg.MaxStage != 4 {
 		t.Fatalf("field config = %+v, want plantation/raw growth ids, resource, max stage from cod", cfg)
 	}
 	if cfg.GrowthDuration != 5 {
@@ -864,7 +860,15 @@ func TestFieldConfigFromCatalogUsesPlantationAndRawGrowthData(t *testing.T) {
 	if cfg.FarmType != buildingID(3000) {
 		t.Fatalf("farm ID = %q, want COD-backed ID", cfg.FarmType)
 	}
-	if got := core.BuildingDefs[cfg.FarmType].Production.Radius; got != 7 {
+	gameData, err := GameDataCatalogFromDecoded(catalog)
+	if err != nil {
+		t.Fatal(err)
+	}
+	definition, ok := gameData.Definition(cfg.FarmType)
+	if !ok {
+		t.Fatalf("missing farm definition %q", cfg.FarmType)
+	}
+	if got := definition.Production.Radius; got != 7 {
 		t.Fatalf("farm radius = %d, want cod radius 7", got)
 	}
 }
@@ -957,11 +961,11 @@ func TestImportedBuildingsCarryOwnCoverageRadius(t *testing.T) {
 
 	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
 
-	house6 := entityForOriginalCODID(t, state, 605)
+	house6 := entityForOriginalVisualID(t, state, 605)
 	if br, ok := ecs.GetComponent[game.BuildRangeComp](state.World, house6); !ok || br.Range != 6 {
 		t.Fatalf("cod 605 build range = %+v ok=%v, want range 6", br, ok)
 	}
-	house12 := entityForOriginalCODID(t, state, 617)
+	house12 := entityForOriginalVisualID(t, state, 617)
 	br, ok := ecs.GetComponent[game.BuildRangeComp](state.World, house12)
 	if !ok || br.Range != 12 {
 		t.Fatalf("cod 617 build range = %+v ok=%v, want range 12", br, ok)
@@ -970,7 +974,7 @@ func TestImportedBuildingsCarryOwnCoverageRadius(t *testing.T) {
 		t.Fatalf("cod 617 build range center = %d,%d, want 1,0", br.CenterX, br.CenterY)
 	}
 	// A radius-0 building must not carry a BuildRangeComp (its coverage is 0).
-	decorative := entityForOriginalCODID(t, state, 901)
+	decorative := entityForOriginalVisualID(t, state, 901)
 	if _, ok := ecs.GetComponent[game.BuildRangeComp](state.World, decorative); ok {
 		t.Fatal("radius-0 imported building should not carry a BuildRangeComp")
 	}
@@ -1026,8 +1030,8 @@ func TestImportedStreetsBehaveAsRoads(t *testing.T) {
 
 	// The producer (world (1,1)) and the warehouse hub (world (5,1)) must both
 	// be road-connected, and a path must exist between them over the streets.
-	producerID := entityForOriginalCODID(t, state, 501)
-	hubID := entityForOriginalCODID(t, state, 2101)
+	producerID := entityForOriginalVisualID(t, state, 501)
+	hubID := entityForOriginalVisualID(t, state, 2101)
 	if !state.IsBuildingRoadConnected(producerID) {
 		t.Fatal("imported producer should be road-connected via adjacent street")
 	}
@@ -1066,8 +1070,8 @@ func TestGameStateFromParserImportsMineDepositStock(t *testing.T) {
 	}
 
 	state := GameStateFromParser(&gam.GamParser{Islands5: []*chunks.Island5{island}}, catalog)
-	mineID := entityForOriginalCODID(t, state, 2401)
-	prod, ok := ecs.GetComponent[game.OriginalProductionComp](state.World, mineID)
+	mineID := entityForOriginalVisualID(t, state, 2401)
+	prod, ok := ecs.GetComponent[game.ProductionComp](state.World, mineID)
 	if !ok {
 		t.Fatal("missing mine production")
 	}
@@ -1075,8 +1079,8 @@ func TestGameStateFromParserImportsMineDepositStock(t *testing.T) {
 		t.Fatalf("mine deposit = %s %.0f, want IronOre 10", prod.DepositResource, prod.DepositRemaining)
 	}
 
-	state.UpdateOriginalProduction(40)
-	prod, ok = ecs.GetComponent[game.OriginalProductionComp](state.World, mineID)
+	state.UpdateCatalogProduction(40)
+	prod, ok = ecs.GetComponent[game.ProductionComp](state.World, mineID)
 	if !ok {
 		t.Fatal("missing mine production after tick")
 	}
@@ -1132,8 +1136,8 @@ func TestInstalledGame01NormalBuildingFootprintsAreLand(t *testing.T) {
 		codID, rotation, x, y int
 	}
 	water := make([]sample, 0)
-	for _, id := range state.World.Query("game.PositionComp", "game.BuildingComp", "game.OriginalBuildingComp") {
-		orig, _ := ecs.GetComponent[game.OriginalBuildingComp](state.World, id)
+	for _, id := range state.World.Query("game.PositionComp", "game.BuildingComp", "game.BuildingBehaviorComp") {
+		orig, _ := ecs.GetComponent[game.BuildingBehaviorComp](state.World, id)
 		if orig.Kind != buildingscod.KindBuilding.String() {
 			continue
 		}
@@ -1143,7 +1147,7 @@ func TestInstalledGame01NormalBuildingFootprintsAreLand(t *testing.T) {
 			for dx := 0; dx < building.Width; dx++ {
 				x, y := pos.X+dx, pos.Y+dy
 				if state.Map.GetTile(x, y) == mapgen.TileWater {
-					water = append(water, sample{codID: orig.CODID, rotation: building.Rotation, x: x, y: y})
+					water = append(water, sample{codID: orig.VisualID, rotation: building.Rotation, x: x, y: y})
 				}
 			}
 		}

@@ -1,7 +1,7 @@
 package anno1602
 
 import (
-	buildingscod "github.com/siredmar/mdcii-engine/internal/anno1602/cod/buildings"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	"github.com/siredmar/mdcii-engine/internal/game/building/requirements"
 	"github.com/siredmar/mdcii-engine/internal/game/building/requirements/condition"
 	model "github.com/siredmar/mdcii-engine/internal/game/model"
@@ -31,8 +31,27 @@ func DefaultRules() requirements.RuleSet {
 	}
 }
 
-func Compile(definitions map[model.BuildingID]model.BuildingDef) (requirements.Catalog, error) {
-	return requirements.Compile(AllFacts(definitions), DefaultRules())
+func Compile(catalog *building.Catalog) (requirements.Catalog, error) {
+	facts := AllFacts(catalog)
+	rules := DefaultRules()
+	producersPresent := selectorsMatchAny(producerSelectors(), facts)
+	providersPresent := selectorsMatchAny(marketAndHarborSelectors(), facts)
+	if !producersPresent {
+		rules.Requirements = nil
+	}
+	if !producersPresent || !providersPresent {
+		rules.Providers = nil
+	}
+	return requirements.Compile(facts, rules)
+}
+
+func selectorsMatchAny(selectors []requirements.Selector, facts []requirements.BuildingFacts) bool {
+	for _, fact := range facts {
+		if requirements.MatchesAny(selectors, fact) {
+			return true
+		}
+	}
+	return false
 }
 
 func producerSelectors() []requirements.Selector {
@@ -45,7 +64,6 @@ func producerSelectors() []requirements.Selector {
 func marketAndHarborSelectors() []requirements.Selector {
 	return []requirements.Selector{
 		{BuildingIDs: []model.BuildingID{model.Harbor, model.Marketplace}},
-		{BuildSamples: []string{string(buildingscod.BuildSampleWarehouse), string(buildingscod.BuildSampleMarket)}},
-		{ProductionKinds: []string{string(buildingscod.ProdtypMarket)}},
+		{ProductionKinds: []string{string(building.ProductionMarket)}},
 	}
 }

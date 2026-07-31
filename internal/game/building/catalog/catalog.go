@@ -3,6 +3,7 @@ package catalog
 import (
 	"fmt"
 
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	model "github.com/siredmar/mdcii-engine/internal/game/model"
 )
 
@@ -171,11 +172,14 @@ func (c Catalog) Validate() error {
 	return nil
 }
 
-func (c Catalog) ValidateRegisteredBuildingDefs() error {
+func (c Catalog) ValidateBuildingDefinitions(definitions *building.Catalog) error {
+	if definitions == nil {
+		return fmt.Errorf("game-data building catalog is required")
+	}
 	for _, category := range c.ordered {
 		for _, building := range category.Buildings {
 			for variantIndex, variant := range building.PlacementVariants() {
-				definition, ok := model.BuildingDefs[variant.Placement.BuildingID]
+				definition, ok := definitions.Definition(variant.Placement.BuildingID)
 				if !ok {
 					return fmt.Errorf("building %q variant %d has no registered model definition", building.ID, variantIndex)
 				}

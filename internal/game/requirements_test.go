@@ -12,7 +12,7 @@ import (
 )
 
 func TestGoodsTransportRequirementsFollowRoadEvents(t *testing.T) {
-	gs := NewGameState(testMap(24, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(24, 12, mapgen.TileGrass))
 	market := gs.PlaceBuildingRotated(core.Marketplace, 1, 2, 0)
 	producer := spawnRequirementProducer(gs, 8, 4)
 
@@ -32,7 +32,7 @@ func TestGoodsTransportRequirementsFollowRoadEvents(t *testing.T) {
 }
 
 func TestGoodsTransportRegistersEveryReachableHub(t *testing.T) {
-	gs := NewGameState(testMap(30, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(30, 12, mapgen.TileGrass))
 	market := gs.PlaceBuildingRotated(core.Marketplace, 1, 2, 0)
 	harbor := gs.PlaceBuildingRotated(core.Harbor, 16, 2, 0)
 	producer := spawnRequirementProducer(gs, 10, 4)
@@ -55,7 +55,7 @@ func TestRequirementRoadMayLeaveAndReenterProviderRange(t *testing.T) {
 		fireStationType core.BuildingID = "test:fire-station"
 		targetType      core.BuildingID = "test:target"
 	)
-	gs := NewGameState(testMap(16, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(16, 12, mapgen.TileGrass))
 	gs.ConfigureBuildingRequirements(testRequirementCatalog(t,
 		fireStationType, targetType, requirements.ServiceFireProtection,
 		requirements.ReachabilityRangeAndRoad))
@@ -90,7 +90,7 @@ func TestRangeOnlyRequirementTracksOverlappingProviders(t *testing.T) {
 		churchType    core.BuildingID = "test:church"
 		residenceType core.BuildingID = "test:residence"
 	)
-	gs := NewGameState(testMap(16, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(16, 12, mapgen.TileGrass))
 	gs.ConfigureBuildingRequirements(testRequirementCatalog(t,
 		churchType, residenceType, requirements.ServiceWorship,
 		requirements.ReachabilityRange))
@@ -108,7 +108,7 @@ func TestRangeOnlyRequirementTracksOverlappingProviders(t *testing.T) {
 }
 
 func TestNativeLoadRebuildsGoodsTransportRegistrations(t *testing.T) {
-	gs := NewGameState(testMap(24, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(24, 12, mapgen.TileGrass))
 	gs.PlaceBuildingRotated(core.Marketplace, 1, 2, 0)
 	producer := spawnRequirementProducer(gs, 8, 4)
 	for x := 1; x <= 8; x++ {
@@ -120,7 +120,7 @@ func TestNativeLoadRebuildsGoodsTransportRegistrations(t *testing.T) {
 	if err := gs.SaveGame(filename); err != nil {
 		t.Fatalf("save: %v", err)
 	}
-	loaded, err := LoadGame(filename)
+	loaded, err := loadTestGame(filename)
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
@@ -176,8 +176,8 @@ func spawnRequirementProducer(gs *GameState, x, y int) ecs.EntityID {
 		PositionComp{X: x, Y: y},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: gs.IslandIDAtTile(x, y)},
-		OriginalBuildingComp{Produces: "Wood"},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		BuildingBehaviorComp{Produces: "Wood"},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
 	)
 	gs.indexBuildingOccupancy(id)

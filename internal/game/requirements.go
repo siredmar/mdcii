@@ -12,10 +12,10 @@ import (
 
 var _ requirements.Resolver = (*GameState)(nil)
 
-// ConfigureDefaultBuildingRequirements compiles the Anno rules against the
-// currently registered haeuser building definitions.
+// ConfigureDefaultBuildingRequirements compiles the default rules against the
+// state's immutable game-data catalog.
 func (gs *GameState) ConfigureDefaultBuildingRequirements() error {
-	catalog, err := annorequirements.Compile(core.BuildingDefs)
+	catalog, err := annorequirements.Compile(gs.Buildings)
 	if err != nil {
 		return fmt.Errorf("compile building requirements: %w", err)
 	}
@@ -316,19 +316,19 @@ func (gs *GameState) requirementFacts(id ecs.EntityID) requirements.BuildingFact
 	facts := requirements.BuildingFacts{}
 	if building, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
 		facts.BuildingID = building.Type
-		if def, exists := core.BuildingDefs[building.Type]; exists {
+		if def, exists := gs.BuildingDefinition(building.Type); exists {
 			facts = annorequirements.Facts(def)
 		}
 	}
-	if original, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok {
-		facts.CODID = original.CODID
+	if original, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); ok {
+		facts.VisualID = original.VisualID
 		facts.Kind = original.Kind
-		facts.BuildSample = original.BuildSample
+		facts.Archetype = original.Archetype
 		facts.ProductionKind = original.ProductionKind
 		facts.BuildingGroup = original.BuildingGroup
 		facts.Produces = original.Produces
 	}
-	if production, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id); ok {
+	if production, ok := ecs.GetComponent[ProductionComp](gs.World, id); ok {
 		facts.Produces = production.Produces
 		facts.HasInputs = len(production.Inputs) != 0
 		if production.Radius > 0 {

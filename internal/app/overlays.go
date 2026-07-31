@@ -161,7 +161,7 @@ func (a *App) appendDebugOverlay(overlay *render.Overlay) {
 		a.appendOverlayText(overlay, fmt.Sprintf("selected tile: %d,%d", a.debugSelectedTileX, a.debugSelectedTileY), x, y)
 		y += 14
 		if id, ok := a.state.GetBuildingAtTile(a.debugSelectedTileX, a.debugSelectedTileY); ok {
-			a.appendOverlayText(overlay, a.debugCODLine(id), x, y)
+			a.appendOverlayText(overlay, a.debugVisualLine(id), x, y)
 			y += 14
 		}
 	}
@@ -224,8 +224,8 @@ func (a *App) appendSelectedBuildingOverlay(overlay *render.Overlay, camera rend
 	})
 	a.appendOverlayText(overlay, "Building:", x, y)
 	y += 16
-	if original, ok := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, a.state.SelectedBuilding); ok {
-		a.appendOverlayText(overlay, fmt.Sprintf("COD %d %s", original.CODID, original.BuildSample), x, y)
+	if behavior, ok := ecs.GetComponent[game.BuildingBehaviorComp](a.state.World, a.state.SelectedBuilding); ok {
+		a.appendOverlayText(overlay, fmt.Sprintf("Visual %d %s", behavior.VisualID, behavior.Archetype), x, y)
 		y += 14
 	}
 	if state, ok := ecs.GetComponent[game.BuildingRequirementsComp](a.state.World, a.state.SelectedBuilding); ok {
@@ -246,7 +246,7 @@ func (a *App) appendSelectedBuildingOverlay(overlay *render.Overlay, camera rend
 		a.appendOverlayText(overlay, fmt.Sprintf("Coverage radius: %.0f", radius), x, y)
 		y += 14
 	}
-	if production, ok := ecs.GetComponent[game.OriginalProductionComp](a.state.World, a.state.SelectedBuilding); ok {
+	if production, ok := ecs.GetComponent[game.ProductionComp](a.state.World, a.state.SelectedBuilding); ok {
 		status := "idle"
 		if production.Active {
 			status = "producing"
@@ -297,11 +297,11 @@ func (a *App) appendBuildingWareSection(overlay *render.Overlay, header string, 
 	return y
 }
 
-func (a *App) debugCODLine(id ecs.EntityID) string {
-	if original, ok := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, id); ok {
-		return fmt.Sprintf("COD-ID: %d", original.CODID)
+func (a *App) debugVisualLine(id ecs.EntityID) string {
+	if behavior, ok := ecs.GetComponent[game.BuildingBehaviorComp](a.state.World, id); ok {
+		return fmt.Sprintf("Visual-ID: %d", behavior.VisualID)
 	}
-	return "COD-ID: -"
+	return "Visual-ID: -"
 }
 
 func (a *App) debugProducerLine(id ecs.EntityID) string {
@@ -342,7 +342,7 @@ func (a *App) debugRawGrowthLines(id ecs.EntityID) []string {
 	position, _ := ecs.GetComponent[game.PositionComp](a.state.World, id)
 	visual, _ := ecs.GetComponent[game.BuildingVisualComp](a.state.World, id)
 	kind, resource := "growth", "unknown"
-	if original, ok := ecs.GetComponent[game.OriginalBuildingComp](a.state.World, id); ok {
+	if original, ok := ecs.GetComponent[game.BuildingBehaviorComp](a.state.World, id); ok {
 		if original.Kind != "" {
 			kind = original.Kind
 		}
@@ -418,7 +418,7 @@ func (a *App) appendOverlayText(overlay *render.Overlay, text string, x, y float
 	})
 }
 
-func productionProgressPercent(production *game.OriginalProductionComp) float64 {
+func productionProgressPercent(production *game.ProductionComp) float64 {
 	if production.Interval <= 0 {
 		return 0
 	}

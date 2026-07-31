@@ -7,6 +7,7 @@ import (
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
@@ -21,7 +22,7 @@ func (gs *GameState) UpdateProduction(dt float64) {
 	for _, id := range ecs.Query1Unsorted[ProducerComp](gs.World) {
 		gs.UpdateLegacyProducer(id, dt)
 	}
-	gs.UpdateOriginalProduction(dt)
+	gs.UpdateCatalogProduction(dt)
 }
 
 // UpdateLegacyProducer advances one legacy ProducerComp entity.
@@ -41,19 +42,19 @@ func (gs *GameState) UpdateLegacyProducer(id ecs.EntityID, dt float64) {
 	ecs.SetComponent(gs.World, id, *producer)
 }
 
-// UpdateOriginalProduction advances decoded haeuser.cod producers.
-func (gs *GameState) UpdateOriginalProduction(dt float64) {
-	for _, id := range ecs.Query2Unsorted[OriginalProductionComp, BuildingResourceComp](gs.World) {
-		gs.UpdateOriginalProducer(id, dt)
+// UpdateCatalogProduction advances catalog-defined producers.
+func (gs *GameState) UpdateCatalogProduction(dt float64) {
+	for _, id := range ecs.Query2Unsorted[ProductionComp, BuildingResourceComp](gs.World) {
+		gs.UpdateCatalogProducer(id, dt)
 	}
 }
 
-// UpdateOriginalProducer advances one decoded haeuser.cod producer entity.
-func (gs *GameState) UpdateOriginalProducer(id ecs.EntityID, dt float64) {
+// UpdateCatalogProducer advances one catalog-defined producer entity.
+func (gs *GameState) UpdateCatalogProducer(id ecs.EntityID, dt float64) {
 	if gs.IsFieldBackedProducer(id) {
 		return
 	}
-	production, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	production, ok := ecs.GetComponent[ProductionComp](gs.World, id)
 	if !ok {
 		return
 	}
@@ -61,22 +62,22 @@ func (gs *GameState) UpdateOriginalProducer(id ecs.EntityID, dt float64) {
 	if !ok {
 		return
 	}
-	islandResources, islandResourcesID, _ := gs.originalProductionIslandResources(id)
+	islandResources, islandResourcesID, _ := gs.productionIslandResources(id)
 
 	// Inputs are delivered into resources.Inbox and output collected from
 	// resources.Outbox by carts. Only in debug mode do we let island stock cover
 	// inputs directly, so production never hard-stalls before transport is wired.
 	fallback := gs.DebugInfiniteResources
 	if fallback {
-		debugReplenishOriginalProduction(production, resources, true)
+		debugReplenishProduction(production, resources, true)
 	}
 
 	canProduce := originalCanProduce(production, resources, islandResources, fallback)
 	production.Active = canProduce
-	gs.setOriginalProductionAnimation(id, production, canProduce)
+	gs.setProductionAnimation(id, production, canProduce)
 	if !canProduce || production.Interval <= 0 {
 		production.Elapsed = 0
-		gs.syncOriginalProductionAnimationFrame(id, production, resources)
+		gs.syncProductionAnimationFrame(id, production, resources)
 		ecs.SetComponent(gs.World, id, *production)
 		ecs.SetComponent(gs.World, id, *resources)
 		if islandResources != nil && islandResourcesID != 0 {
@@ -88,14 +89,14 @@ func (gs *GameState) UpdateOriginalProducer(id ecs.EntityID, dt float64) {
 	production.Elapsed += dt
 	for production.Elapsed >= production.Interval {
 		if fallback {
-			debugReplenishOriginalProduction(production, resources, true)
+			debugReplenishProduction(production, resources, true)
 		}
 		if !originalCanProduce(production, resources, islandResources, fallback) {
 			break
 		}
 		production.Elapsed -= production.Interval
-		consumeOriginalInputs(production, resources, islandResources, fallback)
-		consumeOriginalDeposit(production)
+		consumeProductionInputs(production, resources, islandResources, fallback)
+		consumeProductionDeposit(production)
 		if resources.Outbox == nil {
 			resources.Outbox = make(map[string]float64)
 		}
@@ -104,18 +105,18 @@ func (gs *GameState) UpdateOriginalProducer(id ecs.EntityID, dt float64) {
 			resources.Outbox[production.Produces] = resources.Capacity
 		}
 		if production.AnimationMode == AnimationByResourceStock {
-			gs.syncOriginalProductionAnimationFrame(id, production, resources)
+			gs.syncProductionAnimationFrame(id, production, resources)
 		}
 	}
 	if fallback {
-		debugReplenishOriginalProduction(production, resources, false)
+		debugReplenishProduction(production, resources, false)
 	}
 	production.Active = originalCanProduce(production, resources, islandResources, fallback)
 	if !production.Active {
 		production.Elapsed = 0
 	}
-	gs.setOriginalProductionAnimation(id, production, production.Active)
-	gs.syncOriginalProductionAnimationFrame(id, production, resources)
+	gs.setProductionAnimation(id, production, production.Active)
+	gs.syncProductionAnimationFrame(id, production, resources)
 	ecs.SetComponent(gs.World, id, *production)
 	ecs.SetComponent(gs.World, id, *resources)
 	if islandResources != nil && islandResourcesID != 0 {
@@ -124,8 +125,8 @@ func (gs *GameState) UpdateOriginalProducer(id ecs.EntityID, dt float64) {
 }
 
 func (gs *GameState) IsFieldBackedProducer(id ecs.EntityID) bool {
-	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok {
-		return isOriginalFarmProducer(orig)
+	if orig, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); ok {
+		return isFieldBackedFarmProducer(orig)
 	}
 	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
 		return bc.Type == core.Farm || bc.Type == core.Woodcutter
@@ -134,27 +135,30 @@ func (gs *GameState) IsFieldBackedProducer(id ecs.EntityID) bool {
 }
 
 func (gs *GameState) FieldBackedProducerName(id ecs.EntityID) string {
-	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
-		switch bc.Type {
-		case core.Farm:
-			return core.BuildingDefs[core.Farm].Name
-		case core.Woodcutter:
-			return core.BuildingDefs[core.Woodcutter].Name
-		}
-	}
-	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok {
+	if orig, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); ok {
 		switch {
 		case gs.producerTargetResource(id) == gs.FieldConfig.TreeResource:
-			return core.BuildingDefs[core.Woodcutter].Name
-		case isOriginalFarmProducer(orig):
-			return core.BuildingDefs[core.Farm].Name
+			return "Woodcutter"
+		case isFieldBackedFarmProducer(orig):
+			return "Farm"
+		}
+	}
+	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
+		if definition, exists := gs.BuildingDefinition(bc.Type); exists {
+			return definition.Name
+		}
+		switch bc.Type {
+		case core.Farm:
+			return "Farm"
+		case core.Woodcutter:
+			return "Woodcutter"
 		}
 	}
 	return "producer"
 }
 
-func isOriginalFarmProducer(orig *OriginalBuildingComp) bool {
-	return orig != nil && orig.ProductionKind == "Plantation" && orig.RawMaterial != ""
+func isFieldBackedFarmProducer(orig *BuildingBehaviorComp) bool {
+	return orig != nil && (orig.ProductionKind == "Plantation" || orig.ProductionKind == string(building.ProductionPlantation)) && orig.RawMaterial != ""
 }
 
 func (gs *GameState) IsGrowthTile(id ecs.EntityID) bool {
@@ -164,13 +168,13 @@ func (gs *GameState) IsGrowthTile(id ecs.EntityID) bool {
 	if gs.isTreeEntity(id) {
 		return true
 	}
-	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok && gs.isImportedRawMaterialFieldEntity(id, orig) {
+	if orig, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); ok && gs.isImportedRawMaterialFieldEntity(id, orig) {
 		return true
 	}
 	return false
 }
 
-func (gs *GameState) originalProductionIslandResources(id ecs.EntityID) (*IslandResourceComp, ecs.EntityID, bool) {
+func (gs *GameState) productionIslandResources(id ecs.EntityID) (*IslandResourceComp, ecs.EntityID, bool) {
 	ic, ok := ecs.GetComponent[IslandComp](gs.World, id)
 	if !ok {
 		return nil, 0, false
@@ -178,11 +182,11 @@ func (gs *GameState) originalProductionIslandResources(id ecs.EntityID) (*Island
 	return gs.IslandResources(ic.IslandID)
 }
 
-// debugReplenishOriginalProduction tops up a producer's delivered input stock
+// debugReplenishProduction tops up a producer's delivered input stock
 // and optionally drains its produced output so it can run continuously without
 // a working resource-transport chain. Used only when DebugInfiniteResources is
 // set.
-func debugReplenishOriginalProduction(prod *OriginalProductionComp, res *BuildingResourceComp, clearOutbox bool) {
+func debugReplenishProduction(prod *ProductionComp, res *BuildingResourceComp, clearOutbox bool) {
 	if res.Inbox == nil {
 		res.Inbox = make(map[string]float64)
 	}
@@ -212,7 +216,7 @@ func debugReplenishOriginalProduction(prod *OriginalProductionComp, res *Buildin
 // originalCanProduce reports whether a producer can run one cycle. Inputs are
 // drawn from res.Inbox; when fallback is true (debug mode), island stock may
 // also cover an input shortfall.
-func originalCanProduce(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp, fallback bool) bool {
+func originalCanProduce(prod *ProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp, fallback bool) bool {
 	if prod.Produces == "" || prod.ProduceAmount <= 0 {
 		return false
 	}
@@ -231,7 +235,7 @@ func originalCanProduce(prod *OriginalProductionComp, res *BuildingResourceComp,
 	}
 	// Start/continue as soon as at least one unit of every required input is
 	// present (min 1 per good), rather than a full recipe's worth. Consumption
-	// is clamped to what's available (see consumeOriginalInputs).
+	// is clamped to what's available (see consumeProductionInputs).
 	for ware, amount := range prod.Inputs {
 		if amount <= 0 {
 			continue
@@ -250,9 +254,9 @@ func originalCanProduce(prod *OriginalProductionComp, res *BuildingResourceComp,
 	return true
 }
 
-// consumeOriginalInputs draws one cycle's inputs from res.Inbox; when fallback
+// consumeProductionInputs draws one cycle's inputs from res.Inbox; when fallback
 // is true (debug mode), any shortfall is drawn from island stock.
-func consumeOriginalInputs(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp, fallback bool) {
+func consumeProductionInputs(prod *ProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp, fallback bool) {
 	if res.Inbox == nil {
 		res.Inbox = make(map[string]float64)
 	}
@@ -278,7 +282,7 @@ func consumeOriginalInputs(prod *OriginalProductionComp, res *BuildingResourceCo
 	}
 }
 
-func consumeOriginalDeposit(prod *OriginalProductionComp) {
+func consumeProductionDeposit(prod *ProductionComp) {
 	if prod.DepositResource == "" {
 		return
 	}
@@ -288,7 +292,7 @@ func consumeOriginalDeposit(prod *OriginalProductionComp) {
 	}
 }
 
-func (gs *GameState) setOriginalProductionAnimation(id ecs.EntityID, prod *OriginalProductionComp, active bool) {
+func (gs *GameState) setProductionAnimation(id ecs.EntityID, prod *ProductionComp, active bool) {
 	switch prod.AnimationMode {
 	case AnimationByResourceStock, AnimationNone:
 		gs.World.Remove(id, "game.BuildingAnimationComp")
@@ -333,7 +337,7 @@ func (gs *GameState) setBuildingAnimationActive(id ecs.EntityID, active bool) {
 	}
 }
 
-func (gs *GameState) syncOriginalProductionAnimationFrame(id ecs.EntityID, prod *OriginalProductionComp, res *BuildingResourceComp) {
+func (gs *GameState) syncProductionAnimationFrame(id ecs.EntityID, prod *ProductionComp, res *BuildingResourceComp) {
 	if prod == nil || res == nil || prod.AnimationMode != AnimationByResourceStock {
 		return
 	}
@@ -467,8 +471,8 @@ func (gs *GameState) ensureImportedFieldBackedTiles() {
 			if !ok {
 				continue
 			}
-			orig, hasOriginal := ecs.GetComponent[OriginalBuildingComp](gs.World, id)
-			if hasOriginal && gs.isLegacyTreeEntity(id) {
+			orig, hasBehavior := ecs.GetComponent[BuildingBehaviorComp](gs.World, id)
+			if hasBehavior && gs.isLegacyTreeEntity(id) {
 				producerID := gs.nearestFieldBackedProducerForResource(gs.FieldConfig.TreeResource, pos.X, pos.Y)
 				if producerID == 0 {
 					continue
@@ -476,8 +480,8 @@ func (gs *GameState) ensureImportedFieldBackedTiles() {
 				gs.attachReadyTreeField(id, producerID)
 				continue
 			}
-			if hasOriginal && gs.isImportedRawMaterialFieldEntity(id, orig) {
-				resource := originalBuildingResource(orig)
+			if hasBehavior && gs.isImportedRawMaterialFieldEntity(id, orig) {
+				resource := buildingBehaviorResource(orig)
 				if resource == "" {
 					continue
 				}
@@ -501,7 +505,7 @@ func (gs *GameState) ensureImportedFieldBackedTiles() {
 					MaxStage:        maxStage,
 					GrowthDuration:  growthDuration,
 					HarvestDuration: gs.FieldConfig.HarvestDuration,
-					SourceCODID:     orig.CODID,
+					SourceVisualID:  orig.VisualID,
 				})
 				if state == FieldReady {
 					gs.enqueueReadyField(farmID, id)
@@ -528,7 +532,7 @@ func (gs *GameState) ensureForestTileTreeFields() {
 	for _, islandID := range gs.islandScopeIDs() {
 		scope := gs.IslandScope(islandID)
 		for _, woodcutterID := range ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](scope) {
-			if gs.FieldBackedProducerName(woodcutterID) != core.BuildingDefs[core.Woodcutter].Name {
+			if gs.producerTargetResource(woodcutterID) != gs.FieldConfig.TreeResource {
 				continue
 			}
 			br, ok := ecs.GetComponent[BuildRangeComp](gs.World, woodcutterID)
@@ -601,7 +605,7 @@ func (gs *GameState) fieldOrForestTileEntityAt(x, y int) ecs.EntityID {
 		if _, hasField := ecs.GetComponent[FieldComp](gs.World, id); hasField || gs.isTreeEntity(id) {
 			return id
 		}
-		if _, hasOriginal := ecs.GetComponent[OriginalBuildingComp](gs.World, id); hasOriginal && !gs.IsFieldBackedProducer(id) && bc.Width == 1 && bc.Height == 1 {
+		if _, hasBehavior := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); hasBehavior && !gs.IsFieldBackedProducer(id) && bc.Width == 1 && bc.Height == 1 {
 			return id
 		}
 	}
@@ -622,7 +626,7 @@ func (gs *GameState) importedFieldStage(id ecs.EntityID, maxStage int) int {
 	return stage
 }
 
-func (gs *GameState) importedFieldMaxStage(orig *OriginalBuildingComp) int {
+func (gs *GameState) importedFieldMaxStage(orig *BuildingBehaviorComp) int {
 	// AnimationSteps is the COD AnimationAmount, i.e. the number of growth
 	// frames (e.g. 5 for a crop with frames 0..4). MaxStage is the last frame
 	// index, so a ready field renders the final mature frame rather than
@@ -634,18 +638,18 @@ func (gs *GameState) importedFieldMaxStage(orig *OriginalBuildingComp) int {
 }
 
 func (gs *GameState) importedFieldGrowthDuration(id ecs.EntityID) float64 {
-	if original, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok && original.GrowthDuration > 0 {
+	if original, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); ok && original.GrowthDuration > 0 {
 		return original.GrowthDuration
 	}
 	if building, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
-		if def, ok := core.BuildingDefs[building.Type]; ok && def.GrowthDuration > 0 {
+		if def, ok := gs.BuildingDefinition(building.Type); ok && def.GrowthDuration > 0 {
 			return def.GrowthDuration
 		}
 	}
 	return gs.FieldConfig.GrowthDuration
 }
 
-func (gs *GameState) importedFieldResource(orig *OriginalBuildingComp) string {
+func (gs *GameState) importedFieldResource(orig *BuildingBehaviorComp) string {
 	if orig != nil {
 		if orig.RawMaterial != "" {
 			return orig.RawMaterial
@@ -657,7 +661,7 @@ func (gs *GameState) importedFieldResource(orig *OriginalBuildingComp) string {
 	return gs.FieldConfig.Resource
 }
 
-func (gs *GameState) isImportedRawMaterialFieldEntity(id ecs.EntityID, orig *OriginalBuildingComp) bool {
+func (gs *GameState) isImportedRawMaterialFieldEntity(id ecs.EntityID, orig *BuildingBehaviorComp) bool {
 	if orig == nil || gs.IsFieldBackedProducer(id) {
 		return false
 	}
@@ -666,10 +670,10 @@ func (gs *GameState) isImportedRawMaterialFieldEntity(id ecs.EntityID, orig *Ori
 	default:
 		return false
 	}
-	if orig.CODID == gs.FieldConfig.FieldCODID {
+	if orig.VisualID == gs.FieldConfig.FieldVisualID {
 		return true
 	}
-	return originalBuildingResource(orig) != ""
+	return buildingBehaviorResource(orig) != ""
 }
 
 func (gs *GameState) nearestFieldBackedProducerForResource(resource string, x, y int) ecs.EntityID {
@@ -708,7 +712,7 @@ func (gs *GameState) farmProducerMatchesResource(id ecs.EntityID, resource strin
 }
 
 func (gs *GameState) producerTargetResource(id ecs.EntityID) string {
-	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok && orig.RawMaterial != "" {
+	if orig, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); ok && orig.RawMaterial != "" {
 		return orig.RawMaterial
 	}
 	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
@@ -723,10 +727,10 @@ func (gs *GameState) producerTargetResource(id ecs.EntityID) string {
 }
 
 func (gs *GameState) producerOutputResource(id ecs.EntityID) string {
-	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok && orig.Produces != "" {
+	if orig, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); ok && orig.Produces != "" {
 		return orig.Produces
 	}
-	if prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id); ok && prod.Produces != "" {
+	if prod, ok := ecs.GetComponent[ProductionComp](gs.World, id); ok && prod.Produces != "" {
 		return prod.Produces
 	}
 	if bc, ok := ecs.GetComponent[BuildingComp](gs.World, id); ok {
@@ -936,7 +940,7 @@ func (gs *GameState) canProducerHarvestField(producerID, fieldID ecs.EntityID, f
 
 func (gs *GameState) ensureReadyTreesForIdleWoodcutters(scope ecs.Scope, busy map[ecs.EntityID]bool) {
 	for _, woodcutterID := range ecs.Query3In[PositionComp, BuildingComp, BuildRangeComp](scope) {
-		if busy[woodcutterID] || gs.FieldBackedProducerName(woodcutterID) != core.BuildingDefs[core.Woodcutter].Name {
+		if busy[woodcutterID] || gs.producerTargetResource(woodcutterID) != gs.FieldConfig.TreeResource {
 			continue
 		}
 		treeID := gs.readyTreeInProducerRange(woodcutterID)
@@ -974,7 +978,7 @@ func (gs *GameState) attachReadyTreeField(treeID, woodcutterID ecs.EntityID) {
 	}
 	maxStage := gs.FieldConfig.TreeMaxStage
 	growthDuration := gs.FieldConfig.TreeGrowthDuration
-	if original, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, treeID); ok {
+	if original, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, treeID); ok {
 		if original.AnimationSteps > 1 {
 			maxStage = original.AnimationSteps - 1
 		}
@@ -1002,10 +1006,10 @@ func (gs *GameState) isTreeEntity(id ecs.EntityID) bool {
 }
 
 func (gs *GameState) isLegacyTreeEntity(id ecs.EntityID) bool {
-	if orig, ok := ecs.GetComponent[OriginalBuildingComp](gs.World, id); ok {
+	if orig, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); ok {
 		switch strings.ToLower(orig.Kind) {
 		case "forrest", "forest", "wald":
-			resource := originalBuildingResource(orig)
+			resource := buildingBehaviorResource(orig)
 			if resource == "" {
 				return true
 			}
@@ -1016,7 +1020,7 @@ func (gs *GameState) isLegacyTreeEntity(id ecs.EntityID) bool {
 	return false
 }
 
-func originalBuildingResource(orig *OriginalBuildingComp) string {
+func buildingBehaviorResource(orig *BuildingBehaviorComp) string {
 	if orig == nil {
 		return ""
 	}
@@ -1133,8 +1137,8 @@ func (gs *GameState) depositFieldWorkerResource(worker *FieldWorkerComp) {
 		res.Outbox[worker.CarryingResource] = res.Capacity
 	}
 	ecs.SetComponent(gs.World, worker.FarmID, *res)
-	if production, ok := ecs.GetComponent[OriginalProductionComp](gs.World, worker.FarmID); ok {
-		gs.syncOriginalProductionAnimationFrame(worker.FarmID, production, res)
+	if production, ok := ecs.GetComponent[ProductionComp](gs.World, worker.FarmID); ok {
+		gs.syncProductionAnimationFrame(worker.FarmID, production, res)
 	}
 }
 
@@ -1337,7 +1341,7 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 		}
 
 		ware := ""
-		if prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, pid); ok {
+		if prod, ok := ecs.GetComponent[ProductionComp](gs.World, pid); ok {
 			if res, exists := ecs.GetComponent[BuildingResourceComp](gs.World, pid); exists && res.Outbox[prod.Produces] >= 1.0 {
 				ware = prod.Produces
 			}
@@ -1378,7 +1382,7 @@ func (gs *GameState) cartFindProducerWithClaims(cart *CartComp, claimed map[ecs.
 // other kinds merely because their component query ran first.
 func (gs *GameState) cartCollectionTargets(scope ecs.Scope) []ecs.EntityID {
 	targets := make(map[ecs.EntityID]struct{})
-	for _, id := range ecs.Query3UnsortedIn[OriginalProductionComp, BuildingResourceComp, PositionComp](scope) {
+	for _, id := range ecs.Query3UnsortedIn[ProductionComp, BuildingResourceComp, PositionComp](scope) {
 		targets[id] = struct{}{}
 	}
 	for _, id := range ecs.Query2UnsortedIn[BuildingResourceComp, PositionComp](scope) {
@@ -1446,12 +1450,12 @@ func (gs *GameState) cartFindDeliveryWithClaims(cart *CartComp, claimed map[ecs.
 		return false
 	}
 
-	prodIDs := ecs.Query3In[OriginalProductionComp, BuildingResourceComp, PositionComp](scope)
+	prodIDs := ecs.Query3In[ProductionComp, BuildingResourceComp, PositionComp](scope)
 	return gs.assignNextCartServiceTarget(scope, prodIDs, func(pid ecs.EntityID) bool {
 		if claimed[pid] || !gs.hubReaches(cart.OwnerID, pid) {
 			return false
 		}
-		prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, pid)
+		prod, ok := ecs.GetComponent[ProductionComp](gs.World, pid)
 		if !ok || len(prod.Inputs) == 0 {
 			return false
 		}
@@ -1487,7 +1491,7 @@ func (gs *GameState) cartFindDeliveryWithClaims(cart *CartComp, claimed map[ecs.
 // cartDeliveryNeed returns one input ware the producer is short of (Inbox below
 // one production cycle's requirement) that island stock can supply, plus the
 // amount to deliver (capped at cartMaxLoad and available island stock).
-func (gs *GameState) cartDeliveryNeed(prod *OriginalProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) (string, float64) {
+func (gs *GameState) cartDeliveryNeed(prod *ProductionComp, res *BuildingResourceComp, islandRes *IslandResourceComp) (string, float64) {
 	if res.Inbox == nil {
 		res.Inbox = make(map[string]float64)
 	}
@@ -1614,7 +1618,7 @@ func (gs *GameState) cartMoveAlongPath(cartID ecs.EntityID, cart *CartComp, dt f
 func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	p, ok := ecs.GetComponent[ProducerComp](gs.World, cart.TargetID)
 	if !ok {
-		gs.cartPickupOriginalGoods(cart)
+		gs.cartPickupProducedGoods(cart)
 		return
 	}
 
@@ -1646,8 +1650,8 @@ func (gs *GameState) cartPickupGoods(cart *CartComp) {
 	cart.State = CartReturning
 }
 
-func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
-	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, cart.TargetID)
+func (gs *GameState) cartPickupProducedGoods(cart *CartComp) {
+	prod, ok := ecs.GetComponent[ProductionComp](gs.World, cart.TargetID)
 	if !ok {
 		gs.cartPickupFieldBackedGoods(cart)
 		return
@@ -1673,7 +1677,7 @@ func (gs *GameState) cartPickupOriginalGoods(cart *CartComp) {
 	}
 	res.Outbox[prod.Produces] -= amount
 	ecs.SetComponent(gs.World, cart.TargetID, *res)
-	gs.syncOriginalProductionAnimationFrame(cart.TargetID, prod, res)
+	gs.syncProductionAnimationFrame(cart.TargetID, prod, res)
 
 	cart.CarryingWare = prod.Produces
 	cart.Amount = amount

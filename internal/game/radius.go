@@ -4,7 +4,6 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
-	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -100,14 +99,14 @@ func (gs *GameState) buildingCoverage(id ecs.EntityID, allowImportedFallback boo
 	if buildRange, ok := ecs.GetComponent[BuildRangeComp](gs.World, id); ok && buildRange.Range > 0 {
 		return buildingradius.NewCoverage(footprint, float64(buildRange.Range))
 	}
-	if _, imported := ecs.GetComponent[OriginalBuildingComp](gs.World, id); imported && !allowImportedFallback {
+	if _, imported := ecs.GetComponent[BuildingBehaviorComp](gs.World, id); imported && !allowImportedFallback {
 		return buildingradius.Coverage{}, false
 	}
 	building, ok := ecs.GetComponent[BuildingComp](gs.World, id)
 	if !ok {
 		return buildingradius.Coverage{}, false
 	}
-	definition, ok := core.BuildingDefs[building.Type]
+	definition, ok := gs.BuildingDefinition(building.Type)
 	if !ok || definition.Production.Radius <= 0 {
 		return buildingradius.Coverage{}, false
 	}

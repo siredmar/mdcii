@@ -5,11 +5,12 @@ import (
 	"time"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 )
 
 // AnimationTimerID is a frame duration in milliseconds. Positive values come
-// from haeuser.cod AnimTime; TIMENEVER loops use a building-specific fallback.
+// from catalog animation time; always-running entries use a stable fallback.
 type AnimationTimerID int
 
 const (
@@ -25,24 +26,47 @@ type animationTimer struct {
 
 // ConfigureBuildingAnimationTimers deduplicates the timers referenced by the
 // building catalog and records which building type uses each timer.
-func (gs *GameState) ConfigureBuildingAnimationTimers(defs map[core.BuildingID]core.BuildingDef) {
+func (gs *GameState) ConfigureBuildingAnimationTimers(source *building.Catalog) {
 	existing := make(map[AnimationTimerID]animationTimer, len(gs.animationTimers))
 	for _, timer := range gs.animationTimers {
 		existing[timer.ID] = timer
 	}
 
 	gs.animationTimerByBuilding = make(map[core.BuildingID]AnimationTimerID)
+	type timerDefinition struct {
+		id             core.BuildingID
+		mode           building.AnimationMode
+		time           int
+		steps          int
+		productionKind building.ProductionKind
+	}
+	defs := make([]timerDefinition, 0)
+	if source != nil {
+		definitions := source.All()
+		defs = make([]timerDefinition, 0, len(definitions))
+		for _, definition := range definitions {
+			defs = append(defs, timerDefinition{
+				id:             definition.ID,
+				mode:           definition.Animation.Mode,
+				time:           definition.Animation.Time,
+				steps:          definition.Animation.Steps,
+				productionKind: definition.Production.Kind,
+			})
+		}
+	}
+
 	gs.animationModeByBuilding = make(map[core.BuildingID]AnimationMode, len(defs))
 	ids := make(map[AnimationTimerID]struct{})
-	for buildingType, def := range defs {
-		mode := AnimationMode(def.AnimationMode)
+	for _, def := range defs {
+		buildingType := def.id
+		mode := animationModeFromCatalog(def.mode)
 		gs.animationModeByBuilding[buildingType] = mode
 		if mode == AnimationByResourceStock || mode == AnimationNone {
 			continue
 		}
-		animationTime := def.AnimationTime
-		if mode == AnimationAlways && animationTime <= 0 && def.AnimationSteps != 0 {
-			if buildingType == core.Marketplace || def.ProductionKind == "Market" {
+		animationTime := def.time
+		if mode == AnimationAlways && animationTime <= 0 && def.steps != 0 {
+			if def.productionKind == building.ProductionMarket {
 				animationTime = int(marketplaceAnimationTimerID)
 			} else {
 				animationTime = int(defaultAnimationTimerID)
@@ -70,6 +94,21 @@ func (gs *GameState) ConfigureBuildingAnimationTimers(defs map[core.BuildingID]c
 		timer.ID = id
 		gs.animationTimerIndex[id] = len(gs.animationTimers)
 		gs.animationTimers = append(gs.animationTimers, timer)
+	}
+}
+
+func animationModeFromCatalog(mode building.AnimationMode) AnimationMode {
+	switch mode {
+	case building.AnimationDuringProduction:
+		return AnimationDuringProduction
+	case building.AnimationByResourceStock:
+		return AnimationByResourceStock
+	case building.AnimationAlways:
+		return AnimationAlways
+	case building.AnimationNone:
+		return AnimationNone
+	default:
+		return AnimationDuringProduction
 	}
 }
 
@@ -179,8 +218,8 @@ func (gs *GameState) normalizeLoadedBuildingAnimations() {
 		}
 	}
 
-	for _, id := range ecs.Query1Unsorted[OriginalProductionComp](gs.World) {
-		production, _ := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	for _, id := range ecs.Query1Unsorted[ProductionComp](gs.World) {
+		production, _ := ecs.GetComponent[ProductionComp](gs.World, id)
 		switch production.AnimationMode {
 		case AnimationByResourceStock, AnimationNone:
 			gs.World.Remove(id, "game.BuildingAnimationComp")

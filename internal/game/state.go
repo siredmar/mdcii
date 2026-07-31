@@ -2,6 +2,7 @@ package game
 
 import (
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	"github.com/siredmar/mdcii-engine/internal/game/building/occupancy"
 	"github.com/siredmar/mdcii-engine/internal/game/building/requirements"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
@@ -30,6 +31,7 @@ type IslandInfo struct {
 type GameState struct {
 	World              *ecs.World
 	Map                *mapgen.GameMap
+	Buildings          *building.Catalog
 	Mode               GameMode
 	SelectedBuildingID core.BuildingID
 	SelectedShip       ecs.EntityID
@@ -83,9 +85,9 @@ type GameState struct {
 
 type FieldConfig struct {
 	FarmType           core.BuildingID
-	FarmCODID          int
-	WoodcutterCODID    int
-	FieldCODID         int
+	FarmVisualID       int
+	WoodcutterVisualID int
+	FieldVisualID      int
 	Resource           string
 	ResourceOutput     string
 	TreeResource       string
@@ -101,6 +103,7 @@ type FieldConfig struct {
 // GameStateOptions controls optional world bootstrap behavior.
 type GameStateOptions struct {
 	SpawnForestTrees bool
+	BuildingCatalog  *building.Catalog
 }
 
 // NewGameState creates a new game state from a generated map.
@@ -113,6 +116,7 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 	gs := &GameState{
 		World:                    ecs.NewWorld(),
 		Map:                      gameMap,
+		Buildings:                opts.BuildingCatalog,
 		BuildingVisuals:          DefaultBuildingVisualCatalog(),
 		FieldConfig:              DefaultFieldConfig(),
 		Islands:                  make(map[int]*IslandInfo),
@@ -152,12 +156,23 @@ func NewGameStateWithOptions(gameMap *mapgen.GameMap, opts GameStateOptions) *Ga
 		}
 	}
 	gs.RebuildBuildingOccupancy()
-	gs.ConfigureBuildingAnimationTimers(core.BuildingDefs)
-	if err := gs.ConfigureDefaultBuildingRequirements(); err != nil {
-		panic(err)
+	gs.ConfigureBuildingAnimationTimers(gs.Buildings)
+	if gs.Buildings != nil {
+		if err := gs.ConfigureDefaultBuildingRequirements(); err != nil {
+			panic(err)
+		}
 	}
 
 	return gs
+}
+
+// BuildingDefinition resolves one neutral definition from this state's exact
+// catalog version.
+func (gs *GameState) BuildingDefinition(id core.BuildingID) (building.Definition, bool) {
+	if gs == nil || gs.Buildings == nil {
+		return building.Definition{}, false
+	}
+	return gs.Buildings.Definition(id)
 }
 
 // DetectIslands uses flood fill to identify connected land masses

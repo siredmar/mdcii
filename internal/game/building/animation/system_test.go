@@ -5,7 +5,7 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
-	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 )
 
 func TestSystemAdvancesDeduplicatedGlobalTimers(t *testing.T) {
@@ -74,12 +74,16 @@ func BenchmarkSystemUpdateWithManyAnimatedBuildings(b *testing.B) {
 
 func animationTestState() *game.GameState {
 	state := &game.GameState{World: ecs.NewWorld()}
-	state.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
-		"test:1": {AnimationTime: 90},
-		"test:2": {AnimationTime: 130},
-		"test:3": {AnimationTime: 130},
-		"test:4": {AnimationTime: 220},
+	catalog, err := building.NewCatalog("animation-test", building.Source{Format: "test", SHA256: "test", ParsedSHA256: "test"}, []building.Definition{
+		{ID: "test:1", Name: "1", Kind: building.KindBuilding, Width: 1, Height: 1, Animation: building.Animation{Time: 90}},
+		{ID: "test:2", Name: "2", Kind: building.KindBuilding, Width: 1, Height: 1, Animation: building.Animation{Time: 130}},
+		{ID: "test:3", Name: "3", Kind: building.KindBuilding, Width: 1, Height: 1, Animation: building.Animation{Time: 130}},
+		{ID: "test:4", Name: "4", Kind: building.KindBuilding, Width: 1, Height: 1, Animation: building.Animation{Time: 220}},
 	})
+	if err != nil {
+		panic(err)
+	}
+	state.ConfigureBuildingAnimationTimers(catalog)
 	return state
 }
 

@@ -11,7 +11,7 @@ import (
 )
 
 func TestRebuildIslandOwnershipMigratesOwnedEntities(t *testing.T) {
-	gs := NewGameState(twoIslandTestMap())
+	gs := newTestGameState(twoIslandTestMap())
 	buildingID := gs.World.Spawn(
 		PositionComp{X: 6, Y: 2},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -38,7 +38,7 @@ func TestIslandScopePreventsCrossIslandRequirementRegistration(t *testing.T) {
 		providerType core.BuildingID = "test:provider"
 		targetType   core.BuildingID = "test:target"
 	)
-	gs := NewGameState(twoIslandTestMap())
+	gs := newTestGameState(twoIslandTestMap())
 	catalog, err := requirements.Compile(
 		[]requirements.BuildingFacts{
 			{BuildingID: providerType, Kind: "Provider"},
@@ -78,7 +78,7 @@ func TestIslandScopePreventsCrossIslandRequirementRegistration(t *testing.T) {
 }
 
 func TestIslandScopePreventsCrossIslandFieldTargets(t *testing.T) {
-	gs := NewGameState(twoIslandTestMap())
+	gs := newTestGameState(twoIslandTestMap())
 	gs.SetFieldConfig(FieldConfig{
 		FarmType:        core.Farm,
 		Resource:        "Grain",
@@ -110,7 +110,7 @@ func TestIslandScopePreventsCrossIslandFieldTargets(t *testing.T) {
 }
 
 func TestIslandScopePreventsCrossIslandLogisticsCandidates(t *testing.T) {
-	gs := NewGameState(twoIslandTestMap())
+	gs := newTestGameState(twoIslandTestMap())
 	hubID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 2},
 		BuildRangeComp{Range: 20, CenterX: 3, CenterY: 2},
@@ -119,7 +119,7 @@ func TestIslandScopePreventsCrossIslandLogisticsCandidates(t *testing.T) {
 	producerID := gs.World.Spawn(
 		PositionComp{X: 5, Y: 2},
 		BuildingResourceComp{Outbox: map[string]float64{"Tools": 5}, Capacity: 10},
-		OriginalProductionComp{Produces: "Tools", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Tools", ProduceAmount: 1, Interval: 8},
 		IslandComp{IslandID: 2},
 	)
 
@@ -132,7 +132,7 @@ func TestIslandScopePreventsCrossIslandLogisticsCandidates(t *testing.T) {
 }
 
 func TestIslandScopedRoadAndOccupancyIndexes(t *testing.T) {
-	gs := NewGameState(twoIslandTestMap())
+	gs := newTestGameState(twoIslandTestMap())
 	left := gs.World.Spawn(
 		PositionComp{X: 3, Y: 2},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},

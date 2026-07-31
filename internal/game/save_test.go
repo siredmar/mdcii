@@ -1,6 +1,7 @@
 package game
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -10,28 +11,28 @@ import (
 )
 
 func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.World.Spawn(
-		OriginalBuildingComp{CODID: 501, Kind: "Building", BuildSample: "Mill"},
+		BuildingBehaviorComp{VisualID: 501, Kind: "Building", Archetype: "Mill"},
 		IslandResourceComp{IslandID: 1, Wares: map[string]float64{"Wood": 2}, Capacity: 100, Providers: 2},
 		BuildingResourceComp{Wares: map[string]float64{"Flour": 3}, Capacity: 6},
-		OriginalProductionComp{Produces: "Flour", ProduceAmount: 1, Inputs: map[string]float64{"Grain": 2}, DepositResource: "IronOre", DepositRemaining: 9, Interval: 18, Elapsed: 4, Active: true},
+		ProductionComp{Produces: "Flour", ProduceAmount: 1, Inputs: map[string]float64{"Grain": 2}, DepositResource: "IronOre", DepositRemaining: 9, Interval: 18, Elapsed: 4, Active: true},
 	)
 
 	path := filepath.Join(t.TempDir(), "game.json")
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	ids := loaded.World.Query("game.OriginalBuildingComp", "game.IslandResourceComp", "game.BuildingResourceComp", "game.OriginalProductionComp")
+	ids := loaded.World.Query("game.BuildingBehaviorComp", "game.IslandResourceComp", "game.BuildingResourceComp", "game.ProductionComp")
 	if len(ids) != 1 {
 		t.Fatalf("loaded resource entity count = %d, want 1", len(ids))
 	}
-	prod, ok := ecs.GetComponent[OriginalProductionComp](loaded.World, ids[0])
+	prod, ok := ecs.GetComponent[ProductionComp](loaded.World, ids[0])
 	if !ok {
 		t.Fatal("missing production component")
 	}
@@ -47,14 +48,47 @@ func TestSaveLoadPreservesOriginalResourceComponents(t *testing.T) {
 	}
 }
 
-func TestSaveLoadContinuesOriginalProduction(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+func TestUnmarshalLegacyCatalogComponents(t *testing.T) {
+	component, err := unmarshalComponent("game.OriginalBuildingComp", json.RawMessage(`{
+		"CODID": 501,
+		"Kind": "Building",
+		"BuildSample": "Mill",
+		"ProductionKind": "Production"
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	behavior := component.(BuildingBehaviorComp)
+	if behavior.VisualID != 501 || behavior.Archetype != "Mill" || behavior.Kind != "Building" || behavior.ProductionKind != "Production" {
+		t.Fatalf("legacy building behavior = %+v", behavior)
+	}
+
+	component, err = unmarshalComponent("game.FieldComp", json.RawMessage(`{
+		"SourceCODID": 1302,
+		"FarmCODID": 1301,
+		"Resource": "Grain"
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	field := component.(FieldComp)
+	if field.SourceVisualID != 1302 || field.FarmVisualID != 1301 || field.Resource != "Grain" {
+		t.Fatalf("legacy field = %+v", field)
+	}
+
+	if _, err := unmarshalComponent("game.OriginalProductionComp", json.RawMessage(`{"Produces":"Flour","Interval":18}`)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSaveLoadContinuesCatalogProduction(t *testing.T) {
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	producerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingVisualComp{AtlasID: 521},
 		BuildingAnimationComp{},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
@@ -68,14 +102,14 @@ func TestSaveLoadContinuesOriginalProduction(t *testing.T) {
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	loaded.UpdateOriginalProduction(1)
+	loaded.UpdateCatalogProduction(1)
 
-	prod, ok := ecs.GetComponent[OriginalProductionComp](loaded.World, producerID)
+	prod, ok := ecs.GetComponent[ProductionComp](loaded.World, producerID)
 	if !ok {
 		t.Fatal("missing loaded production component")
 	}
@@ -98,10 +132,10 @@ func TestSaveLoadContinuesOriginalProduction(t *testing.T) {
 }
 
 func TestSaveLoadPreservesProductionAnimationMode(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	producerID := gs.World.Spawn(
 		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
@@ -114,12 +148,12 @@ func TestSaveLoadPreservesProductionAnimationMode(t *testing.T) {
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	prod, ok := ecs.GetComponent[OriginalProductionComp](loaded.World, producerID)
+	prod, ok := ecs.GetComponent[ProductionComp](loaded.World, producerID)
 	if !ok {
 		t.Fatal("missing loaded production component")
 	}
@@ -129,10 +163,10 @@ func TestSaveLoadPreservesProductionAnimationMode(t *testing.T) {
 }
 
 func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(animationTestCatalog(map[core.BuildingID]animationTestDefinition{
 		core.House: {AnimationTime: 130},
-	})
+	}))
 	gs.AdvanceAnimationTimers(0.4)
 	gs.World.Spawn(
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -151,7 +185,7 @@ func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +215,7 @@ func TestSaveLoadPreservesBuildingAnimationState(t *testing.T) {
 }
 
 func TestSaveLoadPreservesNamespacedBuildingID(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	want := core.NewBuildingID("test-source", 4201)
 	id := gs.World.Spawn(BuildingComp{Type: want, Width: 2, Height: 3, Built: true})
 
@@ -189,7 +223,7 @@ func TestSaveLoadPreservesNamespacedBuildingID(t *testing.T) {
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +238,7 @@ func TestSaveLoadPreservesNamespacedBuildingID(t *testing.T) {
 }
 
 func TestSaveLoadPreservesCartOriginalWareState(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.World.Spawn(
 		CartComp{
 			State:        CartReturning,
@@ -223,7 +257,7 @@ func TestSaveLoadPreservesCartOriginalWareState(t *testing.T) {
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,7 +279,7 @@ func TestSaveLoadPreservesCartOriginalWareState(t *testing.T) {
 }
 
 func TestSaveLoadPreservesInboxOutbox(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	producerID := gs.World.Spawn(
 		BuildingResourceComp{
 			Wares:    map[string]float64{"Iron": 1},
@@ -253,14 +287,14 @@ func TestSaveLoadPreservesInboxOutbox(t *testing.T) {
 			Outbox:   map[string]float64{"Iron": 4},
 			Capacity: 10,
 		},
-		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 2},
+		ProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 2},
 	)
 
 	path := filepath.Join(t.TempDir(), "game.json")
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +312,7 @@ func TestSaveLoadPreservesInboxOutbox(t *testing.T) {
 }
 
 func TestLoadGameRebuildsRoadIndex(t *testing.T) {
-	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(6, 6, mapgen.TileGrass))
 	gs.PlaceRoad(2, 2)
 	gs.PlaceRoad(3, 2)
 
@@ -286,7 +320,7 @@ func TestLoadGameRebuildsRoadIndex(t *testing.T) {
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,14 +335,14 @@ func TestLoadGameRebuildsRoadIndex(t *testing.T) {
 }
 
 func TestLoadGameRebuildsBuildingOccupancy(t *testing.T) {
-	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(6, 6, mapgen.TileGrass))
 	id := gs.PlaceBuilding(core.House, 2, 2)
 
 	path := filepath.Join(t.TempDir(), "game.json")
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,13 +365,13 @@ func TestSaveLoadPreservesMapTiles(t *testing.T) {
 	m.SetTile(0, 1, mapgen.TileWater)
 	m.SetTile(1, 1, mapgen.TileGrass)
 	m.SetTile(2, 1, mapgen.TileSand)
-	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	gs := newTestGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
 
 	path := filepath.Join(t.TempDir(), "game.json")
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -352,7 +386,7 @@ func TestSaveLoadPreservesMapTiles(t *testing.T) {
 }
 
 func TestLoadGameDoesNotBootstrapDuplicateForestTrees(t *testing.T) {
-	gs := NewGameState(testMap(2, 2, mapgen.TileForest))
+	gs := newTestGameState(testMap(2, 2, mapgen.TileForest))
 	if got := countTreeEntities(gs); got != 4 {
 		t.Fatalf("initial tree entities = %d, want 4", got)
 	}
@@ -361,7 +395,7 @@ func TestLoadGameDoesNotBootstrapDuplicateForestTrees(t *testing.T) {
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}

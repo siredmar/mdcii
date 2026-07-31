@@ -4,6 +4,7 @@ import (
 	"math/bits"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	roadpath "github.com/siredmar/mdcii-engine/internal/game/road/path"
@@ -52,7 +53,7 @@ func (gs *GameState) PlaceRoadType(btype core.BuildingID, x, y int) ecs.EntityID
 	if id == 0 {
 		return 0
 	}
-	baseType, _ := roadVariantFamilyBase(btype)
+	baseType, _ := gs.roadVariantFamilyBase(btype)
 	gs.World.Set(id, RoadComp{BaseType: baseType})
 	gs.World.Remove(id, "game.RoadConnectionComp")
 	gs.World.Remove(id, "game.BuildingRequirementsComp")
@@ -182,14 +183,14 @@ func (gs *GameState) refreshRoadTopologyAt(x, y int) {
 
 	building, hasBuilding := ecs.GetComponent[BuildingComp](gs.World, id)
 	if road.BaseType == "" && hasBuilding {
-		road.BaseType, _ = roadVariantFamilyBase(building.Type)
+		road.BaseType, _ = gs.roadVariantFamilyBase(building.Type)
 	}
 	ecs.SetComponent(gs.World, id, *road)
 	if !hasBuilding {
 		return
 	}
 
-	variant, rotation, supported := roadVariantForConnections(road.BaseType, connections)
+	variant, rotation, supported := gs.roadVariantForConnections(road.BaseType, connections)
 	if !supported {
 		return
 	}
@@ -214,25 +215,25 @@ func (gs *GameState) refreshAllRoadTopologies() {
 	}
 }
 
-func roadVariantFamilyBase(buildingID core.BuildingID) (core.BuildingID, bool) {
+func (gs *GameState) roadVariantFamilyBase(buildingID core.BuildingID) (core.BuildingID, bool) {
 	if buildingID == core.Road {
 		return core.Road, true
 	}
-	definition, ok := core.BuildingDefs[buildingID]
+	definition, ok := gs.BuildingDefinition(buildingID)
 	if !ok {
 		return buildingID, false
 	}
 	for _, variant := range definition.RoadVariants {
-		variantDef, exists := core.BuildingDefs[variant]
-		if variant == "" || !exists || variantDef.Kind != "Street" {
+		variantDef, exists := gs.BuildingDefinition(variant)
+		if variant == "" || !exists || variantDef.Kind != building.KindRoad {
 			return buildingID, false
 		}
 	}
 	return definition.RoadVariants[0], true
 }
 
-func roadVariantForConnections(baseType core.BuildingID, connections uint8) (core.BuildingID, int, bool) {
-	baseType, supported := roadVariantFamilyBase(baseType)
+func (gs *GameState) roadVariantForConnections(baseType core.BuildingID, connections uint8) (core.BuildingID, int, bool) {
+	baseType, supported := gs.roadVariantFamilyBase(baseType)
 	if !supported {
 		return baseType, 0, false
 	}
@@ -248,7 +249,8 @@ func roadVariantForConnections(baseType core.BuildingID, connections uint8) (cor
 		offset = 3
 	}
 	if baseType != core.Road {
-		baseType = core.BuildingDefs[baseType].RoadVariants[offset]
+		definition, _ := gs.BuildingDefinition(baseType)
+		baseType = definition.RoadVariants[offset]
 	}
 	return baseType, roadRotationForConnections(connections), true
 }

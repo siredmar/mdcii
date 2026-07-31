@@ -13,7 +13,7 @@ func TestSystemOrchestratesProducerQueriesAndFieldPhases(t *testing.T) {
 	state := game.NewGameStateWithOptions(grassMap(8, 8), game.GameStateOptions{})
 	legacyID := state.World.Spawn(game.ProducerComp{Rate: 2, MaxStock: 10})
 	originalID := state.World.Spawn(
-		game.OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
+		game.ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
 		game.BuildingResourceComp{Capacity: 10},
 	)
 	fieldID := state.World.Spawn(

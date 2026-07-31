@@ -36,12 +36,12 @@ func (a *App) StatusText() string {
 func (a *App) modeLabel() string {
 	switch a.state.Mode {
 	case game.ModeBuild:
-		if definition, ok := core.BuildingDefs[a.state.SelectedBuildingID]; ok {
+		if definition, ok := a.state.BuildingDefinition(a.state.SelectedBuildingID); ok {
 			return "build " + definition.Name
 		}
 		return "build"
 	case game.ModeRoad:
-		if definition, ok := core.BuildingDefs[a.state.SelectedBuildingID]; ok {
+		if definition, ok := a.state.BuildingDefinition(a.state.SelectedBuildingID); ok {
 			return "road " + definition.Name
 		}
 		return "road"
@@ -123,7 +123,10 @@ func (a *App) appendEditPreview(overlay *render.Overlay) {
 	}
 
 	canPlace := a.state.CanPlaceBuilding(a.state.SelectedBuildingID, tx, ty)
-	definition := core.BuildingDefs[a.state.SelectedBuildingID]
+	definition, ok := a.state.BuildingDefinition(a.state.SelectedBuildingID)
+	if !ok {
+		return
+	}
 	if !canPlace {
 		r, g, b := previewColor(false)
 		width, height := game.RotatedFootprint(definition.Width, definition.Height, a.state.BuildRotation)
@@ -150,7 +153,10 @@ func (a *App) buildPreviewItem(camera render.Camera) (render.DrawItem, bool) {
 	if !hasVisual && a.state.SelectedBuildingID != core.Tree {
 		return render.DrawItem{}, false
 	}
-	definition := core.BuildingDefs[a.state.SelectedBuildingID]
+	definition, ok := a.state.BuildingDefinition(a.state.SelectedBuildingID)
+	if !ok {
+		return render.DrawItem{}, false
+	}
 	width, height := game.RotatedFootprint(definition.Width, definition.Height, a.state.BuildRotation)
 	position := game.PositionComp{X: tx, Y: ty}
 	building := game.BuildingComp{
@@ -268,7 +274,7 @@ func (a *App) radiusContext() (buildingradius.Coverage, bool) {
 		if tx < 0 || ty < 0 || tx >= a.state.Map.Width || ty >= a.state.Map.Height {
 			return buildingradius.Coverage{}, false
 		}
-		definition, exists := core.BuildingDefs[a.state.SelectedBuildingID]
+		definition, exists := a.state.BuildingDefinition(a.state.SelectedBuildingID)
 		if !exists || definition.Production.Radius <= 0 {
 			return buildingradius.Coverage{}, false
 		}

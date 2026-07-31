@@ -17,7 +17,7 @@ func TestNewBuildRangeCompUsesFootprintCenterConvention(t *testing.T) {
 }
 
 func TestBuildingCoverageUsesEntityRangeAndFootprint(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		PositionComp{X: 3, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 3, Built: true},
@@ -38,7 +38,7 @@ func TestBuildingCoverageUsesEntityRangeAndFootprint(t *testing.T) {
 }
 
 func TestBuildingCoverageSupportsLegacyPointRangeEntity(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		PositionComp{X: 2, Y: 3},
 		BuildRangeComp{Range: 5, CenterX: 2, CenterY: 3},
@@ -51,7 +51,7 @@ func TestBuildingCoverageSupportsLegacyPointRangeEntity(t *testing.T) {
 }
 
 func TestProducerTileInRangeUsesPersistedCenterWithoutBuilding(t *testing.T) {
-	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(10, 10, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		PositionComp{X: 2, Y: 3},
 		BuildRangeComp{Range: 1, CenterX: 5, CenterY: 6},
@@ -66,11 +66,11 @@ func TestProducerTileInRangeUsesPersistedCenterWithoutBuilding(t *testing.T) {
 }
 
 func TestImportedRadiusZeroBuildingDoesNotUseTypeFallback(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		PositionComp{X: 2, Y: 3},
 		BuildingComp{Type: core.Marketplace, Width: 2, Height: 2, Built: true},
-		OriginalBuildingComp{},
+		BuildingBehaviorComp{},
 	)
 
 	if coverage, ok := gs.BuildingCoverage(id); ok {
@@ -80,13 +80,13 @@ func TestImportedRadiusZeroBuildingDoesNotUseTypeFallback(t *testing.T) {
 	if !ok {
 		t.Fatal("legacy hub coverage should retain its type fallback")
 	}
-	if want := float64(core.BuildingDefs[core.Marketplace].Production.Radius); coverage.Radius != want {
+	if want := float64(15); coverage.Radius != want {
 		t.Fatalf("hub radius = %v, want %v", coverage.Radius, want)
 	}
 }
 
 func TestBuildingCoverageFallsBackToDefinitionForPlacedBuilding(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		PositionComp{X: 2, Y: 3},
 		BuildingComp{Type: core.Marketplace, Width: 2, Height: 2, Built: true},
@@ -96,7 +96,7 @@ func TestBuildingCoverageFallsBackToDefinitionForPlacedBuilding(t *testing.T) {
 	if !ok {
 		t.Fatal("missing type fallback coverage")
 	}
-	if want := float64(core.BuildingDefs[core.Marketplace].Production.Radius); coverage.Radius != want {
+	if want := float64(15); coverage.Radius != want {
 		t.Fatalf("radius = %v, want %v", coverage.Radius, want)
 	}
 }

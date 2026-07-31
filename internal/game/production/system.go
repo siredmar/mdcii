@@ -13,8 +13,8 @@ func (*System) Update(state *game.GameState, deltaSeconds float64) {
 	for _, id := range ecs.Query1Unsorted[game.ProducerComp](state.World) {
 		state.UpdateLegacyProducer(id, deltaSeconds)
 	}
-	for _, id := range ecs.Query2Unsorted[game.OriginalProductionComp, game.BuildingResourceComp](state.World) {
-		state.UpdateOriginalProducer(id, deltaSeconds)
+	for _, id := range ecs.Query2Unsorted[game.ProductionComp, game.BuildingResourceComp](state.World) {
+		state.UpdateCatalogProducer(id, deltaSeconds)
 	}
 
 	state.PrepareFields()

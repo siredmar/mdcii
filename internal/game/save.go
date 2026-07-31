@@ -7,6 +7,7 @@ import (
 	"reflect"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
@@ -14,6 +15,7 @@ type MapGenerator func(width, height int, seed int64) *mapgen.Map
 
 // SaveData is the top-level serialization format.
 type SaveData struct {
+	CatalogID       building.CatalogID    `json:"catalog_id,omitempty"`
 	MapSeed         int64                 `json:"map_seed"`
 	MapWidth        int                   `json:"map_width"`
 	MapHeight       int                   `json:"map_height"`
@@ -47,6 +49,9 @@ func (gs *GameState) SaveGame(filename string) error {
 		BuildRot:        gs.BuildRotation,
 		AnimationTimers: gs.savedAnimationTimers(),
 	}
+	if gs.Buildings != nil {
+		sd.CatalogID = gs.Buildings.ID
+	}
 
 	for _, id := range gs.World.AllEntities() {
 		se := SavedEntity{
@@ -79,13 +84,25 @@ func (gs *GameState) SaveGame(filename string) error {
 
 // LoadGame reconstructs a GameState from a JSON save file.
 func LoadGame(filename string) (*GameState, error) {
-	return LoadGameWithGenerator(filename, nil)
+	return LoadGameWithCatalogs(filename, nil, nil)
 }
 
 // LoadGameWithGenerator supports legacy saves that predate embedded map tiles.
 // The composition layer supplies the concrete generator; the game package does
 // not choose a world-generation implementation.
 func LoadGameWithGenerator(filename string, generator MapGenerator) (*GameState, error) {
+	return LoadGameWithCatalogs(filename, nil, generator)
+}
+
+// BuildingCatalogLoader resolves immutable catalogs by the ID referenced from
+// native saves. building.Store implements this interface.
+type BuildingCatalogLoader interface {
+	Load(building.CatalogID) (*building.Catalog, error)
+}
+
+// LoadGameWithCatalogs reconstructs a native save using its exact game-data
+// catalog. Legacy saves without a catalog ID remain readable.
+func LoadGameWithCatalogs(filename string, catalogs BuildingCatalogLoader, generator MapGenerator) (*GameState, error) {
 	data, err := os.ReadFile(filename)
 	if err != nil {
 		return nil, fmt.Errorf("read save file: %w", err)
@@ -95,12 +112,22 @@ func LoadGameWithGenerator(filename string, generator MapGenerator) (*GameState,
 	if err := json.Unmarshal(data, &sd); err != nil {
 		return nil, fmt.Errorf("unmarshal save data: %w", err)
 	}
+	var gameData *building.Catalog
+	if sd.CatalogID != "" {
+		if catalogs == nil {
+			return nil, fmt.Errorf("save references building catalog %q but no catalog loader was provided", sd.CatalogID)
+		}
+		gameData, err = catalogs.Load(sd.CatalogID)
+		if err != nil {
+			return nil, fmt.Errorf("load building catalog %q: %w", sd.CatalogID, err)
+		}
+	}
 
 	m, err := mapFromSaveData(sd, generator)
 	if err != nil {
 		return nil, err
 	}
-	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false, BuildingCatalog: gameData})
 	gs.Rotation = sd.Rotation
 	gs.BuildRotation = sd.BuildRot
 	gs.restoreAnimationTimers(sd.AnimationTimers)
@@ -171,10 +198,12 @@ var componentRegistry = map[string]reflect.Type{
 	"game.ProducerReadyQueueComp":   reflect.TypeOf(ProducerReadyQueueComp{}),
 	"game.NonBlockingComp":          reflect.TypeOf(NonBlockingComp{}),
 	"game.BuildingAnimationComp":    reflect.TypeOf(BuildingAnimationComp{}),
-	"game.OriginalBuildingComp":     reflect.TypeOf(OriginalBuildingComp{}),
+	"game.BuildingBehaviorComp":     reflect.TypeOf(BuildingBehaviorComp{}),
+	"game.OriginalBuildingComp":     reflect.TypeOf(BuildingBehaviorComp{}),
 	"game.IslandResourceComp":       reflect.TypeOf(IslandResourceComp{}),
 	"game.BuildingResourceComp":     reflect.TypeOf(BuildingResourceComp{}),
-	"game.OriginalProductionComp":   reflect.TypeOf(OriginalProductionComp{}),
+	"game.ProductionComp":           reflect.TypeOf(ProductionComp{}),
+	"game.OriginalProductionComp":   reflect.TypeOf(ProductionComp{}),
 	"game.IslandComp":               reflect.TypeOf(IslandComp{}),
 	"game.BuildRangeComp":           reflect.TypeOf(BuildRangeComp{}),
 	"game.ProducerComp":             reflect.TypeOf(ProducerComp{}),
@@ -200,5 +229,35 @@ func unmarshalComponent(name string, data json.RawMessage) (any, error) {
 	if err := json.Unmarshal(data, ptr.Interface()); err != nil {
 		return nil, err
 	}
-	return ptr.Elem().Interface(), nil
+	component := ptr.Elem().Interface()
+	if name == "game.OriginalBuildingComp" {
+		behavior := component.(BuildingBehaviorComp)
+		var legacy struct {
+			CODID       int
+			BuildSample string
+		}
+		if err := json.Unmarshal(data, &legacy); err != nil {
+			return nil, err
+		}
+		behavior.VisualID = legacy.CODID
+		behavior.Archetype = legacy.BuildSample
+		return behavior, nil
+	}
+	if field, ok := component.(FieldComp); ok {
+		var legacy struct {
+			SourceCODID int
+			FarmCODID   int
+		}
+		if err := json.Unmarshal(data, &legacy); err != nil {
+			return nil, err
+		}
+		if field.SourceVisualID == 0 {
+			field.SourceVisualID = legacy.SourceCODID
+		}
+		if field.FarmVisualID == 0 {
+			field.FarmVisualID = legacy.FarmCODID
+		}
+		return field, nil
+	}
+	return component, nil
 }

@@ -10,7 +10,7 @@ import (
 )
 
 func TestSystemInitializeRebuildsRoadState(t *testing.T) {
-	state := game.NewGameStateWithOptions(grassMap(8, 8), game.GameStateOptions{})
+	state := newTestGameStateWithOptions(grassMap(8, 8), game.GameStateOptions{})
 	buildingID := state.World.Spawn(
 		game.PositionComp{X: 3, Y: 2},
 		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -34,7 +34,7 @@ func TestSystemInitializeRebuildsRoadState(t *testing.T) {
 }
 
 func TestSystemClaimsTargetsInSortedCartOrder(t *testing.T) {
-	state := game.NewGameStateWithOptions(grassMap(20, 12), game.GameStateOptions{})
+	state := newTestGameStateWithOptions(grassMap(20, 12), game.GameStateOptions{})
 	state.DebugInfiniteResources = false
 
 	harborID := state.PlaceBuildingRotated(core.Harbor, 1, 4, 0)
@@ -46,7 +46,7 @@ func TestSystemClaimsTargetsInSortedCartOrder(t *testing.T) {
 		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		game.IslandComp{IslandID: 1},
 		game.BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		game.OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		game.ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	for x := 1; x <= 8; x++ {
 		state.PlaceRoad(x, 5)
@@ -77,7 +77,7 @@ func TestSystemClaimsTargetsInSortedCartOrder(t *testing.T) {
 }
 
 func TestSystemPreparesAndAdvancesProducerCollector(t *testing.T) {
-	state := game.NewGameStateWithOptions(grassMap(16, 8), game.GameStateOptions{})
+	state := newTestGameStateWithOptions(grassMap(16, 8), game.GameStateOptions{})
 	state.DebugInfiniteResources = false
 
 	ownerID := state.World.Spawn(
@@ -85,7 +85,7 @@ func TestSystemPreparesAndAdvancesProducerCollector(t *testing.T) {
 		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		game.IslandComp{IslandID: 1},
 		game.BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
-		game.OriginalProductionComp{
+		game.ProductionComp{
 			Produces: "Cloth",
 			Inputs:   map[string]float64{"Wool": 1},
 			Radius:   20,
@@ -96,7 +96,7 @@ func TestSystemPreparesAndAdvancesProducerCollector(t *testing.T) {
 		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		game.IslandComp{IslandID: 1},
 		game.BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{"Wool": 5}, Capacity: 20},
-		game.OriginalProductionComp{Produces: "Wool"},
+		game.ProductionComp{Produces: "Wool"},
 	)
 	for x := 2; x <= 8; x++ {
 		state.PlaceRoad(x, 4)

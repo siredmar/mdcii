@@ -55,8 +55,8 @@ type FieldComp struct {
 	HarvestDuration  float64
 	Harvesting       bool
 	WorkerID         ecs.EntityID
-	SourceCODID      int
-	FarmCODID        int
+	SourceVisualID   int
+	FarmVisualID     int
 	AnimationFrameID int
 }
 
@@ -110,11 +110,12 @@ type ProducerComp struct {
 	MaxStock float64
 }
 
-// OriginalBuildingComp keeps decoded haeuser.cod identity for imported buildings.
-type OriginalBuildingComp struct {
-	CODID          int
+// BuildingBehaviorComp stores per-entity behavior and visual metadata derived
+// from the active building catalog.
+type BuildingBehaviorComp struct {
+	VisualID       int
 	Kind           string
-	BuildSample    string
+	Archetype      string
 	ProductionKind string
 	BuildingGroup  int
 	Produces       core.Ware
@@ -163,8 +164,8 @@ const (
 	AnimationNone
 )
 
-// OriginalProductionComp models decoded haeuser.cod production timing and inputs.
-type OriginalProductionComp struct {
+// ProductionComp stores the runtime state of a catalog-defined production cycle.
+type ProductionComp struct {
 	Produces         core.Ware
 	ProduceAmount    float64
 	Inputs           map[core.Ware]float64
@@ -175,7 +176,7 @@ type OriginalProductionComp struct {
 	Active           bool
 	AnimationMode    AnimationMode
 	AnimationSteps   int
-	// Radius is the decoded haeuser.cod reach radius: the tile distance within
+	// Radius is the catalog reach radius: the tile distance within
 	// which this building can reach others. A producing factory uses it to find
 	// source buildings it can collect inputs from; a marketplace/harbor uses it
 	// to bound which buildings its carts service. Zero means "no radius set".

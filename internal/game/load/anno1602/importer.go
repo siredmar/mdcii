@@ -10,11 +10,12 @@ import (
 	haeusercache "github.com/siredmar/mdcii-engine/internal/asset/anno1602/buildings"
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
-const implicitGrassCODID = 0
+const implicitGrassVisualID = 0
 
 type Options struct {
 	GameDir string
@@ -29,17 +30,29 @@ func LoadGameState(opts Options) (*game.GameState, error) {
 		return nil, fmt.Errorf("original savegame path is required")
 	}
 
-	buildingCatalog, err := LoadBuildingCatalog(opts.GameDir)
+	source, err := LoadBuildingSource(opts.GameDir)
 	if err != nil {
 		return nil, err
 	}
-	return LoadGameStateWithCatalog(opts, buildingCatalog)
+	gameData, err := GameDataCatalog(source)
+	if err != nil {
+		return nil, err
+	}
+	return loadGameStateWithCatalogs(opts, source.Catalog, gameData)
 }
 
 // LoadGameStateWithCatalog imports an original savegame using an already-loaded
 // building catalog, so callers that need the catalog for other purposes (e.g.
 // injecting cod-driven radii) do not have to parse haeuser.cod twice.
 func LoadGameStateWithCatalog(opts Options, buildingCatalog *buildingscod.Buildings) (*game.GameState, error) {
+	gameData, err := GameDataCatalogFromDecoded(buildingCatalog)
+	if err != nil {
+		return nil, err
+	}
+	return loadGameStateWithCatalogs(opts, buildingCatalog, gameData)
+}
+
+func loadGameStateWithCatalogs(opts Options, buildingCatalog *buildingscod.Buildings, gameData *building.Catalog) (*game.GameState, error) {
 	if opts.GameDir == "" {
 		return nil, fmt.Errorf("original game directory is required")
 	}
@@ -64,7 +77,7 @@ func LoadGameStateWithCatalog(opts Options, buildingCatalog *buildingscod.Buildi
 	if err := parser.Parse(buildingCatalog); err != nil {
 		return nil, err
 	}
-	return GameStateFromParser(parser, buildingCatalog), nil
+	return GameStateFromParserWithCatalog(parser, buildingCatalog, gameData), nil
 }
 
 // LoadBuildingCatalog loads the cached haeuser.cod building catalog, generating
@@ -73,80 +86,10 @@ func LoadBuildingCatalog(gameDir string) (*buildingscod.Buildings, error) {
 	return haeusercache.Load(gameDir)
 }
 
-// RegisterCODBuildingIDs replaces stale catalog entries and registers every
-// decoded COD building definition. COD values, including radii, are copied
-// without consulting bootstrap definitions.
-func RegisterCODBuildingIDs(catalog *buildingscod.Buildings) {
-	core.ResetBuildingDefs()
-	if catalog == nil {
-		return
-	}
-	growthDurations := forestGrowthDurations(catalog)
-	seen := make(map[int]bool)
-	for _, b := range catalog.BuildingsVector {
-		registerCODBuildingID(b, seen, growthDurations)
-	}
-	for _, b := range catalog.Buildings {
-		registerCODBuildingID(b, seen, growthDurations)
-	}
-}
-
-func registerCODBuildingID(b *buildingscod.Building, seen map[int]bool, growthDurations map[int]float64) {
-	if b == nil || b.Id < 0 || seen[b.Id] {
-		return
-	}
-	seen[b.Id] = true
-	prod := b.HouseProduction
-	rawMaterial := originalRawMaterialName(prod.Rohstoff)
-	produces := originalWareName(prod.Ware)
-	produceAmount := float64(prod.Prodmenge)
-	if produceAmount <= 0 {
-		produceAmount = 1
-	}
-	capacity := float64(prod.Maxlager)
-	if capacity <= 0 {
-		capacity = 1
-	}
-	inputs := map[string]float64{}
-	if raw := originalRawMaterialName(prod.Rohstoff); raw != "" && originalRawMaterialRequiresStorage(prod.Rohstoff, prod.Ware) {
-		amount := float64(prod.Rohmenge)
-		if amount <= 0 {
-			amount = 1
-		}
-		inputs[raw] = amount
-	}
-	if material := originalMaterialName(prod.Workstoff); material != "" {
-		amount := float64(prod.Workmenge)
-		if amount <= 0 {
-			amount = 1
-		}
-		inputs[material] += amount
-	}
-	core.RegisterBuildingDef(core.BuildingDef{
-		Type:            buildingID(b.Id),
-		Name:            fmt.Sprintf("COD %d %s %s", b.Id, b.Kind, prod.Kind),
-		Width:           positiveOrDefault(b.Size.W, 1),
-		Height:          positiveOrDefault(b.Size.H, 1),
-		Production:      core.BuildingProduction{Radius: prod.Radius},
-		AtlasID:         b.Id,
-		RoadVariants:    importedRoadVariants(b),
-		CODID:           b.Id,
-		Kind:            string(b.Kind),
-		BuildSample:     string(b.BuildSample),
-		ProductionKind:  string(prod.Kind),
-		BuildingGroup:   prod.BGruppe,
-		RawMaterial:     rawMaterial,
-		Produces:        produces,
-		ProduceAmount:   produceAmount,
-		Inputs:          inputs,
-		Capacity:        capacity,
-		Interval:        float64(prod.Interval),
-		AnimationMode:   int(originalAnimationMode(b)),
-		AnimationSteps:  b.AnimationAmount,
-		AnimationTime:   b.AnimationTime,
-		GrowthDuration:  growthDurations[b.Id],
-		DepositResource: originalOreDepositResource(prod),
-	})
+// LoadBuildingSource reads HAEUSER.COD with source fingerprints. This is the
+// production import path used to create a versioned neutral catalog.
+func LoadBuildingSource(gameDir string) (haeusercache.Source, error) {
+	return haeusercache.LoadSource(gameDir)
 }
 
 func importedRoadVariants(b *buildingscod.Building) [4]core.BuildingID {
@@ -218,7 +161,7 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 		return cfg
 	}
 	if woodcutter := firstWoodcutterPlantationBuilding(catalog); woodcutter != nil {
-		cfg.WoodcutterCODID = woodcutter.Id
+		cfg.WoodcutterVisualID = woodcutter.Id
 		if resource := originalRawMaterialName(woodcutter.HouseProduction.Rohstoff); resource != "" {
 			cfg.TreeResource = resource
 		}
@@ -232,7 +175,7 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 			}
 		}
 	}
-	cfg.FarmCODID = farm.Id
+	cfg.FarmVisualID = farm.Id
 	cfg.FarmType = buildingID(farm.Id)
 	cfg.Resource = originalRawMaterialName(farm.HouseProduction.Rohstoff)
 	if cfg.Resource == "" {
@@ -243,7 +186,7 @@ func FieldConfigFromCatalog(catalog *buildingscod.Buildings) game.FieldConfig {
 		cfg.ResourceOutput = cfg.Resource
 	}
 	if field := rawGrowthFieldForPlantation(catalog, farm); field != nil {
-		cfg.FieldCODID = field.Id
+		cfg.FieldVisualID = field.Id
 		// AnimationAmount is the growth-frame count; MaxStage is the last frame
 		// index, so a ready field shows the final mature frame instead of
 		// wrapping back to the bare initial frame.
@@ -330,13 +273,23 @@ func catalogBuildingByID(catalog *buildingscod.Buildings, id int) *buildingscod.
 }
 
 func GameStateFromParser(parser *gam.GamParser, buildingCatalog *buildingscod.Buildings) *game.GameState {
-	RegisterCODBuildingIDs(buildingCatalog)
+	gameData, err := GameDataCatalogFromDecoded(buildingCatalog)
+	if err != nil {
+		panic(err)
+	}
+	return GameStateFromParserWithCatalog(parser, buildingCatalog, gameData)
+}
+
+// GameStateFromParserWithCatalog completes the import boundary: raw COD data
+// is used while translating entities, while the resulting state retains only
+// the neutral catalog.
+func GameStateFromParserWithCatalog(parser *gam.GamParser, buildingCatalog *buildingscod.Buildings, gameData *building.Catalog) *game.GameState {
 	gameMap := newMapForIslands(parser.Islands5)
 	for _, island := range parser.Islands5 {
 		copyIslandTiles(gameMap, island, buildingCatalog)
 	}
 
-	state := game.NewGameStateWithOptions(gameMap, game.GameStateOptions{SpawnForestTrees: false})
+	state := game.NewGameStateWithOptions(gameMap, game.GameStateOptions{SpawnForestTrees: false, BuildingCatalog: gameData})
 	ApplyFieldConfig(state, buildingCatalog)
 	for _, island := range parser.Islands5 {
 		spawnIslandVisuals(state, island, buildingCatalog)
@@ -423,7 +376,7 @@ func spawnIslandVisuals(state *game.GameState, island *chunks.Island5, buildingC
 			base := island.BaseField(x, y)
 			overlay, hasOverlay := island.OverlayField(x, y)
 			if buildingMask[y][x] && baseNeedsImplicitGrass(base, buildingCatalog) {
-				spawnIslandFieldVisual(state, island, buildingCatalog, chunks.Field{Id: implicitGrassCODID, Posx: x, Posy: y}, x, y, claimedDeposits)
+				spawnIslandFieldVisual(state, island, buildingCatalog, chunks.Field{Id: implicitGrassVisualID, Posx: x, Posy: y}, x, y, claimedDeposits)
 			}
 			if base.Id != 0xFFFF && ((!hasOverlay && !buildingMask[y][x]) || retainBaseVisual(base, buildingMask[y][x], buildingCatalog)) {
 				spawnIslandFieldVisual(state, island, buildingCatalog, base, x, y, claimedDeposits)
@@ -460,7 +413,7 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 	}
 
 	// A growing raw-growth crop tile carries no crop identity of its
-	// own; its ripe partner at CODID+1 does. Adopt the ripe crop's
+	// own; its ripe partner at VisualID+1 does. Adopt the ripe crop's
 	// ware/raw-material so the tile is typed as farmland, not wood,
 	// while keeping the growing building's graphic and animation.
 	produces := originalWareName(codBuilding.HouseProduction.Ware)
@@ -483,6 +436,10 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 	if animationMode == game.AnimationAlways || (production != nil && animationMode == game.AnimationDuringProduction) {
 		animationFrame = 0
 	}
+	growthDuration := 0.0
+	if definition, ok := state.BuildingDefinition(buildingType); ok {
+		growthDuration = definition.GrowthDuration
+	}
 	components := []any{
 		game.PositionComp{X: wx, Y: wy},
 		game.BuildingComp{
@@ -501,16 +458,16 @@ func spawnIslandFieldVisual(state *game.GameState, island *chunks.Island5, build
 			HasAnchorOffset: true,
 		},
 		game.IslandComp{IslandID: islandID},
-		game.OriginalBuildingComp{
-			CODID:          codBuilding.Id,
+		game.BuildingBehaviorComp{
+			VisualID:       codBuilding.Id,
 			Kind:           codBuilding.Kind.String(),
-			BuildSample:    string(codBuilding.BuildSample),
+			Archetype:      string(codBuilding.BuildSample),
 			ProductionKind: string(codBuilding.HouseProduction.Kind),
 			BuildingGroup:  codBuilding.HouseProduction.BGruppe,
 			Produces:       produces,
 			RawMaterial:    rawMaterial,
 			AnimationSteps: codBuilding.AnimationAmount,
-			GrowthDuration: core.BuildingDefs[buildingType].GrowthDuration,
+			GrowthDuration: growthDuration,
 		},
 	}
 	if buildingResource != nil {
@@ -618,7 +575,7 @@ func originalCapacityProviderType(codBuilding *buildingscod.Building) (core.Buil
 	}
 }
 
-func originalResourceComponents(codBuilding *buildingscod.Building) (*game.BuildingResourceComp, *game.OriginalProductionComp) {
+func originalResourceComponents(codBuilding *buildingscod.Building) (*game.BuildingResourceComp, *game.ProductionComp) {
 	p := codBuilding.HouseProduction
 	if originalProductionIsRawSource(p.Kind) {
 		return nil, nil
@@ -655,7 +612,7 @@ func originalResourceComponents(codBuilding *buildingscod.Building) (*game.Build
 			Inbox:    make(map[string]float64),
 			Outbox:   make(map[string]float64),
 			Capacity: capacity,
-		}, &game.OriginalProductionComp{
+		}, &game.ProductionComp{
 			Produces:        produces,
 			ProduceAmount:   produceAmount,
 			Inputs:          inputs,
@@ -818,7 +775,7 @@ func abs(v int) int {
 // growing raw-growth tile represents, or nil if it is wood/not a crop. Every
 // crop/tree in haeuser.cod exists as a consecutive (growing, ripe) id pair; the
 // growing stage carries no crop identity, so we look up the ripe partner at
-// CODID+1 to distinguish a crop (Grain, Cotton, …) from wood (Tree/Wood).
+// VisualID+1 to distinguish a crop (Grain, Cotton, …) from wood (Tree/Wood).
 func resolveGrowingCropCODBuilding(cat *buildingscod.Buildings, b *buildingscod.Building) *buildingscod.Building {
 	if b.Kind != buildingscod.KindForrest {
 		return nil

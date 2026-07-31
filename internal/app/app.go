@@ -4,13 +4,16 @@ package app
 import (
 	"fmt"
 	"math/rand"
+	"path/filepath"
 	"time"
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	atlascache "github.com/siredmar/mdcii-engine/internal/asset/anno1602/atlas"
+	"github.com/siredmar/mdcii-engine/internal/asset/anno1602/cachepath"
 	"github.com/siredmar/mdcii-engine/internal/asset/atlas"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	buildingdata "github.com/siredmar/mdcii-engine/internal/game/building"
 	buildinganimation "github.com/siredmar/mdcii-engine/internal/game/building/animation"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
@@ -152,11 +155,22 @@ func New(opts Options) (*App, error) {
 	if err != nil {
 		return nil, fmt.Errorf("load atlas: %w", err)
 	}
-	catalog, err := originalsave.LoadBuildingCatalog(opts.OriginalGameDir)
+	source, err := originalsave.LoadBuildingSource(opts.OriginalGameDir)
 	if err != nil {
 		return nil, fmt.Errorf("load building catalog: %w", err)
 	}
-	originalsave.RegisterCODBuildingIDs(catalog)
+	catalog := source.Catalog
+	gameData, err := originalsave.GameDataCatalog(source)
+	if err != nil {
+		return nil, fmt.Errorf("generate game-data catalog: %w", err)
+	}
+	cacheDir, err := cachepath.CacheDir()
+	if err != nil {
+		return nil, fmt.Errorf("resolve game-data catalog store: %w", err)
+	}
+	if err := buildingdata.NewStore(filepath.Join(cacheDir, "game-data", "buildings")).Save(gameData); err != nil {
+		return nil, fmt.Errorf("store game-data catalog: %w", err)
+	}
 	buildings, err := originalsave.BuildMenuCatalog(catalog)
 	if err != nil {
 		return nil, fmt.Errorf("build menu catalog: %w", err)
@@ -164,13 +178,13 @@ func New(opts Options) (*App, error) {
 	if err := buildings.Validate(); err != nil {
 		return nil, fmt.Errorf("validate build menu catalog: %w", err)
 	}
-	if err := buildings.ValidateRegisteredBuildingDefs(); err != nil {
+	if err := buildings.ValidateBuildingDefinitions(gameData); err != nil {
 		return nil, fmt.Errorf("validate build menu model definitions: %w", err)
 	}
 
 	var state *game.GameState
 	if opts.OriginalSave != "" {
-		var loader gameload.Loader = originalsave.NewLoader(opts.OriginalGameDir, catalog)
+		var loader gameload.Loader = originalsave.NewLoaderWithCatalog(opts.OriginalGameDir, catalog, gameData)
 		state, err = loader.Load(opts.OriginalSave)
 		if err != nil {
 			return nil, fmt.Errorf("load savegame: %w", err)
@@ -184,7 +198,7 @@ func New(opts Options) (*App, error) {
 		if seed == 0 {
 			seed = time.Now().UnixNano()
 		}
-		state = game.NewGameState(worldgen.Generate(size, size, seed))
+		state = game.NewGameStateWithOptions(worldgen.Generate(size, size, seed), game.GameStateOptions{SpawnForestTrees: true, BuildingCatalog: gameData})
 	}
 	originalsave.ApplyFieldConfig(state, catalog)
 	state.DebugInfiniteResources = opts.DebugInfiniteResources

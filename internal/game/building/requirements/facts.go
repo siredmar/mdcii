@@ -13,9 +13,9 @@ const (
 
 type BuildingFacts struct {
 	BuildingID     model.BuildingID
-	CODID          int
+	VisualID       int
 	Kind           string
-	BuildSample    string
+	Archetype      string
 	ProductionKind string
 	BuildingGroup  int
 	Produces       string
@@ -28,9 +28,9 @@ func (f BuildingFacts) ProducesGoods() bool { return f.Produces != "" }
 // Selector ANDs its populated fields. Multiple selectors in a rule are ORed.
 type Selector struct {
 	BuildingIDs     []model.BuildingID
-	CODIDs          []int
+	VisualIDs       []int
 	Kinds           []string
-	BuildSamples    []string
+	Archetypes      []string
 	ProductionKinds []string
 	BuildingGroups  []int
 	ProducesGoods   BoolMatch
@@ -38,9 +38,9 @@ type Selector struct {
 
 func (s Selector) Matches(f BuildingFacts) bool {
 	return matchesComparable(s.BuildingIDs, f.BuildingID) &&
-		matchesComparable(s.CODIDs, f.CODID) &&
+		matchesComparable(s.VisualIDs, f.VisualID) &&
 		matchesComparable(s.Kinds, f.Kind) &&
-		matchesComparable(s.BuildSamples, f.BuildSample) &&
+		matchesComparable(s.Archetypes, f.Archetype) &&
 		matchesComparable(s.ProductionKinds, f.ProductionKind) &&
 		matchesComparable(s.BuildingGroups, f.BuildingGroup) &&
 		matchesBool(s.ProducesGoods, f.ProducesGoods())

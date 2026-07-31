@@ -33,9 +33,6 @@ func (catalog BuildingVisualCatalog) ValidateAtlasIDs(hasAtlasID func(int) bool)
 			continue
 		}
 		name := fmt.Sprintf("building %q", btype)
-		if buildDef, ok := core.BuildingDefs[btype]; ok {
-			name = buildDef.Name
-		}
 		return fmt.Errorf("%s atlas_id %d not found in texture atlas", name, def.AtlasID)
 	}
 	return nil
@@ -58,8 +55,8 @@ func (gs *GameState) AtlasBuildingIDForType(btype core.BuildingID) (int, bool) {
 	if ok {
 		return def.AtlasID, true
 	}
-	if buildDef, ok := core.BuildingDefs[btype]; ok && buildDef.AtlasID > 0 {
-		return buildDef.AtlasID, true
+	if buildDef, ok := gs.BuildingDefinition(btype); ok && buildDef.VisualID > 0 {
+		return buildDef.VisualID, true
 	}
 	return 0, false
 }
@@ -67,9 +64,9 @@ func (gs *GameState) AtlasBuildingIDForType(btype core.BuildingID) (int, bool) {
 func DefaultFieldConfig() FieldConfig {
 	return FieldConfig{
 		FarmType:           core.Farm,
-		FarmCODID:          2001,
-		WoodcutterCODID:    2001,
-		FieldCODID:         2001,
+		FarmVisualID:          2001,
+		WoodcutterVisualID:    2001,
+		FieldVisualID:         2001,
 		Resource:           "Grain",
 		ResourceOutput:     "Grain",
 		TreeResource:       "Tree",
@@ -90,11 +87,11 @@ func (gs *GameState) SetFieldConfig(config FieldConfig) {
 	if config.FarmType == "" {
 		config.FarmType = base.FarmType
 	}
-	if config.FarmCODID <= 0 {
-		config.FarmCODID = base.FarmCODID
+	if config.FarmVisualID <= 0 {
+		config.FarmVisualID = base.FarmVisualID
 	}
-	if config.WoodcutterCODID <= 0 {
-		config.WoodcutterCODID = base.WoodcutterCODID
+	if config.WoodcutterVisualID <= 0 {
+		config.WoodcutterVisualID = base.WoodcutterVisualID
 	}
 	if config.Resource == "" {
 		config.Resource = base.Resource
@@ -146,9 +143,9 @@ func (gs *GameState) SetFieldConfig(config FieldConfig) {
 			config.HarvestDuration = 1
 		}
 	}
-	if config.FieldCODID <= 0 {
+	if config.FieldVisualID <= 0 {
 		if atlasID, ok := gs.AtlasBuildingIDForType(core.Field); ok {
-			config.FieldCODID = atlasID
+			config.FieldVisualID = atlasID
 		}
 	}
 	gs.FieldConfig = config

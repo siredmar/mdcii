@@ -1,35 +1,32 @@
 package anno1602
 
 import (
-	"sort"
-
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	"github.com/siredmar/mdcii-engine/internal/game/building/requirements"
-	model "github.com/siredmar/mdcii-engine/internal/game/model"
 )
 
-func Facts(def model.BuildingDef) requirements.BuildingFacts {
+func Facts(def building.Definition) requirements.BuildingFacts {
 	return requirements.BuildingFacts{
-		BuildingID:     def.Type,
-		CODID:          def.CODID,
-		Kind:           def.Kind,
-		BuildSample:    def.BuildSample,
-		ProductionKind: def.ProductionKind,
-		BuildingGroup:  def.BuildingGroup,
-		Produces:       def.Produces,
-		HasInputs:      len(def.Inputs) != 0,
+		BuildingID:     def.ID,
+		VisualID:       def.VisualID,
+		Archetype:      def.Archetype,
+		Kind:           string(def.Kind),
+		ProductionKind: string(def.Production.Kind),
+		BuildingGroup:  def.ResidenceGroup,
+		Produces:       def.Production.Produces,
+		HasInputs:      len(def.Production.Inputs) != 0,
 		Radius:         def.Production.Radius,
 	}
 }
 
-func AllFacts(definitions map[model.BuildingID]model.BuildingDef) []requirements.BuildingFacts {
-	types := make([]model.BuildingID, 0, len(definitions))
-	for buildingType := range definitions {
-		types = append(types, buildingType)
+func AllFacts(catalog *building.Catalog) []requirements.BuildingFacts {
+	if catalog == nil {
+		return nil
 	}
-	sort.Slice(types, func(i, j int) bool { return types[i] < types[j] })
-	facts := make([]requirements.BuildingFacts, 0, len(types))
-	for _, buildingType := range types {
-		facts = append(facts, Facts(definitions[buildingType]))
+	definitions := catalog.All()
+	facts := make([]requirements.BuildingFacts, 0, len(definitions))
+	for _, definition := range definitions {
+		facts = append(facts, Facts(definition))
 	}
 	return facts
 }

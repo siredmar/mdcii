@@ -5,12 +5,14 @@ import (
 	"testing"
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
+	"github.com/siredmar/mdcii-engine/internal/testsupport"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
 
 func TestBuildingFootprintUsesRectWithSingleTileFallback(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	tests := []struct {
 		name       string
 		components []any
@@ -53,7 +55,7 @@ func TestBuildingFootprintUsesRectWithSingleTileFallback(t *testing.T) {
 }
 
 func TestFindPathStraightLine(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	for x := 1; x <= 5; x++ {
 		gs.PlaceRoad(x, 1)
 	}
@@ -74,7 +76,7 @@ func TestFindPathStraightLine(t *testing.T) {
 }
 
 func TestFindPathPreservesDeterministicCardinalOrder(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	for _, tile := range []mapgen.TileCoord{
 		{X: 1, Y: 1},
 		{X: 2, Y: 1},
@@ -103,7 +105,7 @@ func TestFindPathPreservesDeterministicCardinalOrder(t *testing.T) {
 }
 
 func TestFindPathLShaped(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	// Horizontal run then vertical run forming an L.
 	for x := 1; x <= 4; x++ {
 		gs.PlaceRoad(x, 1)
@@ -139,7 +141,7 @@ func TestFindPathLShaped(t *testing.T) {
 }
 
 func TestFindPathSameTileReturnsSingle(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	path := gs.FindPath(mapgen.TileCoord{X: 3, Y: 3}, mapgen.TileCoord{X: 3, Y: 3})
 	if len(path) != 1 || path[0] != (mapgen.TileCoord{X: 3, Y: 3}) {
 		t.Fatalf("same-tile path = %v, want single [3,3]", path)
@@ -147,7 +149,7 @@ func TestFindPathSameTileReturnsSingle(t *testing.T) {
 }
 
 func TestFindPathNoRoadReturnsNil(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	// No roads placed; the target is not adjacent to the start.
 	if path := gs.FindPath(mapgen.TileCoord{X: 1, Y: 1}, mapgen.TileCoord{X: 5, Y: 5}); path != nil {
 		t.Fatalf("expected nil path without roads, got %v", path)
@@ -155,7 +157,7 @@ func TestFindPathNoRoadReturnsNil(t *testing.T) {
 }
 
 func TestFindPathStepsOntoTarget(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	// Road leads up to but not onto the target (a building tile has no road).
 	gs.PlaceRoad(1, 1)
 	gs.PlaceRoad(2, 1)
@@ -170,7 +172,7 @@ func TestFindPathStepsOntoTarget(t *testing.T) {
 }
 
 func TestFindPathDisconnectedReturnsNil(t *testing.T) {
-	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(10, 10, mapgen.TileGrass))
 	// Two road segments with a gap between them.
 	gs.PlaceRoad(1, 1)
 	gs.PlaceRoad(2, 1)
@@ -183,7 +185,7 @@ func TestFindPathDisconnectedReturnsNil(t *testing.T) {
 }
 
 func TestBuildingRoadConnectivityByEdge(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 
 	// Marketplace footprint at (4,4): 4 wide x 3 high -> x=4..7, y=4..6.
 	id := gs.PlaceBuildingRotated(core.Marketplace, 4, 4, 0)
@@ -205,7 +207,7 @@ func TestBuildingRoadConnectivityByEdge(t *testing.T) {
 }
 
 func TestBuildingNotConnectedWhenRoadOnlyDiagonal(t *testing.T) {
-	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(10, 10, mapgen.TileGrass))
 	id := gs.PlaceBuilding(core.Woodcutter, 4, 4) // 2x2 at (4,4)-(5,5)
 
 	// Diagonal-only road at (6,6): touches the corner (5,5) diagonally, not an edge.
@@ -222,7 +224,7 @@ func TestBuildingNotConnectedWhenRoadOnlyDiagonal(t *testing.T) {
 }
 
 func TestFindRoadPathBetweenBuildingsChoosesShortestEdge(t *testing.T) {
-	gs := NewGameState(testMap(20, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(20, 12, mapgen.TileGrass))
 
 	// Owner 1x1 building at (2,5) (spawn minimal, like a hub).
 	ownerID := gs.World.Spawn(
@@ -256,7 +258,7 @@ func TestFindRoadPathBetweenBuildingsChoosesShortestEdge(t *testing.T) {
 }
 
 func TestFindRoadPathBetweenBuildingsPreservesFootprintSeedOrderOnTies(t *testing.T) {
-	gs := NewGameState(testMap(8, 5, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 5, mapgen.TileGrass))
 	originID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 2},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -285,7 +287,7 @@ func TestFindRoadPathBetweenBuildingsPreservesFootprintSeedOrderOnTies(t *testin
 }
 
 func TestFindRoadPathReturnsNilWhenDisconnected(t *testing.T) {
-	gs := NewGameState(testMap(14, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(14, 10, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		PositionComp{X: 2, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -304,7 +306,7 @@ func TestFindRoadPathReturnsNilWhenDisconnected(t *testing.T) {
 }
 
 func TestTwoCartsDoNotTargetSameProducer(t *testing.T) {
-	gs := NewGameState(testMap(24, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(24, 12, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Harbor operates 2 carts.
@@ -321,14 +323,14 @@ func TestTwoCartsDoNotTargetSameProducer(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	prodB := gs.World.Spawn(
 		PositionComp{X: 12, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 
 	// Road spine linking the harbor to both producers.
@@ -366,7 +368,7 @@ func targetsHas(m map[ecs.EntityID]int, id ecs.EntityID) bool {
 }
 
 func TestCartOnlyServicesRoadConnectedProducers(t *testing.T) {
-	gs := NewGameState(testMap(20, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(20, 12, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Hub with carts.
@@ -379,7 +381,7 @@ func TestCartOnlyServicesRoadConnectedProducers(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	// Disconnected producer: has output but NO road touches it.
 	disconnectedID := gs.World.Spawn(
@@ -387,7 +389,7 @@ func TestCartOnlyServicesRoadConnectedProducers(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 
 	// Road spine along row 5 from the market to the connected producer.
@@ -419,7 +421,7 @@ func TestCartOnlyServicesRoadConnectedProducers(t *testing.T) {
 }
 
 func TestRebuildRoadIndexRestoresLookup(t *testing.T) {
-	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(6, 6, mapgen.TileGrass))
 	// Spawn road entities directly, bypassing PlaceRoad's index maintenance.
 	first := gs.World.Spawn(
 		PositionComp{X: 2, Y: 2},
@@ -446,40 +448,41 @@ func TestRebuildRoadIndexRestoresLookup(t *testing.T) {
 }
 
 func TestRoadTopologyPromotesAndDemotesCODVariants(t *testing.T) {
-	const baseCODID = 9411
+	const baseVisualID = 9411
 	roadVariants := [4]core.BuildingID{}
 	for offset := range roadVariants {
-		roadVariants[offset] = core.NewBuildingID("test", baseCODID+offset)
+		roadVariants[offset] = core.NewBuildingID("test", baseVisualID+offset)
 	}
+	definitions := make([]building.Definition, 0, 4)
 	for offset := 0; offset < 4; offset++ {
 		buildingID := roadVariants[offset]
-		core.RegisterBuildingDef(core.BuildingDef{
-			Type: buildingID, Name: "test road", Width: 1, Height: 1,
-			AtlasID: baseCODID + offset, RoadVariants: roadVariants, Kind: "Street",
+		definitions = append(definitions, building.Definition{
+			ID: buildingID, Name: "test road", Kind: building.KindRoad, Width: 1, Height: 1,
+			VisualID: baseVisualID + offset, RoadVariants: roadVariants,
 		})
 	}
 
-	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
-	baseType := core.NewBuildingID("test", baseCODID)
+	gs := NewGameStateWithOptions(testMap(10, 10, mapgen.TileGrass), GameStateOptions{SpawnForestTrees: true, BuildingCatalog: testsupport.GameDataCatalog(definitions...)})
+	baseType := core.NewBuildingID("test", baseVisualID)
 	center := gs.PlaceRoadType(baseType, 4, 4)
 	gs.PlaceRoadType(baseType, 3, 4)
 	gs.PlaceRoadType(baseType, 5, 4)
-	assertRoadTopology(t, gs, center, ConnE|ConnW, baseCODID, 0)
+	assertRoadTopology(t, gs, center, ConnE|ConnW, baseVisualID, 0)
 
 	gs.PlaceRoadType(baseType, 4, 3)
-	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnW, baseCODID+2, 3)
+	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnW, baseVisualID+2, 3)
 
 	gs.PlaceRoadType(baseType, 4, 5)
-	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnS|ConnW, baseCODID+3, 0)
+	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnS|ConnW, baseVisualID+3, 0)
 
 	gs.DeleteRoad(4, 5)
-	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnW, baseCODID+2, 3)
+	assertRoadTopology(t, gs, center, ConnN|ConnE|ConnW, baseVisualID+2, 3)
 
 	gs.DeleteRoad(4, 3)
-	assertRoadTopology(t, gs, center, ConnE|ConnW, baseCODID, 0)
+	assertRoadTopology(t, gs, center, ConnE|ConnW, baseVisualID, 0)
 
 	gs.DeleteRoad(5, 4)
-	assertRoadTopology(t, gs, center, ConnW, baseCODID, 0)
+	assertRoadTopology(t, gs, center, ConnW, baseVisualID, 0)
 	westID := gs.roadEntityAt(3, 4)
 	westRoad, _ := ecs.GetComponent[RoadComp](gs.World, westID)
 	if westRoad.Connections != ConnE {
@@ -488,7 +491,7 @@ func TestRoadTopologyPromotesAndDemotesCODVariants(t *testing.T) {
 }
 
 func TestRoadPathUsesReciprocalConnectionMasks(t *testing.T) {
-	gs := NewGameState(testMap(8, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 4, mapgen.TileGrass))
 	left := gs.PlaceRoad(1, 1)
 	middle := gs.PlaceRoad(2, 1)
 	gs.PlaceRoad(3, 1)
@@ -511,7 +514,7 @@ func TestRoadPathUsesReciprocalConnectionMasks(t *testing.T) {
 }
 
 func TestCartStopsBeforeDeletedRoadSegment(t *testing.T) {
-	gs := NewGameState(testMap(8, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 4, mapgen.TileGrass))
 	gs.PlaceRoad(1, 1)
 	gs.PlaceRoad(2, 1)
 	gs.PlaceRoad(3, 1)
@@ -529,7 +532,7 @@ func TestCartStopsBeforeDeletedRoadSegment(t *testing.T) {
 }
 
 func TestRoadMutationInvalidatesHubReachability(t *testing.T) {
-	gs := NewGameState(testMap(8, 5, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 5, mapgen.TileGrass))
 	hub := gs.World.Spawn(
 		PositionComp{X: 1, Y: 2},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -553,7 +556,7 @@ func TestRoadMutationInvalidatesHubReachability(t *testing.T) {
 }
 
 func TestRoadDemolitionRefreshesAdjacentBuildingConnection(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	house := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
@@ -569,19 +572,19 @@ func TestRoadDemolitionRefreshesAdjacentBuildingConnection(t *testing.T) {
 	}
 }
 
-func assertRoadTopology(t *testing.T, gs *GameState, id ecs.EntityID, connections uint8, codID, rotation int) {
+func assertRoadTopology(t *testing.T, gs *GameState, id ecs.EntityID, connections uint8, visualID, rotation int) {
 	t.Helper()
 	road, ok := ecs.GetComponent[RoadComp](gs.World, id)
 	if !ok || road.Connections != connections {
 		t.Fatalf("RoadComp = %+v ok=%v, want connections %04b", road, ok, connections)
 	}
 	building, ok := ecs.GetComponent[BuildingComp](gs.World, id)
-	wantType := core.NewBuildingID("test", codID)
+	wantType := core.NewBuildingID("test", visualID)
 	if !ok || building.Type != wantType || building.Rotation != rotation {
 		t.Fatalf("BuildingComp = %+v ok=%v, want ID %q rotation %d", building, ok, wantType, rotation)
 	}
 	visual, ok := ecs.GetComponent[BuildingVisualComp](gs.World, id)
-	if !ok || visual.AtlasID != codID {
-		t.Fatalf("BuildingVisualComp = %+v ok=%v, want atlas %d", visual, ok, codID)
+	if !ok || visual.AtlasID != visualID {
+		t.Fatalf("BuildingVisualComp = %+v ok=%v, want atlas %d", visual, ok, visualID)
 	}
 }

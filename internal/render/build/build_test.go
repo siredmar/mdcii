@@ -50,7 +50,7 @@ func testCamera(gs *game.GameState) render.Camera {
 // TestBuildSceneEmitsBuildingItems verifies the scene builder adapts the ECS
 // world into building DrawItems in view-tile space without touching a backend.
 func TestBuildSceneEmitsBuildingItems(t *testing.T) {
-	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
+	gs := newTestGameState(filledMap(40, 40, mapgen.TileGrass))
 	// A farm is a normal (blocking) building with a visual.
 	farmID := gs.PlaceBuilding(core.Farm, 20, 20)
 	if farmID == 0 {
@@ -80,7 +80,7 @@ func TestBuildSceneEmitsBuildingItems(t *testing.T) {
 // TestBuildSceneInvalidateRebuildsIndex verifies that placing a building after
 // the first Build is reflected once the cached index is invalidated.
 func TestBuildSceneInvalidateRebuildsIndex(t *testing.T) {
-	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
+	gs := newTestGameState(filledMap(40, 40, mapgen.TileGrass))
 	b := NewSceneBuilder(gs)
 	cam := testCamera(gs)
 
@@ -98,10 +98,10 @@ func TestBuildSceneInvalidateRebuildsIndex(t *testing.T) {
 }
 
 func TestBuildingItemResolvesIndependentAnimationPhasesFromSharedClock(t *testing.T) {
-	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+	gs := newTestGameState(filledMap(40, 40, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(animationTestCatalog(map[core.BuildingID]animationTestDefinition{
 		core.House: {AnimationTime: 100},
-	})
+	}))
 	visual := game.BuildingVisualComp{AtlasID: 501}
 	building := game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true}
 	position := game.PositionComp{X: 20, Y: 20}
@@ -122,7 +122,7 @@ func TestBuildingItemResolvesIndependentAnimationPhasesFromSharedClock(t *testin
 }
 
 func TestBuildSceneGoldenSnapshot(t *testing.T) {
-	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
+	gs := newTestGameState(filledMap(40, 40, mapgen.TileGrass))
 	gs.Rotation = 1
 
 	farmID := gs.PlaceBuildingRotated(core.Farm, 20, 20, 1)
@@ -157,7 +157,7 @@ func TestBuildSceneGoldenSnapshot(t *testing.T) {
 }
 
 func TestBuildSceneCarriesRoadConnectionMasks(t *testing.T) {
-	gs := game.NewGameState(filledMap(40, 40, mapgen.TileGrass))
+	gs := newTestGameState(filledMap(40, 40, mapgen.TileGrass))
 	gs.PlaceRoad(20, 20)
 	gs.PlaceRoad(21, 20)
 	scene := NewSceneBuilder(gs).Build(testCamera(gs), noShadow{})

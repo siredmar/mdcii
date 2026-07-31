@@ -12,7 +12,7 @@ import (
 const residenceBuildingGroup = 1
 
 func BuildMenuCatalog(codCatalog *buildingscod.Buildings) (buildingcatalog.Catalog, error) {
-	codIDs := residenceCODIDs(codCatalog)
+	codIDs := residenceVisualIDs(codCatalog)
 	if len(codIDs) == 0 {
 		return buildingcatalog.Catalog{}, fmt.Errorf("haeuser.cod contains no residence with BGruppe %d", residenceBuildingGroup)
 	}
@@ -21,7 +21,7 @@ func BuildMenuCatalog(codCatalog *buildingscod.Buildings) (buildingcatalog.Catal
 	}, codIDs)
 }
 
-func residenceCODIDs(codCatalog *buildingscod.Buildings) []int {
+func residenceVisualIDs(codCatalog *buildingscod.Buildings) []int {
 	if codCatalog == nil {
 		return nil
 	}

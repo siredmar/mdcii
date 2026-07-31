@@ -9,7 +9,7 @@ import (
 )
 
 // defaultProducerRadius bounds how far a producer's own collector cart will
-// travel to fetch inputs when the decoded haeuser.cod radius is unset (0).
+// travel to fetch inputs when the catalog radius is unset (0).
 const defaultProducerRadius = 16.0
 
 // ensureProducerCollectors guarantees that every producing building which
@@ -32,11 +32,11 @@ func (gs *GameState) ensureProducerCollectors() {
 			haveCollector[cart.OwnerID] = true
 		}
 
-		for _, id := range ecs.Query3In[OriginalProductionComp, BuildingResourceComp, PositionComp](scope) {
+		for _, id := range ecs.Query3In[ProductionComp, BuildingResourceComp, PositionComp](scope) {
 			if haveCollector[id] {
 				continue
 			}
-			prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+			prod, ok := ecs.GetComponent[ProductionComp](gs.World, id)
 			if !ok || len(prod.Inputs) == 0 {
 				continue
 			}
@@ -62,7 +62,7 @@ func (gs *GameState) ensureProducerCollectors() {
 
 // producerRadius returns the reach radius for a producer, falling back to a
 // default when the decoded value is unset.
-func producerRadius(prod *OriginalProductionComp) float64 {
+func producerRadius(prod *ProductionComp) float64 {
 	if prod.Radius > 0 {
 		return prod.Radius
 	}
@@ -126,7 +126,7 @@ func (gs *GameState) hubReaches(hubID, targetID ecs.EntityID) bool {
 
 // hubCoversBuilding reports whether the target building's footprint lies within
 // the hub's coverage radius. The radius is taken from the hub's per-entity
-// BuildRangeComp (its real cod radius), falling back to the hub type's default.
+// BuildRangeComp (its catalog radius), falling back to the hub type's default.
 // Distance is measured from the nearest footprint tiles of hub and target
 // (edge-to-edge), so an adjacent building is at distance ~0 and a radius of N
 // reaches N tiles around the hub — matching the click overlay's model.
@@ -214,7 +214,7 @@ func (gs *GameState) collectorFindSource(cartID ecs.EntityID, cart *CartComp) {
 }
 
 func (gs *GameState) collectorFindSourceWithClaims(cart *CartComp, claimed map[ecs.EntityID]bool) {
-	ownerProd, ok := ecs.GetComponent[OriginalProductionComp](gs.World, cart.OwnerID)
+	ownerProd, ok := ecs.GetComponent[ProductionComp](gs.World, cart.OwnerID)
 	if !ok || len(ownerProd.Inputs) == 0 {
 		return
 	}
@@ -262,11 +262,11 @@ func (gs *GameState) findInputSource(ownerID ecs.EntityID, ware string, radius f
 		return 0, nil
 	}
 	// First choice: a producing building with the ware ready in its outbox.
-	for _, sid := range ecs.Query3In[OriginalProductionComp, BuildingResourceComp, PositionComp](scope) {
+	for _, sid := range ecs.Query3In[ProductionComp, BuildingResourceComp, PositionComp](scope) {
 		if sid == ownerID || claimed[sid] {
 			continue
 		}
-		sprod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, sid)
+		sprod, ok := ecs.GetComponent[ProductionComp](gs.World, sid)
 		if !ok || sprod.Produces != ware {
 			continue
 		}

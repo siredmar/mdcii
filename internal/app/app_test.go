@@ -8,6 +8,7 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/ecs"
 	"github.com/siredmar/mdcii-engine/internal/game"
+	buildingdata "github.com/siredmar/mdcii-engine/internal/game/building"
 	buildingcatalog "github.com/siredmar/mdcii-engine/internal/game/building/catalog"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	"github.com/siredmar/mdcii-engine/internal/geometry/isometric"
@@ -84,10 +85,10 @@ func TestWheelOverUICannotZoomWorld(t *testing.T) {
 
 func TestUpdateAdvancesGlobalAnimationTimersOnce(t *testing.T) {
 	application := testApp(30, 30)
-	application.state.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+	application.state.ConfigureBuildingAnimationTimers(animationTestCatalog(map[core.BuildingID]animationTestDefinition{
 		core.House:     {AnimationTime: 90},
 		core.FisherHut: {AnimationTime: 130},
-	})
+	}))
 
 	application.Update(0.05, Input{})
 	application.Update(0.2, Input{}) // App.Update clamps long frames to 100 ms.
@@ -380,10 +381,6 @@ func TestIslandResourcesOverlayUsesSelectedIslandWareSlots(t *testing.T) {
 		core.WareGrain: 0,
 		core.WareFood:  5,
 	})
-	core.RegisterBuildingDef(core.BuildingDef{
-		Type:     core.NewBuildingID("test", 9998),
-		Produces: core.WareIron,
-	})
 	application.state.SelectedBuilding = application.state.World.Spawn(game.IslandComp{IslandID: islandID})
 	application.showResources = true
 
@@ -524,7 +521,7 @@ func TestSelectedBuildingWithoutRadiusDoesNotShadeWorld(t *testing.T) {
 	application := testApp(30, 30)
 	building := application.state.World.Spawn(
 		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		game.OriginalBuildingComp{CODID: 9999, Kind: "Decoration"},
+		game.BuildingBehaviorComp{VisualID: 9999, Kind: "Decoration"},
 	)
 	application.state.Mode = game.ModeNormal
 	application.state.SelectedBuilding = building
@@ -618,19 +615,19 @@ func TestOriginalSaveBuildsRendererNeutralFrame(t *testing.T) {
 func TestDebugOverlayFindsImportedFarmAndFieldByFootprint(t *testing.T) {
 	application := testApp(12, 12)
 	state := application.state
-	state.SetFieldConfig(game.FieldConfig{FarmType: core.Farm, FarmCODID: 3000, FieldCODID: 3100, Resource: "TobaccoPlant", MaxStage: 5, GrowthDuration: 2, HarvestDuration: 1})
+	state.SetFieldConfig(game.FieldConfig{FarmType: core.Farm, FarmVisualID: 3000, FieldVisualID: 3100, Resource: "TobaccoPlant", MaxStage: 5, GrowthDuration: 2, HarvestDuration: 1})
 	farmID := state.World.Spawn(
 		game.PositionComp{X: 4, Y: 4},
 		game.BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		game.BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		game.OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
+		game.BuildingBehaviorComp{VisualID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
 		game.BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := state.World.Spawn(
 		game.PositionComp{X: 7, Y: 5},
 		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		game.BuildingVisualComp{AtlasID: 4100, AnimationFrame: 3},
-		game.OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
+		game.BuildingBehaviorComp{VisualID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
 	)
 	state.EnsureFieldBackedTiles()
 
@@ -655,7 +652,7 @@ func TestDebugOverlayFindsRawGrowthVisualWithoutProducer(t *testing.T) {
 		game.PositionComp{X: 3, Y: 3},
 		game.BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		game.BuildingVisualComp{AtlasID: 700, AnimationFrame: 2},
-		game.OriginalBuildingComp{CODID: 700, Kind: "Forrest"},
+		game.BuildingBehaviorComp{VisualID: 700, Kind: "Forrest"},
 	)
 
 	got, ok := application.debugGrowthAtTile(3, 3)
@@ -681,24 +678,46 @@ func testApp(width, height int) *App {
 			gameMap.Tiles[y][x] = world.TileGrass
 		}
 	}
-	state := game.NewGameState(gameMap)
+	buildings := testBuildingCatalog()
+	definitions := make([]buildingdata.Definition, 0)
+	seen := make(map[core.BuildingID]bool)
+	for _, category := range buildings.OrderedCategories() {
+		for _, menuBuilding := range category.Buildings {
+			variants := menuBuilding.PlacementVariants()
+			roadVariants := [4]core.BuildingID{}
+			if len(variants) == len(roadVariants) && variants[0].Placement.Kind == buildingcatalog.PlacementRoad {
+				for index := range roadVariants {
+					roadVariants[index] = variants[index].Placement.BuildingID
+				}
+			}
+			for _, variant := range variants {
+				id := variant.Placement.BuildingID
+				if seen[id] {
+					continue
+				}
+				seen[id] = true
+				kind := buildingdata.KindBuilding
+				switch variant.Placement.Kind {
+				case buildingcatalog.PlacementRoad:
+					kind = buildingdata.KindRoad
+				case buildingcatalog.PlacementBridge:
+					kind = buildingdata.KindBridge
+				case buildingcatalog.PlacementWall:
+					kind = buildingdata.KindWall
+				case buildingcatalog.PlacementField:
+					kind = buildingdata.KindField
+				}
+				definitions = append(definitions, buildingdata.Definition{ID: id, Name: string(menuBuilding.ID), Kind: kind, Width: 1, Height: 1, VisualID: variant.Graphic.AtlasID, RoadVariants: roadVariants})
+			}
+		}
+	}
+	state := newTestGameStateWithDefinitions(gameMap, definitions)
 	state.World.Spawn(
 		game.PositionComp{X: 0, Y: 0},
 		game.BuildingComp{Type: core.Harbor, Width: 1, Height: 1, Built: true},
 		game.IslandComp{IslandID: state.IslandIDAtTile(0, 0)},
 		game.BuildRangeComp{Range: width + height, CenterX: 0, CenterY: 0},
 	)
-	buildings := testBuildingCatalog()
-	for _, category := range buildings.OrderedCategories() {
-		for _, building := range category.Buildings {
-			for _, variant := range building.PlacementVariants() {
-				core.RegisterBuildingDef(core.BuildingDef{
-					Type: variant.Placement.BuildingID, Name: string(building.ID),
-					Width: 1, Height: 1, CODID: variant.Graphic.AtlasID,
-				})
-			}
-		}
-	}
 	if err := configureBuildingVisuals(state, buildings, func(int) bool { return true }); err != nil {
 		panic(err)
 	}

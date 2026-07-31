@@ -6,6 +6,7 @@ import (
 
 	"github.com/siredmar/mdcii-engine/internal/asset/layout"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	core "github.com/siredmar/mdcii-engine/internal/game/model"
 	mapgen "github.com/siredmar/mdcii-engine/internal/world"
 )
@@ -23,7 +24,7 @@ func testMap(w, h int, fill mapgen.TileType) *mapgen.GameMap {
 }
 
 func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
-	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(10, 10, mapgen.TileGrass))
 	id := gs.PlaceBuildingRotated(core.Harbor, 2, 2, 1)
 
 	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
@@ -52,29 +53,67 @@ func TestPlaceBuildingRotatedStoresFootprintAndVisual(t *testing.T) {
 	}
 }
 
+func TestPlacedProductionPreservesCatalogBehavior(t *testing.T) {
+	buildingID := core.NewBuildingID("test", 777)
+	gs := newTestGameStateWithDefinitions(testMap(10, 10, mapgen.TileGrass), []building.Definition{{
+		ID:             buildingID,
+		Name:           "Mill",
+		Archetype:      "Mill",
+		Kind:           building.KindBuilding,
+		Width:          1,
+		Height:         1,
+		VisualID:       777,
+		ResidenceGroup: 4,
+		GrowthDuration: 12,
+		Production: building.Production{
+			Kind:          building.ProductionProducer,
+			Produces:      "Flour",
+			ProduceAmount: 1,
+			Interval:      3,
+		},
+		Animation: building.Animation{Mode: building.AnimationDuringProduction, Steps: 5},
+	}})
+
+	id := gs.PlaceBuilding(buildingID, 2, 2)
+	behavior, ok := ecs.GetComponent[BuildingBehaviorComp](gs.World, id)
+	if !ok {
+		t.Fatal("missing BuildingBehaviorComp")
+	}
+	if behavior.VisualID != 777 || behavior.Archetype != "Mill" || behavior.BuildingGroup != 4 || behavior.GrowthDuration != 12 || behavior.AnimationSteps != 5 {
+		t.Fatalf("catalog behavior was overwritten: %+v", behavior)
+	}
+	if _, ok := ecs.GetComponent[ProductionComp](gs.World, id); !ok {
+		t.Fatal("missing ProductionComp")
+	}
+}
+
 func TestPlacedBuildingsCarryTypeCoverageRadius(t *testing.T) {
 	for _, btype := range []core.BuildingID{core.Woodcutter, core.House, core.FisherHut} {
-		gs := NewGameState(testMap(20, 20, mapgen.TileGrass))
+		gs := newTestGameState(testMap(20, 20, mapgen.TileGrass))
 		id := gs.PlaceBuilding(btype, 5, 5)
 		br, ok := ecs.GetComponent[BuildRangeComp](gs.World, id)
-		if !ok {
-			t.Fatalf("%s missing BuildRangeComp", core.BuildingDefs[btype].Name)
+		definition, exists := gs.BuildingDefinition(btype)
+		if !exists {
+			t.Fatalf("missing definition %q", btype)
 		}
-		if want := core.BuildingDefs[btype].Production.Radius; br.Range != want {
-			t.Fatalf("%s build range = %d, want %d", core.BuildingDefs[btype].Name, br.Range, want)
+		if !ok {
+			t.Fatalf("%s missing BuildRangeComp", definition.Name)
+		}
+		if want := definition.Production.Radius; br.Range != want {
+			t.Fatalf("%s build range = %d, want %d", definition.Name, br.Range, want)
 		}
 	}
 }
 
 func TestPlacedWoodcutterDoesNotProduceWithoutFieldWorker(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)
 
 	if _, ok := ecs.GetComponent[ProducerComp](gs.World, id); ok {
 		t.Fatal("placed woodcutter should not use legacy ProducerComp")
 	}
-	if _, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id); ok {
-		t.Fatal("placed woodcutter should not passively produce via OriginalProductionComp")
+	if _, ok := ecs.GetComponent[ProductionComp](gs.World, id); ok {
+		t.Fatal("placed woodcutter should not passively produce via ProductionComp")
 	}
 	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
@@ -98,7 +137,7 @@ func TestPlacedWoodcutterDoesNotProduceWithoutFieldWorker(t *testing.T) {
 }
 
 func TestResourceStockAnimationTracksOutboxCollection(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(IslandComp{IslandID: 1})
 	gs.World.Spawn(IslandResourceComp{
 		IslandID:  1,
@@ -109,7 +148,7 @@ func TestResourceStockAnimationTracksOutboxCollection(t *testing.T) {
 	id := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:       "Wood",
 			ProduceAmount:  1,
 			Interval:       8,
@@ -118,12 +157,12 @@ func TestResourceStockAnimationTracksOutboxCollection(t *testing.T) {
 		},
 	)
 
-	prod, _ := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	prod, _ := ecs.GetComponent[ProductionComp](gs.World, id)
 	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, id)
-	gs.syncOriginalProductionAnimationFrame(id, prod, res)
+	gs.syncProductionAnimationFrame(id, prod, res)
 
 	cart := &CartComp{OwnerID: ownerID, TargetID: id, Amount: 3}
-	gs.cartPickupOriginalGoods(cart)
+	gs.cartPickupProducedGoods(cart)
 
 	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
@@ -142,11 +181,11 @@ func TestResourceStockAnimationTracksOutboxCollection(t *testing.T) {
 }
 
 func TestFieldWorkerDeliveryAdvancesResourceStockAnimation(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 2001},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:       "Wood",
 			AnimationMode:  AnimationByResourceStock,
 			AnimationSteps: 4,
@@ -166,7 +205,7 @@ func TestFieldWorkerDeliveryAdvancesResourceStockAnimation(t *testing.T) {
 
 func TestBuildingVisualCatalogOverridesDefaults(t *testing.T) {
 	catalog := BuildingVisualCatalog{core.Woodcutter: {AtlasID: 529}}
-	gs := NewGameState(testMap(6, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(6, 6, mapgen.TileGrass))
 	gs.SetBuildingVisualCatalog(catalog)
 	id := gs.PlaceBuilding(core.Woodcutter, 2, 2)
 
@@ -204,8 +243,9 @@ func TestCuratedBuildingFootprintsMatchCODVisuals(t *testing.T) {
 		{btype: core.FisherHut, w: 1, h: 1},
 		{btype: core.Woodcutter, w: 2, h: 2},
 	}
+	state := newTestGameState(testMap(1, 1, mapgen.TileGrass))
 	for _, tt := range tests {
-		def := core.BuildingDefs[tt.btype]
+		def, _ := state.BuildingDefinition(tt.btype)
 		if def.Width != tt.w || def.Height != tt.h {
 			t.Fatalf("%s footprint = %dx%d, want %dx%d", def.Name, def.Width, def.Height, tt.w, tt.h)
 		}
@@ -213,8 +253,9 @@ func TestCuratedBuildingFootprintsMatchCODVisuals(t *testing.T) {
 }
 
 func TestAtlasBuildingAnchorOffsetsStayInsideRotatedFootprints(t *testing.T) {
+	state := newTestGameState(testMap(1, 1, mapgen.TileGrass))
 	for _, btype := range []core.BuildingID{core.Harbor, core.Marketplace, core.House, core.FisherHut, core.Woodcutter} {
-		def := core.BuildingDefs[btype]
+		def, _ := state.BuildingDefinition(btype)
 		for rot := 0; rot < 4; rot++ {
 			w, h := RotatedFootprint(def.Width, def.Height, rot)
 			offX, offY := layout.AnchorTileOffset(def.Width, def.Height, rot)
@@ -226,7 +267,7 @@ func TestAtlasBuildingAnchorOffsetsStayInsideRotatedFootprints(t *testing.T) {
 }
 
 func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
-	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(10, 10, mapgen.TileGrass))
 	gs.PlaceBuilding(core.Marketplace, 0, 0)
 	treeID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
@@ -254,7 +295,7 @@ func TestCanPlaceBuildingAllowsReplacingTreesOnly(t *testing.T) {
 }
 
 func TestCanPlaceBuildingRequiresEntireFootprintInsideCombinedHubRanges(t *testing.T) {
-	gs := NewGameState(testMap(20, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(20, 8, mapgen.TileGrass))
 	spawnBuildAreaHub(gs, 2, 2, 2)
 	spawnBuildAreaHub(gs, 12, 2, 2)
 
@@ -277,7 +318,7 @@ func TestBuildAreaDoesNotCrossIslandBoundary(t *testing.T) {
 	for y := 0; y < gameMap.Height; y++ {
 		gameMap.SetTile(5, y, mapgen.TileWater)
 	}
-	gs := NewGameState(gameMap)
+	gs := newTestGameState(gameMap)
 	spawnBuildAreaHub(gs, 4, 2, 10)
 
 	if !gs.BuildAreaContainsTile(4, 2) {
@@ -293,7 +334,7 @@ func TestHarborCanBootstrapOutsideExistingBuildArea(t *testing.T) {
 	for x := 0; x < gameMap.Width; x++ {
 		gameMap.SetTile(x, 0, mapgen.TileWater)
 	}
-	gs := NewGameState(gameMap)
+	gs := newTestGameState(gameMap)
 
 	if !gs.CanPlaceBuilding(core.Harbor, 2, 1) {
 		t.Fatal("harbor should establish the first build area")
@@ -304,7 +345,7 @@ func TestHarborCanBootstrapOutsideExistingBuildArea(t *testing.T) {
 }
 
 func TestCanPlaceRoadRequiresBuildArea(t *testing.T) {
-	gs := NewGameState(testMap(12, 6, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 6, mapgen.TileGrass))
 	spawnBuildAreaHub(gs, 2, 2, 2)
 
 	if !gs.CanPlaceRoad(3, 2) {
@@ -325,7 +366,7 @@ func spawnBuildAreaHub(gs *GameState, x, y, radius int) ecs.EntityID {
 }
 
 func TestGetBuildingAtTileReturnsUniqueEntityForFullFootprint(t *testing.T) {
-	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(10, 10, mapgen.TileGrass))
 	id := gs.PlaceBuildingRotated(core.Marketplace, 2, 3, 0)
 
 	bc, ok := ecs.GetComponent[BuildingComp](gs.World, id)
@@ -362,7 +403,7 @@ func TestGetBuildingAtTileReturnsUniqueEntityForFullFootprint(t *testing.T) {
 }
 
 func TestRebuildBuildingOccupancyIndexesDirectSpawnsWithStableOverlap(t *testing.T) {
-	gs := NewGameStateWithOptions(testMap(4, 4, mapgen.TileGrass), GameStateOptions{SpawnForestTrees: false})
+	gs := newTestGameStateWithOptions(testMap(4, 4, mapgen.TileGrass), GameStateOptions{SpawnForestTrees: false})
 	nonBlockingID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 1},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
@@ -384,17 +425,17 @@ func TestRebuildBuildingOccupancyIndexesDirectSpawnsWithStableOverlap(t *testing
 	}
 }
 
-func TestUpdateOriginalProductionContinuousModeStartsIndependentPhase(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+func TestUpdateCatalogProductionContinuousModeStartsIndependentPhase(t *testing.T) {
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(animationTestCatalog(map[core.BuildingID]animationTestDefinition{
 		core.House: {AnimationTime: 100},
-	})
+	}))
 	gs.AdvanceAnimationTimers(0.2)
 	id := gs.World.Spawn(
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 501},
 		BuildingResourceComp{Inbox: map[string]float64{"Grain": 10}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Flour",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"Grain": 1},
@@ -403,7 +444,7 @@ func TestUpdateOriginalProductionContinuousModeStartsIndependentPhase(t *testing
 		},
 	)
 
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 	animation, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id)
 	if !ok {
 		t.Fatal("active production animation should carry BuildingAnimationComp")
@@ -420,7 +461,7 @@ func TestUpdateOriginalProductionContinuousModeStartsIndependentPhase(t *testing
 	}
 
 	gs.AdvanceAnimationTimers(0.25)
-	gs.UpdateOriginalProduction(0)
+	gs.UpdateCatalogProduction(0)
 	animation, _ = ecs.GetComponent[BuildingAnimationComp](gs.World, id)
 	if animation.StartedTick != 2 {
 		t.Fatalf("active producer start changed to %v, want 2", animation.StartedTick)
@@ -428,10 +469,10 @@ func TestUpdateOriginalProductionContinuousModeStartsIndependentPhase(t *testing
 }
 
 func TestContinuousAnimationStopsAtIdleAndRestartsFromBeginning(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(animationTestCatalog(map[core.BuildingID]animationTestDefinition{
 		core.House: {AnimationTime: 100},
-	})
+	}))
 	id := gs.World.Spawn(
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 501, AnimationFrame: 7},
@@ -472,12 +513,12 @@ func TestContinuousAnimationStopsAtIdleAndRestartsFromBeginning(t *testing.T) {
 	}
 }
 
-func TestUpdateOriginalProductionOnProduceStepsFramePerUnit(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+func TestUpdateCatalogProductionOnProduceStepsFramePerUnit(t *testing.T) {
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 5, "Wood": 5}, Capacity: 10},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
@@ -487,7 +528,7 @@ func TestUpdateOriginalProductionOnProduceStepsFramePerUnit(t *testing.T) {
 	)
 
 	// 5s at 2s interval -> 2 completed production cycles.
-	gs.UpdateOriginalProduction(5)
+	gs.UpdateCatalogProduction(5)
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("resource-stock producer must not carry BuildingAnimationComp")
 	}
@@ -511,17 +552,17 @@ func TestUpdateOriginalProductionOnProduceStepsFramePerUnit(t *testing.T) {
 }
 
 func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.DebugInfiniteResources = true
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+	gs.ConfigureBuildingAnimationTimers(animationTestCatalog(map[core.BuildingID]animationTestDefinition{
 		core.House: {AnimationTime: 90},
-	})
+	}))
 
 	continuousID := gs.World.Spawn(
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 501},
 		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Flour",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"Grain": 2},
@@ -532,7 +573,7 @@ func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) 
 	onProduceID := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Wares: map[string]float64{}, Capacity: 3},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
@@ -542,12 +583,12 @@ func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) 
 	)
 
 	// 5s at 2s interval -> 2 completed cycles for each, despite no inputs stocked.
-	gs.UpdateOriginalProduction(5)
+	gs.UpdateCatalogProduction(5)
 
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, continuousID); !ok {
 		t.Fatal("continuous debug producer should animate while producing")
 	}
-	prod, _ := ecs.GetComponent[OriginalProductionComp](gs.World, continuousID)
+	prod, _ := ecs.GetComponent[ProductionComp](gs.World, continuousID)
 	if !prod.Active {
 		t.Fatal("continuous debug producer should stay active with infinite resources")
 	}
@@ -556,22 +597,22 @@ func TestDebugInfiniteResourcesKeepsProducersRunningWithoutInputs(t *testing.T) 
 	if vis.AnimationFrame != 2 {
 		t.Fatalf("resource-stock debug frame after 2 cycles = %d, want 2", vis.AnimationFrame)
 	}
-	prod, _ = ecs.GetComponent[OriginalProductionComp](gs.World, onProduceID)
+	prod, _ = ecs.GetComponent[ProductionComp](gs.World, onProduceID)
 	if !prod.Active {
 		t.Fatal("resource-stock debug producer should stay active with infinite resources")
 	}
 }
 
-func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
-	gs.ConfigureBuildingAnimationTimers(map[core.BuildingID]core.BuildingDef{
+func TestUpdateCatalogProductionConsumesInputsAndControlsAnimation(t *testing.T) {
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
+	gs.ConfigureBuildingAnimationTimers(animationTestCatalog(map[core.BuildingID]animationTestDefinition{
 		core.House: {AnimationTime: 90},
-	})
+	}))
 	id := gs.World.Spawn(
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 501},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
@@ -579,7 +620,7 @@ func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T
 		},
 	)
 
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); !ok {
 		t.Fatal("producer should animate while production is in progress")
 	}
@@ -591,7 +632,7 @@ func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T
 		t.Fatalf("iron after 1s = %v, want 0", res.Outbox["Iron"])
 	}
 
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 	res, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing building resources")
@@ -604,14 +645,14 @@ func TestUpdateOriginalProductionConsumesInputsAndControlsAnimation(t *testing.T
 	}
 }
 
-func TestUpdateOriginalProductionStopsAtLocalCapacity(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+func TestUpdateCatalogProductionStopsAtLocalCapacity(t *testing.T) {
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 4}, Capacity: 5},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
 	)
 
-	gs.UpdateOriginalProduction(1.5)
+	gs.UpdateCatalogProduction(1.5)
 
 	res, ok := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
@@ -623,7 +664,7 @@ func TestUpdateOriginalProductionStopsAtLocalCapacity(t *testing.T) {
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("producer should stop animating at local capacity")
 	}
-	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	prod, ok := ecs.GetComponent[ProductionComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing production component")
 	}
@@ -636,14 +677,14 @@ func TestProductionStartsWithMinimumOnePerInput(t *testing.T) {
 	// Recipe needs 3 IronOre + 2 Wood per cycle, but the building only holds
 	// 1 of each. Production must still run once (min 1 per good satisfied),
 	// consuming what's available without going negative.
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingResourceComp{
 			Inbox:    map[string]float64{"IronOre": 1, "Wood": 1},
 			Outbox:   map[string]float64{},
 			Capacity: 5,
 		},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 3, "Wood": 2},
@@ -651,7 +692,7 @@ func TestProductionStartsWithMinimumOnePerInput(t *testing.T) {
 		},
 	)
 
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 
 	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if res.Outbox["Iron"] != 1 {
@@ -662,7 +703,7 @@ func TestProductionStartsWithMinimumOnePerInput(t *testing.T) {
 	}
 
 	// With inbox empty, no further production.
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 	res, _ = ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if res.Outbox["Iron"] != 1 {
 		t.Fatalf("iron after empty inbox = %.0f, want still 1", res.Outbox["Iron"])
@@ -671,14 +712,14 @@ func TestProductionStartsWithMinimumOnePerInput(t *testing.T) {
 
 func TestProductionStopsWhenOutboxFull(t *testing.T) {
 	// Outbox already at capacity: production must not run even with inputs.
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingResourceComp{
 			Inbox:    map[string]float64{"Grain": 10},
 			Outbox:   map[string]float64{"Flour": 5},
 			Capacity: 5,
 		},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Flour",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"Grain": 1},
@@ -686,7 +727,7 @@ func TestProductionStopsWhenOutboxFull(t *testing.T) {
 		},
 	)
 
-	gs.UpdateOriginalProduction(3)
+	gs.UpdateCatalogProduction(3)
 
 	res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if res.Outbox["Flour"] != 5 {
@@ -695,14 +736,14 @@ func TestProductionStopsWhenOutboxFull(t *testing.T) {
 	if res.Inbox["Grain"] != 10 {
 		t.Fatalf("grain consumed while outbox full = %.0f, want untouched 10", res.Inbox["Grain"])
 	}
-	prod, _ := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	prod, _ := ecs.GetComponent[ProductionComp](gs.World, id)
 	if prod.Active {
 		t.Fatal("producer should be inactive while outbox is full")
 	}
 }
 
-func TestOriginalProductionConsumesInboxNotIslandStorage(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+func TestCatalogProductionConsumesInboxNotIslandStorage(t *testing.T) {
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.AddIslandCapacityProvider(1)
 	resComp, resID, ok := gs.IslandResources(1)
 	if !ok {
@@ -719,7 +760,7 @@ func TestOriginalProductionConsumesInboxNotIslandStorage(t *testing.T) {
 		IslandComp{IslandID: 1},
 		BuildingVisualComp{AtlasID: 501},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
@@ -727,7 +768,7 @@ func TestOriginalProductionConsumesInboxNotIslandStorage(t *testing.T) {
 		},
 	)
 
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 
 	resComp, _, ok = gs.IslandResources(1)
 	if !ok {
@@ -755,14 +796,14 @@ func TestOriginalProductionConsumesInboxNotIslandStorage(t *testing.T) {
 	}
 }
 
-func TestOriginalProductionRequiresAllInputs(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+func TestCatalogProductionRequiresAllInputs(t *testing.T) {
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 
 	id := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
@@ -770,7 +811,7 @@ func TestOriginalProductionRequiresAllInputs(t *testing.T) {
 		},
 	)
 
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 	if _, ok := ecs.GetComponent[BuildingAnimationComp](gs.World, id); ok {
 		t.Fatal("smelter should not animate without wood")
 	}
@@ -784,7 +825,7 @@ func TestOriginalProductionRequiresAllInputs(t *testing.T) {
 
 	local.Inbox["Wood"] = 1
 	ecs.SetComponent(gs.World, id, *local)
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 	local, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing smelter resources after providing wood")
@@ -797,12 +838,12 @@ func TestOriginalProductionRequiresAllInputs(t *testing.T) {
 	}
 }
 
-func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+func TestCatalogProductionResetsElapsedWhenInactive(t *testing.T) {
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	id := gs.World.Spawn(
 		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1, "Wood": 1}, Capacity: 5},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1, "Wood": 1},
@@ -810,8 +851,8 @@ func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
 		},
 	)
 
-	gs.UpdateOriginalProduction(1)
-	prod, ok := ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	gs.UpdateCatalogProduction(1)
+	prod, ok := ecs.GetComponent[ProductionComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing production component")
 	}
@@ -825,8 +866,8 @@ func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
 	res.Inbox["Wood"] = 0
 	ecs.SetComponent(gs.World, id, *res)
 
-	gs.UpdateOriginalProduction(1)
-	prod, ok = ecs.GetComponent[OriginalProductionComp](gs.World, id)
+	gs.UpdateCatalogProduction(1)
+	prod, ok = ecs.GetComponent[ProductionComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing production component after inactive tick")
 	}
@@ -843,7 +884,7 @@ func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
 	}
 	res.Inbox["Wood"] = 1
 	ecs.SetComponent(gs.World, id, *res)
-	gs.UpdateOriginalProduction(1)
+	gs.UpdateCatalogProduction(1)
 	res, ok = ecs.GetComponent[BuildingResourceComp](gs.World, id)
 	if !ok {
 		t.Fatal("missing building resources after restart")
@@ -854,7 +895,7 @@ func TestOriginalProductionResetsElapsedWhenInactive(t *testing.T) {
 }
 
 func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 
 	harborID := gs.PlaceBuildingRotated(core.Harbor, 1, 1, 0)
 	marketID := gs.PlaceBuildingRotated(core.Marketplace, 3, 1, 0)
@@ -894,16 +935,16 @@ func TestIslandCapacityProvidersFollowPlacedBuildings(t *testing.T) {
 }
 
 func TestDeleteImportedCapacityProviders(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	warehouseID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 2101, Kind: "Headquarters", BuildSample: "Warehouse"},
+		BuildingBehaviorComp{VisualID: 2101, Kind: "Headquarters", Archetype: "Warehouse"},
 	)
 	marketID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 809, Kind: "Building", BuildSample: "Market"},
+		BuildingBehaviorComp{VisualID: 809, Kind: "Building", Archetype: "Market"},
 	)
 	gs.ConfigureCapacityProviderBuilding(warehouseID, 1, 1, 1, 1, 1, core.Harbor, 10)
 	gs.ConfigureCapacityProviderBuilding(marketID, 1, 2, 1, 1, 1, core.Marketplace, 8)
@@ -954,17 +995,17 @@ func TestDeleteImportedCapacityProviders(t *testing.T) {
 }
 
 func TestDeleteImportedBuildingPopulationSideEffects(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	gs.World.Spawn(SettlementComp{IslandID: 1, Population: 20})
 	marketID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 809, Kind: "Building", BuildSample: "Market"},
+		BuildingBehaviorComp{VisualID: 809, Kind: "Building", Archetype: "Market"},
 	)
 	residenceID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 606, Kind: "Building", ProductionKind: "Residence"},
+		BuildingBehaviorComp{VisualID: 606, Kind: "Building", ProductionKind: "Residence"},
 	)
 
 	gs.DeleteBuilding(marketID)
@@ -993,7 +1034,7 @@ func settlementForIsland(t *testing.T, gs *GameState, islandID int) *SettlementC
 }
 
 func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
@@ -1026,7 +1067,7 @@ func TestCartDepositAddsLegacyGoodsToIslandResources(t *testing.T) {
 }
 
 func TestCartDepositUsesIslandCapacityBeyondLegacyStorage(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
@@ -1054,7 +1095,7 @@ func TestCartDepositUsesIslandCapacityBeyondLegacyStorage(t *testing.T) {
 }
 
 func TestCartDepositCapacityPolicies(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 
 	legacyOwner := gs.World.Spawn(
 		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 0},
@@ -1094,7 +1135,7 @@ func TestCartDepositCapacityPolicies(t *testing.T) {
 }
 
 func TestAddIslandWareRequiresCapacity(t *testing.T) {
-	gs := NewGameState(testMap(4, 4, mapgen.TileGrass))
+	gs := newTestGameState(testMap(4, 4, mapgen.TileGrass))
 	gs.World.Spawn(IslandResourceComp{
 		IslandID: 1,
 		Wares:    map[string]float64{"Wood": 12},
@@ -1113,7 +1154,7 @@ func TestAddIslandWareRequiresCapacity(t *testing.T) {
 }
 
 func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
@@ -1121,7 +1162,7 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 13}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 
 	cart := &CartComp{
@@ -1153,7 +1194,7 @@ func TestCartPickupOriginalGoodsMovesLocalStockToIslandResources(t *testing.T) {
 }
 
 func TestCartPickupOriginalGoodsRespectsIslandCapacity(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
@@ -1167,7 +1208,7 @@ func TestCartPickupOriginalGoodsRespectsIslandCapacity(t *testing.T) {
 	ecs.SetComponent(gs.World, resID, *islandRes)
 	targetID := gs.World.Spawn(
 		BuildingResourceComp{Outbox: map[string]float64{"Iron": 6}, Capacity: 10},
-		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 
 	cart := &CartComp{
@@ -1199,7 +1240,7 @@ func TestCartPickupOriginalGoodsRespectsIslandCapacity(t *testing.T) {
 }
 
 func TestCartDoesNotPickupOriginalGoodsWhenIslandStorageFull(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(IslandComp{IslandID: 1})
 	gs.AddIslandCapacityProvider(1)
 	islandRes, resID, ok := gs.IslandResources(1)
@@ -1211,7 +1252,7 @@ func TestCartDoesNotPickupOriginalGoodsWhenIslandStorageFull(t *testing.T) {
 	targetID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Iron": 6}, Capacity: 10},
-		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 
 	cart := &CartComp{OwnerID: ownerID, TargetID: targetID, Path: []mapgen.TileCoord{{X: 1, Y: 1}, {X: 3, Y: 1}}}
@@ -1230,7 +1271,7 @@ func TestCartDoesNotPickupOriginalGoodsWhenIslandStorageFull(t *testing.T) {
 }
 
 func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		IslandComp{IslandID: 1},
 		StorageComp{Wares: map[core.Ware]float64{}, Capacity: 50},
@@ -1238,7 +1279,7 @@ func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 	gs.AddIslandCapacityProvider(1)
 	targetID := gs.World.Spawn(
 		BuildingResourceComp{Outbox: map[string]float64{"Iron": 6}, Capacity: 10},
-		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 
 	cart := &CartComp{
@@ -1277,7 +1318,7 @@ func TestCartMovesNonLegacyOriginalGoodsToIslandResources(t *testing.T) {
 }
 
 func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 1},
 		IslandComp{IslandID: 1},
@@ -1288,7 +1329,7 @@ func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
 		PositionComp{X: 3, Y: 1},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Iron": 1}, Capacity: 10},
-		OriginalProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Iron", ProduceAmount: 1, Interval: 8},
 	)
 	gs.PlaceRoad(2, 1)
 
@@ -1302,7 +1343,7 @@ func TestCartFindProducerIncludesNonLegacyOriginalGoods(t *testing.T) {
 }
 
 func TestCartDeliversInputToStarvedConnectedProducer(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 1},
 		IslandComp{IslandID: 1},
@@ -1315,7 +1356,7 @@ func TestCartDeliversInputToStarvedConnectedProducer(t *testing.T) {
 		PositionComp{X: 3, Y: 1},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1},
@@ -1360,7 +1401,7 @@ func TestCartDeliversInputToStarvedConnectedProducer(t *testing.T) {
 }
 
 func TestCartDeliveryIgnoresDisconnectedProducer(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 1},
 		IslandComp{IslandID: 1},
@@ -1372,7 +1413,7 @@ func TestCartDeliveryIgnoresDisconnectedProducer(t *testing.T) {
 		PositionComp{X: 6, Y: 6},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Inbox: map[string]float64{}, Capacity: 20},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1},
@@ -1394,7 +1435,7 @@ func TestCartDeliveryIgnoresDisconnectedProducer(t *testing.T) {
 }
 
 func TestCartDeliveryStopsWhenInboxSatisfied(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 1},
 		IslandComp{IslandID: 1},
@@ -1406,7 +1447,7 @@ func TestCartDeliveryStopsWhenInboxSatisfied(t *testing.T) {
 		PositionComp{X: 3, Y: 1},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Inbox: map[string]float64{"IronOre": 1}, Capacity: 20},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1},
@@ -1424,7 +1465,7 @@ func TestCartDeliveryStopsWhenInboxSatisfied(t *testing.T) {
 }
 
 func TestCartDeliveryReturnsReservedLoadWhenTargetGone(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	ownerID := gs.World.Spawn(
 		PositionComp{X: 1, Y: 1},
 		IslandComp{IslandID: 1},
@@ -1454,7 +1495,7 @@ func TestCartDeliveryReturnsReservedLoadWhenTargetGone(t *testing.T) {
 }
 
 func TestTransportSustainsProductionWithoutDebugInfinite(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Marketplace with carts as the transport hub.
@@ -1470,7 +1511,7 @@ func TestTransportSustainsProductionWithoutDebugInfinite(t *testing.T) {
 		IslandComp{IslandID: 1},
 		BuildingVisualComp{AtlasID: 521},
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1},
@@ -1486,7 +1527,7 @@ func TestTransportSustainsProductionWithoutDebugInfinite(t *testing.T) {
 	// Run the simulation: carts deliver ore, producer runs, carts collect iron.
 	for i := 0; i < 400; i++ {
 		gs.UpdateCarts(0.5)
-		gs.UpdateOriginalProduction(0.5)
+		gs.UpdateCatalogProduction(0.5)
 	}
 
 	// The smelter must have received ore and produced iron.
@@ -1510,7 +1551,7 @@ func TestTransportSustainsProductionWithoutDebugInfinite(t *testing.T) {
 }
 
 func TestTransportStartsFullProductionChainFromScratch(t *testing.T) {
-	gs := NewGameState(testMap(16, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(16, 8, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Transport hub with carts.
@@ -1522,7 +1563,7 @@ func TestTransportStartsFullProductionChainFromScratch(t *testing.T) {
 		PositionComp{X: 6, Y: 1},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "IronOre",
 			ProduceAmount: 1,
 			Interval:      2,
@@ -1534,7 +1575,7 @@ func TestTransportStartsFullProductionChainFromScratch(t *testing.T) {
 		PositionComp{X: 10, Y: 1},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 20},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      "Iron",
 			ProduceAmount: 1,
 			Inputs:        map[string]float64{"IronOre": 1},
@@ -1551,7 +1592,7 @@ func TestTransportStartsFullProductionChainFromScratch(t *testing.T) {
 	// island, carts deliver it into the smelter's inbox, and the smelter must
 	// then produce iron — the whole chain bootstrapped by transport alone.
 	for i := 0; i < 2000; i++ {
-		gs.UpdateOriginalProduction(0.5)
+		gs.UpdateCatalogProduction(0.5)
 		gs.UpdateCarts(0.5)
 	}
 
@@ -1577,7 +1618,7 @@ func TestPlacedProducerAndMarketAutoTransportOverRoad(t *testing.T) {
 	// cultivated tree via the same placement API mouse clicks use. The tree is
 	// harvested by the woodcutter worker first; only then can marketplace carts
 	// collect the produced wood.
-	gs := NewGameState(testMap(20, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(20, 12, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	marketID := gs.PlaceBuildingRotated(core.Marketplace, 2, 2, 0)
@@ -1645,7 +1686,7 @@ func TestBuildingDrawDepthUsesFullFootprint(t *testing.T) {
 }
 
 func TestFieldOrForestTileEntityAtUsesHalfOpenFootprint(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 5},
 		IslandComp{IslandID: 1},

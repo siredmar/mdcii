@@ -9,7 +9,7 @@ import (
 )
 
 func TestSystemMovesShipToTarget(t *testing.T) {
-	state := game.NewGameState(&world.Map{
+	state := newTestGameState(&world.Map{
 		Width:  1,
 		Height: 1,
 		Tiles:  [][]world.TileType{{world.TileWater}},
@@ -32,7 +32,7 @@ func TestSystemMovesShipToTarget(t *testing.T) {
 }
 
 func TestSystemPreservesNearTargetArrivalThreshold(t *testing.T) {
-	state := game.NewGameState(&world.Map{
+	state := newTestGameState(&world.Map{
 		Width:  1,
 		Height: 1,
 		Tiles:  [][]world.TileType{{world.TileWater}},

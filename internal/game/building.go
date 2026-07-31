@@ -5,6 +5,7 @@ import (
 
 	assetmodel "github.com/siredmar/mdcii-engine/internal/asset"
 	"github.com/siredmar/mdcii-engine/internal/ecs"
+	"github.com/siredmar/mdcii-engine/internal/game/building"
 	"github.com/siredmar/mdcii-engine/internal/game/building/footprint"
 	"github.com/siredmar/mdcii-engine/internal/game/building/occupancy"
 	buildingradius "github.com/siredmar/mdcii-engine/internal/game/building/radius"
@@ -23,7 +24,10 @@ func (gs *GameState) CanPlaceBuilding(btype core.BuildingID, x, y int) bool {
 		_, ok := gs.WoodcutterForTreeAt(x, y)
 		return ok && gs.footprintWithinBuildArea(x, y, 1, 1)
 	}
-	def := core.BuildingDefs[btype]
+	def, ok := gs.BuildingDefinition(btype)
+	if !ok {
+		return false
+	}
 	width, height := RotatedFootprint(def.Width, def.Height, gs.BuildRotation)
 	placeable := true
 	footprint.Rect{X: x, Y: y, Width: width, Height: height}.Tiles(func(tile mapgen.TileCoord) bool {
@@ -60,7 +64,10 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingID, x, y, rot int) 
 	if btype == core.Tree {
 		return gs.PlaceCultivatedTree(x, y)
 	}
-	def := core.BuildingDefs[btype]
+	def, ok := gs.BuildingDefinition(btype)
+	if !ok {
+		return 0
+	}
 	width, height := RotatedFootprint(def.Width, def.Height, rot)
 
 	islandID := 0
@@ -98,150 +105,86 @@ func (gs *GameState) PlaceBuildingRotated(btype core.BuildingID, x, y, rot int) 
 		gs.World.Set(id, BuildingVisualComp{AtlasID: atlasID})
 	}
 
-	codFieldBacked := false
-	if def.CODID > 0 {
-		codFieldBacked = gs.configurePlacedCODBuilding(id, def, islandID)
-	}
-	if AnimationMode(def.AnimationMode) == AnimationAlways {
+	fieldBacked := gs.configurePlacedCatalogBuilding(id, def, islandID, x, y)
+	if animationModeFromCatalog(def.Animation.Mode) == AnimationAlways {
 		gs.setBuildingAnimationActive(id, true)
 	}
 
-	switch btype {
-	case core.Harbor:
-		gs.AddIslandCapacityProvider(islandID)
-		gs.World.Set(id, StorageComp{
-			Wares:    make(map[core.Ware]float64),
-			Capacity: 50,
-		})
-		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
-		gs.World.Set(id, HarborComp{
-			MaxCarts: def.MaxCarts,
-			CartIDs:  cartIDs,
-		})
-
-		if info, ok := gs.Islands[islandID]; ok {
-			info.HasHarbor = true
-			info.HarborID = id
-		}
-
-	case core.Marketplace:
-		gs.AddIslandCapacityProvider(islandID)
-		gs.World.Set(id, StorageComp{
-			Wares:    make(map[core.Ware]float64),
-			Capacity: 50,
-		})
-		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
-		gs.World.Set(id, HarborComp{
-			MaxCarts: def.MaxCarts,
-			CartIDs:  cartIDs,
-		})
-
-	case core.FisherHut:
-		gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-			codID:          1075,
-			kind:           "BeachHouse",
-			buildSample:    "Standard",
-			productionKind: "Fishery",
-			produces:       "Food",
-			produceAmount:  1,
-			capacity:       4,
-			interval:       28,
-		})
-
-	case core.Woodcutter:
-		gs.setFieldBackedResourceBuilding(id, gs.FieldConfig.WoodcutterCODID, "Building", "Plantation", gs.FieldConfig.TreeResource, gs.FieldConfig.TreeOutput, 4)
-
-	case core.Farm:
-		gs.setFieldBackedResourceBuilding(id, gs.FieldConfig.FarmCODID, "Building", "Plantation", gs.FieldConfig.Resource, gs.FieldConfig.ResourceOutput, 4)
-
-	case core.House:
-		gs.addPopulation(islandID, 5)
-	}
-
-	// Every non-Road/Tree building carries its type's cod coverage radius,
+	// Every non-road/tree building carries its catalog coverage radius,
 	// centered on its footprint, so the click overlay shows each building's own
 	// reach — not just the hubs.
-	if btype != core.Road && btype != core.Tree && def.Production.Radius > 0 {
+	if def.Kind != building.KindRoad && def.Kind != building.KindTree && def.Production.Radius > 0 {
 		gs.World.Set(id, NewBuildRangeComp(def.Production.Radius, x, y, width, height))
 	}
 
-	if codFieldBacked || btype == core.Farm || btype == core.Woodcutter {
+	if fieldBacked || btype == core.Farm || btype == core.Woodcutter {
 		gs.fieldBackedTilesNormalized = false
 		gs.InvalidateFieldTargets()
 	}
 	gs.producerCollectorsDirty = true
-	if btype != core.Road && def.Kind != "Street" {
+	if def.Kind != building.KindRoad {
 		gs.requirementsBuildingPlaced(id)
 	}
 
 	return id
 }
 
-func (gs *GameState) configurePlacedCODBuilding(id ecs.EntityID, def core.BuildingDef, islandID int) bool {
-	gs.World.Set(id, OriginalBuildingComp{
-		CODID:          def.CODID,
-		Kind:           def.Kind,
-		BuildSample:    def.BuildSample,
-		ProductionKind: def.ProductionKind,
-		BuildingGroup:  def.BuildingGroup,
-		RawMaterial:    def.RawMaterial,
-		Produces:       def.Produces,
-		AnimationSteps: def.AnimationSteps,
+func (gs *GameState) configurePlacedCatalogBuilding(id ecs.EntityID, def building.Definition, islandID, x, y int) bool {
+	gs.World.Set(id, BuildingBehaviorComp{
+		VisualID:       def.VisualID,
+		Archetype:      def.Archetype,
+		Kind:           string(def.Kind),
+		ProductionKind: string(def.Production.Kind),
+		BuildingGroup:  def.ResidenceGroup,
+		RawMaterial:    def.Production.RawMaterial,
+		Produces:       def.Production.Produces,
+		AnimationSteps: def.Animation.Steps,
 		GrowthDuration: def.GrowthDuration,
 	})
-	if def.ProductionKind == "Residence" {
+	if def.Production.Kind == building.ProductionResidence {
 		gs.addPopulation(islandID, 5)
 	}
-	if def.ProductionKind == "Plantation" && def.RawMaterial != "" {
-		gs.setFieldBackedResourceBuilding(id, def.CODID, def.Kind, def.ProductionKind, def.RawMaterial, def.Produces, def.Capacity)
+	if def.Production.Kind == building.ProductionMarket {
+		gs.AddIslandCapacityProvider(islandID)
+		gs.World.Set(id, StorageComp{Wares: make(map[core.Ware]float64), Capacity: max(def.Production.Capacity, 50)})
+		cartIDs := gs.spawnCarts(id, def.MaxCarts, x, y)
+		gs.World.Set(id, HarborComp{MaxCarts: def.MaxCarts, CartIDs: cartIDs})
+		if def.ID == core.Harbor {
+			if info, ok := gs.Islands[islandID]; ok {
+				info.HasHarbor = true
+				info.HarborID = id
+			}
+		}
+	}
+	if def.Production.Kind == building.ProductionPlantation && def.Production.RawMaterial != "" {
+		gs.setFieldBackedResourceBuilding(id, def.Production.Capacity)
 		return true
 	}
-	if def.Produces == "" || def.Interval <= 0 || originalProductionKindIsRawSource(def.ProductionKind) {
+	if def.Production.Produces == "" || def.Production.Interval <= 0 || def.Production.Kind == building.ProductionRawSource {
 		return false
 	}
-	inputs := make(map[string]float64, len(def.Inputs))
-	for resource, amount := range def.Inputs {
+	inputs := make(map[string]float64, len(def.Production.Inputs))
+	for resource, amount := range def.Production.Inputs {
 		inputs[resource] = amount
 	}
-	gs.setPlacedOriginalProduction(id, placedOriginalProduction{
-		codID:           def.CODID,
-		kind:            def.Kind,
-		buildSample:     def.BuildSample,
-		productionKind:  def.ProductionKind,
-		rawMaterial:     def.RawMaterial,
-		produces:        def.Produces,
-		produceAmount:   def.ProduceAmount,
+	gs.setPlacedProduction(id, placedProduction{
+		produces:        def.Production.Produces,
+		produceAmount:   def.Production.ProduceAmount,
 		inputs:          inputs,
-		depositResource: def.DepositResource,
-		capacity:        def.Capacity,
-		interval:        def.Interval,
-		animationMode:   AnimationMode(def.AnimationMode),
-		animationSteps:  def.AnimationSteps,
+		depositResource: def.Production.DepositResource,
+		capacity:        def.Production.Capacity,
+		interval:        def.Production.Interval,
+		animationMode:   animationModeFromCatalog(def.Animation.Mode),
+		animationSteps:  def.Animation.Steps,
 		radius:          float64(def.Production.Radius),
 	})
 	return false
 }
 
-func originalProductionKindIsRawSource(kind string) bool {
-	switch kind {
-	case "RawMaterial", "RawGrowth", "RawOre":
-		return true
-	default:
-		return false
-	}
-}
-
-func (gs *GameState) setFieldBackedResourceBuilding(id ecs.EntityID, codID int, kind, productionKind, rawMaterial, produces string, capacity float64) {
+func (gs *GameState) setFieldBackedResourceBuilding(id ecs.EntityID, capacity float64) {
 	if capacity <= 0 {
 		capacity = 4
 	}
-	gs.World.Set(id, OriginalBuildingComp{
-		CODID:          codID,
-		Kind:           kind,
-		ProductionKind: productionKind,
-		RawMaterial:    rawMaterial,
-		Produces:       produces,
-	})
 	gs.World.Set(id, BuildingResourceComp{
 		Wares:    make(map[string]float64),
 		Inbox:    make(map[string]float64),
@@ -250,12 +193,7 @@ func (gs *GameState) setFieldBackedResourceBuilding(id ecs.EntityID, codID int, 
 	})
 }
 
-type placedOriginalProduction struct {
-	codID           int
-	kind            string
-	buildSample     string
-	productionKind  string
-	rawMaterial     string
+type placedProduction struct {
 	produces        string
 	produceAmount   float64
 	inputs          map[string]float64
@@ -267,16 +205,7 @@ type placedOriginalProduction struct {
 	radius          float64
 }
 
-func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedOriginalProduction) {
-	gs.World.Set(id, OriginalBuildingComp{
-		CODID:          recipe.codID,
-		Kind:           recipe.kind,
-		BuildSample:    recipe.buildSample,
-		ProductionKind: recipe.productionKind,
-		RawMaterial:    recipe.rawMaterial,
-		Produces:       recipe.produces,
-		AnimationSteps: recipe.animationSteps,
-	})
+func (gs *GameState) setPlacedProduction(id ecs.EntityID, recipe placedProduction) {
 	inputs := recipe.inputs
 	if inputs == nil {
 		inputs = make(map[string]float64)
@@ -287,7 +216,7 @@ func (gs *GameState) setPlacedOriginalProduction(id ecs.EntityID, recipe placedO
 		Outbox:   make(map[string]float64),
 		Capacity: recipe.capacity,
 	})
-	gs.World.Set(id, OriginalProductionComp{
+	gs.World.Set(id, ProductionComp{
 		Produces:        recipe.produces,
 		ProduceAmount:   recipe.produceAmount,
 		Inputs:          inputs,
@@ -368,7 +297,7 @@ func (gs *GameState) PlaceField(x, y int) ecs.EntityID {
 		return 0
 	}
 	cfg := gs.FieldConfig
-	vis := BuildingVisualComp{AtlasID: cfg.FieldCODID, AnimationFrame: 0}
+	vis := BuildingVisualComp{AtlasID: cfg.FieldVisualID, AnimationFrame: 0}
 	if cfg.AnimationFrameID > 0 {
 		vis.AtlasID = cfg.AnimationFrameID
 	}
@@ -388,8 +317,8 @@ func (gs *GameState) PlaceField(x, y int) ecs.EntityID {
 			MaxStage:         cfg.MaxStage,
 			GrowthDuration:   cfg.GrowthDuration,
 			HarvestDuration:  cfg.HarvestDuration,
-			SourceCODID:      cfg.FieldCODID,
-			FarmCODID:        cfg.FarmCODID,
+			SourceVisualID:   cfg.FieldVisualID,
+			FarmVisualID:     cfg.FarmVisualID,
 			AnimationFrameID: cfg.AnimationFrameID,
 		},
 		IslandComp{IslandID: islandID},
@@ -496,7 +425,11 @@ func (gs *GameState) DeleteBuilding(id ecs.EntityID) {
 // ConfigureCapacityProviderBuilding attaches storage, build-range, and carts to a
 // building that contributes island capacity.
 func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID, x, y, width, height int, btype core.BuildingID, radius int) {
-	def, ok := core.BuildingDefs[btype]
+	definitionID := btype
+	if placed, exists := ecs.GetComponent[BuildingComp](gs.World, id); exists {
+		definitionID = placed.Type
+	}
+	def, ok := gs.BuildingDefinition(definitionID)
 	if !ok {
 		return
 	}
@@ -505,8 +438,8 @@ func (gs *GameState) ConfigureCapacityProviderBuilding(id ecs.EntityID, islandID
 		Wares:    make(map[core.Ware]float64),
 		Capacity: 50,
 	})
-	// The original Kontor/Markt carry Radius 0 in haeuser.cod; fall back to the
-	// type-level default so the imported hub still projects a build range.
+	// A market or harbor may omit its reach radius; fall back to the catalog
+	// default so the hub still projects a build range.
 	if radius <= 0 {
 		radius = def.Production.Radius
 	}
@@ -533,19 +466,19 @@ func buildingProvidesIslandCapacity(bc *BuildingComp, id ecs.EntityID, world *ec
 			return true
 		}
 	}
-	orig, ok := ecs.GetComponent[OriginalBuildingComp](world, id)
+	orig, ok := ecs.GetComponent[BuildingBehaviorComp](world, id)
 	if !ok {
 		return false
 	}
-	return orig.Kind == "Headquarters" || orig.ProductionKind == "Market"
+	return orig.Kind == "Headquarters" || orig.ProductionKind == "Market" || orig.ProductionKind == string(building.ProductionMarket)
 }
 
 func buildingProvidesPopulation(bc *BuildingComp, id ecs.EntityID, world *ecs.World) bool {
-	orig, ok := ecs.GetComponent[OriginalBuildingComp](world, id)
+	orig, ok := ecs.GetComponent[BuildingBehaviorComp](world, id)
 	if !ok {
 		return bc.Type == core.House
 	}
-	return orig.ProductionKind == "Residence"
+	return orig.ProductionKind == "Residence" || orig.ProductionKind == string(building.ProductionResidence)
 }
 
 func buildingFootprint(position PositionComp, building BuildingComp) footprint.Rect {

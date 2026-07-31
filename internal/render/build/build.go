@@ -110,8 +110,9 @@ func (b *SceneBuilder) anchorTile(id ecs.EntityID, pos *game.PositionComp, bc *g
 		if vis.HasAnchorOffset {
 			offX, offY = vis.AnchorOffsetX, vis.AnchorOffsetY
 		} else {
-			def := core.BuildingDefs[bc.Type]
-			offX, offY = layout.AnchorTileOffset(def.Width, def.Height, bc.Rotation)
+			if def, ok := b.state.BuildingDefinition(bc.Type); ok {
+				offX, offY = layout.AnchorTileOffset(def.Width, def.Height, bc.Rotation)
+			}
 		}
 		ax += offX
 		ay += offY

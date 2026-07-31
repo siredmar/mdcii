@@ -19,7 +19,7 @@ func spawnCollectorTestProducer(gs *GameState, x, y int, produces string, inputs
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Inbox: map[string]float64{}, Outbox: outbox, Capacity: 20},
-		OriginalProductionComp{
+		ProductionComp{
 			Produces:      produces,
 			ProduceAmount: 1,
 			Inputs:        inputs,
@@ -30,7 +30,7 @@ func spawnCollectorTestProducer(gs *GameState, x, y int, produces string, inputs
 }
 
 func TestProducerCollectorFetchesInputFromInRadiusSource(t *testing.T) {
-	gs := NewGameState(testMap(24, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(24, 8, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Weaver (needs Wool -> produces Cloth) at (2,3).
@@ -59,7 +59,7 @@ func TestProducerCollectorFetchesInputFromInRadiusSource(t *testing.T) {
 
 	// Run the sim: collector fetches wool into weaver inbox, weaver makes cloth.
 	for i := 0; i < 600; i++ {
-		gs.UpdateOriginalProduction(0.5)
+		gs.UpdateCatalogProduction(0.5)
 		gs.UpdateCarts(0.5)
 	}
 
@@ -75,7 +75,7 @@ func TestProducerCollectorFetchesInputFromInRadiusSource(t *testing.T) {
 }
 
 func TestProducerCollectorFetchesInputFromMarketplaceStock(t *testing.T) {
-	gs := NewGameState(testMap(20, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(20, 8, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Marketplace hub at (1,3) providing island storage.
@@ -94,7 +94,7 @@ func TestProducerCollectorFetchesInputFromMarketplaceStock(t *testing.T) {
 	gs.RefreshRoadConnections()
 
 	for i := 0; i < 600; i++ {
-		gs.UpdateOriginalProduction(0.5)
+		gs.UpdateCatalogProduction(0.5)
 		gs.UpdateCarts(0.5)
 	}
 
@@ -115,10 +115,10 @@ func TestProducerCollectorFetchesInputFromMarketplaceStock(t *testing.T) {
 // road-connected to the market but lies outside the market's coverage radius
 // must not have a cart dispatched to it.
 func TestHubIgnoresOutOfRadiusRoadConnectedProducer(t *testing.T) {
-	gs := NewGameState(testMap(40, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(40, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
-	// Marketplace hub at (1,4) with coverage radius 15 (from core.BuildingDefs).
+	// Marketplace hub at (1,4) with coverage radius 15 from the test catalog.
 	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
 	marketPos, _ := ecs.GetComponent[PositionComp](gs.World, marketID)
 
@@ -130,7 +130,7 @@ func TestHubIgnoresOutOfRadiusRoadConnectedProducer(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	for x := marketPos.X; x <= 30; x++ {
 		gs.PlaceRoad(x, 5)
@@ -151,7 +151,7 @@ func TestHubIgnoresOutOfRadiusRoadConnectedProducer(t *testing.T) {
 // market's coverage radius and road-connected has its finished goods collected
 // and deposited into the colony (island) storage.
 func TestHubCollectsInRadiusProducerToColonyStorage(t *testing.T) {
-	gs := NewGameState(testMap(20, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(20, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
@@ -163,7 +163,7 @@ func TestHubCollectsInRadiusProducerToColonyStorage(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	for x := marketPos.X; x <= 8; x++ {
 		gs.PlaceRoad(x, 5)
@@ -185,7 +185,7 @@ func TestHubCollectsInRadiusProducerToColonyStorage(t *testing.T) {
 }
 
 func TestHubResumesCollectionAfterRoadReconnect(t *testing.T) {
-	gs := NewGameState(testMap(20, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(20, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	marketID := gs.PlaceBuildingRotated(core.Marketplace, 1, 4, 0)
@@ -195,7 +195,7 @@ func TestHubResumesCollectionAfterRoadReconnect(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	for x := marketPos.X; x <= 8; x++ {
 		gs.PlaceRoad(x, 5)
@@ -245,7 +245,7 @@ func TestHubResumesCollectionAfterRoadReconnect(t *testing.T) {
 // market A collects from an in-range producer and returns the goods to A's own
 // storage, never to market B — even when B is within reach.
 func TestCartReturnsGoodsToHomeMarketNotOtherMarket(t *testing.T) {
-	gs := NewGameState(testMap(24, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(24, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Market A at (1,4); market B further east at (16,4). Both on island 1.
@@ -258,7 +258,7 @@ func TestCartReturnsGoodsToHomeMarketNotOtherMarket(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	for x := 1; x <= 6; x++ {
 		gs.PlaceRoad(x, 5)
@@ -286,7 +286,7 @@ func TestCartReturnsGoodsToHomeMarketNotOtherMarket(t *testing.T) {
 // Successive batches rotate across eligible carts instead of always favoring
 // the lowest entity ID.
 func TestProducerInRangeOfTwoMarketsSharesServiceAcrossTrips(t *testing.T) {
-	gs := NewGameState(testMap(24, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(24, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Two markets whose radii both cover the producer at (9,5): A at (1,4),
@@ -300,7 +300,7 @@ func TestProducerInRangeOfTwoMarketsSharesServiceAcrossTrips(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	// One continuous road spine connects both markets and the producer.
 	for x := 1; x <= 17; x++ {
@@ -345,7 +345,7 @@ func TestProducerInRangeOfTwoMarketsSharesServiceAcrossTrips(t *testing.T) {
 }
 
 func TestHubCollectionRotatesAcrossContinuouslyStockedBuildings(t *testing.T) {
-	gs := NewGameStateWithOptions(testMap(16, 8, mapgen.TileGrass), GameStateOptions{})
+	gs := newTestGameStateWithOptions(testMap(16, 8, mapgen.TileGrass), GameStateOptions{})
 	gs.DebugInfiniteResources = false
 
 	ownerID := gs.World.Spawn(
@@ -362,7 +362,7 @@ func TestHubCollectionRotatesAcrossContinuouslyStockedBuildings(t *testing.T) {
 			BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 			IslandComp{IslandID: 1},
 			BuildingResourceComp{Outbox: map[string]float64{"Wood": 100}, Capacity: 100},
-			OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+			ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 		))
 	}
 	for x := 1; x <= 9; x++ {
@@ -384,7 +384,7 @@ func TestHubCollectionRotatesAcrossContinuouslyStockedBuildings(t *testing.T) {
 }
 
 func TestHubDeliveryRotatesAcrossContinuouslyNeedyBuildings(t *testing.T) {
-	gs := NewGameStateWithOptions(testMap(16, 8, mapgen.TileGrass), GameStateOptions{})
+	gs := newTestGameStateWithOptions(testMap(16, 8, mapgen.TileGrass), GameStateOptions{})
 	gs.DebugInfiniteResources = false
 
 	ownerID := gs.World.Spawn(
@@ -402,7 +402,7 @@ func TestHubDeliveryRotatesAcrossContinuouslyNeedyBuildings(t *testing.T) {
 			BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 			IslandComp{IslandID: 1},
 			BuildingResourceComp{Inbox: map[string]float64{}, Outbox: map[string]float64{}, Capacity: 100},
-			OriginalProductionComp{
+			ProductionComp{
 				Produces:      "Iron",
 				ProduceAmount: 1,
 				Inputs:        map[string]float64{"IronOre": 1},
@@ -433,7 +433,7 @@ func TestHubDeliveryRotatesAcrossContinuouslyNeedyBuildings(t *testing.T) {
 }
 
 func TestHubDoesNotServiceRoadDisconnectedProducer(t *testing.T) {
-	gs := NewGameState(testMap(40, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(40, 10, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Marketplace hub at (1,4), wired to its own road stub so the hub itself is
@@ -449,7 +449,7 @@ func TestHubDoesNotServiceRoadDisconnectedProducer(t *testing.T) {
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		IslandComp{IslandID: 1},
 		BuildingResourceComp{Outbox: map[string]float64{"Wood": 5}, Capacity: 20},
-		OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
+		ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 8},
 	)
 	gs.PlaceRoad(29, 5) // adjacent to the producer but its own island of road
 	gs.RefreshRoadConnections()
@@ -465,7 +465,7 @@ func TestHubDoesNotServiceRoadDisconnectedProducer(t *testing.T) {
 }
 
 func TestProducerCollectorIgnoresOutOfRadiusSource(t *testing.T) {
-	gs := NewGameState(testMap(40, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(40, 8, mapgen.TileGrass))
 	gs.DebugInfiniteResources = false
 
 	// Weaver with a tiny radius at (2,3).
@@ -479,7 +479,7 @@ func TestProducerCollectorIgnoresOutOfRadiusSource(t *testing.T) {
 	gs.RefreshRoadConnections()
 
 	for i := 0; i < 200; i++ {
-		gs.UpdateOriginalProduction(0.5)
+		gs.UpdateCatalogProduction(0.5)
 		gs.UpdateCarts(0.5)
 	}
 

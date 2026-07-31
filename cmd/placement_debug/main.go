@@ -20,16 +20,18 @@ import (
 )
 
 type debugBuildingPlacement struct {
-	Type core.BuildingType
-	Name string
+	Type   core.BuildingID
+	Name   string
+	Width  int
+	Height int
 }
 
 var debugPlacementBuildings = []debugBuildingPlacement{
-	{Type: core.Harbor, Name: "harbor"},
-	{Type: core.Marketplace, Name: "marketplace"},
-	{Type: core.House, Name: "house"},
-	{Type: core.FisherHut, Name: "fisher_hut"},
-	{Type: core.Woodcutter, Name: "woodcutter"},
+	{Type: core.Harbor, Name: "harbor", Width: 3, Height: 3},
+	{Type: core.Marketplace, Name: "marketplace", Width: 2, Height: 2},
+	{Type: core.House, Name: "house", Width: 2, Height: 2},
+	{Type: core.FisherHut, Name: "fisher_hut", Width: 2, Height: 2},
+	{Type: core.Woodcutter, Name: "woodcutter", Width: 2, Height: 2},
 }
 
 func main() {
@@ -56,11 +58,10 @@ func writePlacementDebugScreenshot(path string) error {
 	draw.Draw(img, img.Bounds(), image.NewUniform(color.RGBA{0xee, 0xee, 0xee, 0xff}), image.Point{}, draw.Src)
 
 	for row, entry := range debugPlacementBuildings {
-		def := core.BuildingDefs[entry.Type]
 		atlasID := catalog[entry.Type].AtlasID
 		for rot := 0; rot < 4; rot++ {
 			origin := image.Point{X: rot*cellW + 150, Y: row*cellH + 70}
-			w, h := game.RotatedFootprint(def.Width, def.Height, rot)
+			w, h := game.RotatedFootprint(entry.Width, entry.Height, rot)
 			for dy := 0; dy < h; dy++ {
 				for dx := 0; dx < w; dx++ {
 					sx, sy := projection.Project(dx, dy, 0)
@@ -72,8 +73,7 @@ func writePlacementDebugScreenshot(path string) error {
 			if err != nil {
 				return fmt.Errorf("%s rot %d: %w", entry.Name, rot, err)
 			}
-			def := core.BuildingDefs[entry.Type]
-			offX, offY := layout.AnchorTileOffset(def.Width, def.Height, rot)
+			offX, offY := layout.AnchorTileOffset(entry.Width, entry.Height, rot)
 			anchorSX, anchorSY := projection.Project(offX, offY, 0)
 			dst := image.Point{
 				X: origin.X + int(anchorSX) - meta.PivotX - assetmodel.TileWidth/2,

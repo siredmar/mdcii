@@ -10,8 +10,8 @@ import (
 )
 
 func TestPlaceFieldRequiresFarmRangeAndStartsInitial(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
 	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
 	if farmID == 0 {
 		t.Fatal("missing farm")
@@ -41,8 +41,8 @@ func TestPlaceFieldRequiresFarmRangeAndStartsInitial(t *testing.T) {
 }
 
 func TestFieldGrowthAdvancesAnimationFrameToMax(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
 	gs.PlaceBuilding(core.Farm, 4, 4)
 	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
 
@@ -62,7 +62,7 @@ func TestFieldGrowthAdvancesAnimationFrameToMax(t *testing.T) {
 }
 
 func TestTreeGrowthUsesCatalogTotalIntervalAcrossFrames(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	gs.SetFieldConfig(FieldConfig{
 		FarmType:           core.Farm,
 		TreeResource:       "Tree",
@@ -94,8 +94,8 @@ func TestTreeGrowthUsesCatalogTotalIntervalAcrossFrames(t *testing.T) {
 }
 
 func TestSaveLoadPreservesFieldStateAndAnimationFrame(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 4, GrowthDuration: 2, HarvestDuration: 1})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 4, GrowthDuration: 2, HarvestDuration: 1})
 	gs.PlaceBuilding(core.Farm, 4, 4)
 	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
 	field, _ := ecs.GetComponent[FieldComp](gs.World, fieldID)
@@ -110,7 +110,7 @@ func TestSaveLoadPreservesFieldStateAndAnimationFrame(t *testing.T) {
 	if err := gs.SaveGame(path); err != nil {
 		t.Fatal(err)
 	}
-	loaded, err := LoadGame(path)
+	loaded, err := loadTestGame(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,8 +128,8 @@ func TestSaveLoadPreservesFieldStateAndAnimationFrame(t *testing.T) {
 }
 
 func TestReadyFieldDispatchesWorkerHarvestsAndResets(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 2, GrowthDuration: 1, HarvestDuration: 0.5})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 2, GrowthDuration: 1, HarvestDuration: 0.5})
 	gs.PlaceBuilding(core.Farm, 4, 4)
 	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
 	gs.UpdateFields(2)
@@ -169,12 +169,12 @@ func TestReadyFieldDispatchesWorkerHarvestsAndResets(t *testing.T) {
 // instead of repeatedly harvesting whichever tile sorts first. Applies equally
 // to woodcutters/forest, which share this dispatch path.
 func TestReadyFieldsAreHarvestedInRotationNotStarved(t *testing.T) {
-	gs := NewGameState(testMap(16, 16, mapgen.TileGrass))
+	gs := newTestGameState(testMap(16, 16, mapgen.TileGrass))
 	// Fast regrowth is what exposes starvation: a harvested tile ripens again
 	// before the worker can service the others. A naive "always take the first
 	// ready target" dispatcher keeps grabbing the same tile; the ready queue
 	// pushes the just-harvested tile to the back so the rest get their turn.
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 0.05, HarvestDuration: 0.25})
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 0.05, HarvestDuration: 0.25})
 	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
 	if farmID == 0 {
 		t.Fatal("farm not placed")
@@ -217,8 +217,8 @@ func TestReadyFieldsAreHarvestedInRotationNotStarved(t *testing.T) {
 }
 
 func TestFarmProductionIsCreditedOnlyWhenWorkerReturns(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 100, HarvestDuration: 0.25})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 100, HarvestDuration: 0.25})
 	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
 	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
 	field, _ := ecs.GetComponent[FieldComp](gs.World, fieldID)
@@ -255,7 +255,7 @@ func TestFarmProductionIsCreditedOnlyWhenWorkerReturns(t *testing.T) {
 }
 
 func TestPlaceCultivatedTreeRequiresWoodcutterRange(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	if woodcutterID == 0 {
 		t.Fatal("missing woodcutter")
@@ -278,8 +278,8 @@ func TestPlaceCultivatedTreeRequiresWoodcutterRange(t *testing.T) {
 }
 
 func TestWoodcutterProductionIsCreditedOnlyWhenWorkerReturnsFromTree(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 100, HarvestDuration: 0.25})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 1, GrowthDuration: 100, HarvestDuration: 0.25})
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	treeID := gs.PlaceBuilding(core.Tree, 7, 5)
 	tree, _ := ecs.GetComponent[FieldComp](gs.World, treeID)
@@ -310,15 +310,15 @@ func TestWoodcutterProductionIsCreditedOnlyWhenWorkerReturnsFromTree(t *testing.
 }
 
 func TestImportedFieldBackedProducersDoNotProducePassively(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
-	for _, original := range []OriginalBuildingComp{
-		{CODID: 2001, ProductionKind: "Plantation", RawMaterial: "Tree", Produces: "Wood"},
-		{CODID: 3000, ProductionKind: "Plantation", RawMaterial: "Grain", Produces: "Grain"},
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
+	for _, original := range []BuildingBehaviorComp{
+		{VisualID: 2001, ProductionKind: "Plantation", RawMaterial: "Tree", Produces: "Wood"},
+		{VisualID: 3000, ProductionKind: "Plantation", RawMaterial: "Grain", Produces: "Grain"},
 	} {
 		id := gs.World.Spawn(
 			original,
 			BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
-			OriginalProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
+			ProductionComp{Produces: "Wood", ProduceAmount: 1, Interval: 1},
 		)
 		gs.UpdateProduction(10)
 		res, _ := ecs.GetComponent[BuildingResourceComp](gs.World, id)
@@ -329,7 +329,7 @@ func TestImportedFieldBackedProducersDoNotProducePassively(t *testing.T) {
 }
 
 func TestNaturalTreeNearWoodcutterIsGatheredByWorker(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	treeID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
@@ -351,19 +351,19 @@ func TestNaturalTreeNearWoodcutterIsGatheredByWorker(t *testing.T) {
 }
 
 func TestImportedOriginalWoodcutterGathersImportedForest(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	woodcutterID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 2001, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Tree", Produces: "Wood"},
+		BuildingBehaviorComp{VisualID: 2001, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Tree", Produces: "Wood"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	treeID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 700},
-		OriginalBuildingComp{CODID: 700, Kind: "Forrest"},
+		BuildingBehaviorComp{VisualID: 700, Kind: "Forrest"},
 	)
 
 	gs.UpdateFields(0.1)
@@ -381,20 +381,20 @@ func TestImportedOriginalWoodcutterGathersImportedForest(t *testing.T) {
 }
 
 func TestImportedOriginalFarmLinksImportedFieldAndRestoresFrame(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FarmCODID: 3000, FieldCODID: 3100, Resource: "TobaccoPlant", MaxStage: 5, GrowthDuration: 2, HarvestDuration: 1})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FarmVisualID: 3000, FieldVisualID: 3100, Resource: "TobaccoPlant", MaxStage: 5, GrowthDuration: 2, HarvestDuration: 1})
 	farmID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant", Produces: "Tobacco"},
+		BuildingBehaviorComp{VisualID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant", Produces: "Tobacco"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 3},
-		OriginalBuildingComp{CODID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 5},
+		BuildingBehaviorComp{VisualID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 5},
 	)
 
 	gs.UpdateFields(0)
@@ -415,27 +415,27 @@ func TestImportedOriginalFarmLinksImportedFieldAndRestoresFrame(t *testing.T) {
 }
 
 func TestImportedOriginalFarmLinksAnyRawGrowthFieldInRange(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FarmCODID: 3000, FieldCODID: 3100, Resource: "TobaccoPlant", MaxStage: 5, GrowthDuration: 2, HarvestDuration: 0.25})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FarmVisualID: 3000, FieldVisualID: 3100, Resource: "TobaccoPlant", MaxStage: 5, GrowthDuration: 2, HarvestDuration: 0.25})
 	farmID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "SugarCane", Produces: "Sugar"},
+		BuildingBehaviorComp{VisualID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "SugarCane", Produces: "Sugar"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 3},
-		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
 	)
 
 	gs.UpdateFields(0.1)
 
 	field, ok := ecs.GetComponent[FieldComp](gs.World, fieldID)
 	if !ok {
-		t.Fatal("raw growth field with non-config CODID was not linked to original plantation")
+		t.Fatal("raw growth field with non-config VisualID was not linked to original plantation")
 	}
 	// AnimationSteps 4 => frames 0..3, so MaxStage is 3 (the mature frame) and a
 	// ready field renders frame 3 rather than wrapping back to bare frame 0.
@@ -459,62 +459,62 @@ func TestImportedOriginalFarmLinksAnyRawGrowthFieldInRange(t *testing.T) {
 }
 
 func TestImportedOriginalFarmRecognizedByProductionKind(t *testing.T) {
-	gs := NewGameState(testMap(8, 8, mapgen.TileGrass))
+	gs := newTestGameState(testMap(8, 8, mapgen.TileGrass))
 	farmID := gs.World.Spawn(
 		PositionComp{X: 2, Y: 2},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 3, CenterY: 3},
-		OriginalBuildingComp{CODID: 3300, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant", Produces: "Tobacco"},
+		BuildingBehaviorComp{VisualID: 3300, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant", Produces: "Tobacco"},
 	)
 
 	if !gs.IsFieldBackedProducer(farmID) {
 		t.Fatal("imported plantation with HAUS_PRODTYP Kind=Plantation was not recognized as farm")
 	}
-	if got := gs.FieldBackedProducerName(farmID); got != core.BuildingDefs[core.Farm].Name {
+	if got := gs.FieldBackedProducerName(farmID); got != "Farm" {
 		t.Fatalf("producer name = %q, want farm", got)
 	}
 }
 
-func TestBuildSampleDoesNotMakeOriginalBuildingAFieldBackedFarm(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+func TestArchetypeDoesNotMakeBuildingAFieldBackedFarm(t *testing.T) {
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	farmID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 3000, Kind: "Building", BuildSample: "Plantation"},
+		BuildingBehaviorComp{VisualID: 3000, Kind: "Building", Archetype: "Plantation"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 4},
-		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
 	)
 
 	gs.EnsureFieldBackedTiles()
 
 	if gs.IsFieldBackedProducer(farmID) {
-		t.Fatal("BuildSample must not mark an original building as field-backed farm")
+		t.Fatal("archetype must not mark a building as field-backed farm")
 	}
 	if gs.CanProducerHarvestField(farmID, fieldID) {
-		t.Fatal("BuildSample-only building must not target farm fields")
+		t.Fatal("archetype-only building must not target farm fields")
 	}
 }
 
 func TestRawMaterialFieldWithProducesOnlyIsFarmField(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	farmID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 1517, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grapes", Produces: "Alcohol"},
+		BuildingBehaviorComp{VisualID: 1517, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grapes", Produces: "Alcohol"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 1344, AnimationFrame: 2},
-		OriginalBuildingComp{CODID: 1344, Kind: "Building", ProductionKind: "RawMaterial", Produces: "Grapes", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 1344, Kind: "Building", ProductionKind: "RawMaterial", Produces: "Grapes", AnimationSteps: 4},
 	)
 
 	gs.EnsureFieldBackedTiles()
@@ -529,12 +529,12 @@ func TestRawMaterialFieldWithProducesOnlyIsFarmField(t *testing.T) {
 }
 
 func TestOriginalForrestPlantResourceIsFarmFieldNotWood(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	farmID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 1517, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grapes", Produces: "Alcohol"},
+		BuildingBehaviorComp{VisualID: 1517, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grapes", Produces: "Alcohol"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 1, 1)
@@ -542,7 +542,7 @@ func TestOriginalForrestPlantResourceIsFarmFieldNotWood(t *testing.T) {
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 1344, AnimationFrame: 2},
-		OriginalBuildingComp{CODID: 1344, Kind: "Forrest", ProductionKind: "RawMaterial", Produces: "Grapes", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 1344, Kind: "Forrest", ProductionKind: "RawMaterial", Produces: "Grapes", AnimationSteps: 4},
 	)
 
 	gs.EnsureFieldBackedTiles()
@@ -560,12 +560,12 @@ func TestOriginalForrestPlantResourceIsFarmFieldNotWood(t *testing.T) {
 }
 
 func TestOriginalForrestGrainResourceIsFarmFieldNotWood(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	farmID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 4, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 1503, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grain", Produces: "Grain"},
+		BuildingBehaviorComp{VisualID: 1503, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "Grain", Produces: "Grain"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 1, 1)
@@ -573,7 +573,7 @@ func TestOriginalForrestGrainResourceIsFarmFieldNotWood(t *testing.T) {
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 1302, AnimationFrame: 0},
-		OriginalBuildingComp{CODID: 1302, Kind: "Forrest", ProductionKind: "RawMaterial", Produces: "Grain", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 1302, Kind: "Forrest", ProductionKind: "RawMaterial", Produces: "Grain", AnimationSteps: 4},
 	)
 
 	gs.EnsureFieldBackedTiles()
@@ -591,33 +591,33 @@ func TestOriginalForrestGrainResourceIsFarmFieldNotWood(t *testing.T) {
 }
 
 func TestImportedOriginalFarmLinksFieldsByResourceWhenFarmTypesOverlap(t *testing.T) {
-	gs := NewGameState(testMap(14, 14, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 3100, Resource: "TobaccoPlant", MaxStage: 4, GrowthDuration: 2, HarvestDuration: 0.25})
+	gs := newTestGameState(testMap(14, 14, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 3100, Resource: "TobaccoPlant", MaxStage: 4, GrowthDuration: 2, HarvestDuration: 0.25})
 	tobaccoFarmID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 6, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
+		BuildingBehaviorComp{VisualID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	sugarFarmID := gs.World.Spawn(
 		PositionComp{X: 5, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 6, CenterX: 6, CenterY: 5},
-		OriginalBuildingComp{CODID: 3001, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "SugarCane"},
+		BuildingBehaviorComp{VisualID: 3001, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "SugarCane"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	tobaccoFieldID := gs.World.Spawn(
 		PositionComp{X: 8, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 4},
-		OriginalBuildingComp{CODID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
 	)
 	sugarFieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 4},
-		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
 	)
 
 	gs.UpdateFields(0.1)
@@ -645,27 +645,27 @@ func TestImportedOriginalFarmLinksFieldsByResourceWhenFarmTypesOverlap(t *testin
 }
 
 func TestOverlappingMatchingFarmsCanTargetSameUnownedField(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 3100, Resource: "TobaccoPlant", MaxStage: 4, GrowthDuration: 2, HarvestDuration: 0.25})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 3100, Resource: "TobaccoPlant", MaxStage: 4, GrowthDuration: 2, HarvestDuration: 0.25})
 	farmA := gs.World.Spawn(
 		PositionComp{X: 3, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 5, CenterX: 4, CenterY: 5},
-		OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
+		BuildingBehaviorComp{VisualID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	farmB := gs.World.Spawn(
 		PositionComp{X: 5, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 5, CenterX: 6, CenterY: 5},
-		OriginalBuildingComp{CODID: 3001, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
+		BuildingBehaviorComp{VisualID: 3001, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 4},
-		OriginalBuildingComp{CODID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
 	)
 
 	gs.EnsureFieldBackedTiles()
@@ -679,19 +679,19 @@ func TestOverlappingMatchingFarmsCanTargetSameUnownedField(t *testing.T) {
 }
 
 func TestNonFarmProducerCannotTargetFarmland(t *testing.T) {
-	gs := NewGameState(testMap(10, 10, mapgen.TileGrass))
+	gs := newTestGameState(testMap(10, 10, mapgen.TileGrass))
 	millID := gs.World.Spawn(
 		PositionComp{X: 3, Y: 3},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 5, CenterX: 4, CenterY: 4},
-		OriginalBuildingComp{CODID: 500, Kind: "Building", ProductionKind: "Craftsmanship", RawMaterial: "TobaccoPlant"},
+		BuildingBehaviorComp{VisualID: 500, Kind: "Building", ProductionKind: "Craftsmanship", RawMaterial: "TobaccoPlant"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	fieldID := gs.World.Spawn(
 		PositionComp{X: 6, Y: 4},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 4},
-		OriginalBuildingComp{CODID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
 	)
 
 	gs.EnsureFieldBackedTiles()
@@ -706,31 +706,31 @@ func TestNonFarmProducerCannotTargetFarmland(t *testing.T) {
 }
 
 func TestProducerTargetabilityIncludesReadyAndGrowingMatchingFieldsOnly(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	farmID := gs.World.Spawn(
 		PositionComp{X: 4, Y: 4},
 		BuildingComp{Type: core.House, Width: 2, Height: 2, Built: true},
 		BuildRangeComp{Range: 5, CenterX: 5, CenterY: 5},
-		OriginalBuildingComp{CODID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
+		BuildingBehaviorComp{VisualID: 3000, Kind: "Building", ProductionKind: "Plantation", RawMaterial: "TobaccoPlant"},
 		BuildingResourceComp{Outbox: map[string]float64{}, Capacity: 4},
 	)
 	readyID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 4},
-		OriginalBuildingComp{CODID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 3100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
 	)
 	growingID := gs.World.Spawn(
 		PositionComp{X: 8, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 3100, AnimationFrame: 2},
-		OriginalBuildingComp{CODID: 3101, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 3101, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "TobaccoPlant", AnimationSteps: 4},
 	)
 	wrongResourceID := gs.World.Spawn(
 		PositionComp{X: 6, Y: 6},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
 		BuildingVisualComp{AtlasID: 4100, AnimationFrame: 4},
-		OriginalBuildingComp{CODID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
+		BuildingBehaviorComp{VisualID: 4100, Kind: "Building", ProductionKind: "RawGrowth", RawMaterial: "SugarCane", AnimationSteps: 4},
 	)
 
 	gs.EnsureFieldBackedTiles()
@@ -747,8 +747,8 @@ func TestProducerTargetabilityIncludesReadyAndGrowingMatchingFieldsOnly(t *testi
 }
 
 func TestFieldTargetIndexRegistersMatchingFieldsAndUpdatesOnChanges(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
 	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
 	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
 
@@ -774,7 +774,7 @@ func TestFieldTargetIndexRegistersMatchingFieldsAndUpdatesOnChanges(t *testing.T
 }
 
 func TestProducerTargetsUseVisualFootprintRadius(t *testing.T) {
-	gs := NewGameState(testMap(14, 14, mapgen.TileGrass))
+	gs := newTestGameState(testMap(14, 14, mapgen.TileGrass))
 	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
 	fieldID := gs.PlaceBuilding(core.Field, 8, 3)
 
@@ -788,8 +788,8 @@ func TestProducerTargetsUseVisualFootprintRadius(t *testing.T) {
 }
 
 func TestDeletingUnrelatedBuildingKeepsFieldTargetIndexValid(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
-	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldCODID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
+	gs.SetFieldConfig(FieldConfig{FarmType: core.Farm, FieldVisualID: 901, Resource: "Grain", MaxStage: 3, GrowthDuration: 2, HarvestDuration: 1})
 	farmID := gs.PlaceBuilding(core.Farm, 4, 4)
 	fieldID := gs.PlaceBuilding(core.Field, 8, 5)
 	houseID := gs.PlaceBuilding(core.House, 1, 1)
@@ -814,7 +814,7 @@ func TestDeletingUnrelatedBuildingKeepsFieldTargetIndexValid(t *testing.T) {
 }
 
 func TestFieldTargetIndexRegistersNaturalTreesForWoodcutter(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	treeID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
@@ -837,7 +837,7 @@ func TestFieldTargetIndexRegistersMapForestTilesForWoodcutter(t *testing.T) {
 	m.SetTile(7, 5, mapgen.TileForest)
 	m.SetTile(8, 5, mapgen.TileForest)
 	m.SetTile(13, 13, mapgen.TileForest)
-	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	gs := newTestGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 
 	targets := gs.FieldTargetsForProducer(woodcutterID)
@@ -859,12 +859,12 @@ func TestFieldTargetIndexRegistersMapForestTilesForWoodcutter(t *testing.T) {
 func TestFieldTargetIndexRegistersUnknownOriginalEntityOnForestTile(t *testing.T) {
 	m := testMap(12, 12, mapgen.TileGrass)
 	m.SetTile(7, 5, mapgen.TileForest)
-	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	gs := newTestGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	forestVisualID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 7100, Kind: "Decoration"},
+		BuildingBehaviorComp{VisualID: 7100, Kind: "Decoration"},
 	)
 	gs.fieldBackedTilesNormalized = false
 	gs.InvalidateFieldTargets()
@@ -882,7 +882,7 @@ func TestFieldTargetIndexRegistersUnknownOriginalEntityOnForestTile(t *testing.T
 func TestFieldTargetIndexDoesNotRegisterRealBuildingOnForestTile(t *testing.T) {
 	m := testMap(12, 12, mapgen.TileGrass)
 	m.SetTile(7, 5, mapgen.TileForest)
-	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	gs := newTestGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	houseID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
@@ -901,7 +901,7 @@ func TestFieldTargetIndexDoesNotRegisterRealBuildingOnForestTile(t *testing.T) {
 func TestDeletedMapForestTreeDoesNotRespawnAsWoodcutterTarget(t *testing.T) {
 	m := testMap(12, 12, mapgen.TileGrass)
 	m.SetTile(7, 5, mapgen.TileForest)
-	gs := NewGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
+	gs := newTestGameStateWithOptions(m, GameStateOptions{SpawnForestTrees: false})
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 
 	targets := gs.FieldTargetsForProducer(woodcutterID)
@@ -921,7 +921,7 @@ func TestDeletedMapForestTreeDoesNotRespawnAsWoodcutterTarget(t *testing.T) {
 }
 
 func TestFieldTargetIndexRegistersAllTreeKindsInWoodcutterRange(t *testing.T) {
-	gs := NewGameState(testMap(14, 14, mapgen.TileGrass))
+	gs := newTestGameState(testMap(14, 14, mapgen.TileGrass))
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	coreTreeID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
@@ -930,17 +930,17 @@ func TestFieldTargetIndexRegistersAllTreeKindsInWoodcutterRange(t *testing.T) {
 	forrestID := gs.World.Spawn(
 		PositionComp{X: 8, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 700, Kind: "Forrest"},
+		BuildingBehaviorComp{VisualID: 700, Kind: "Forrest"},
 	)
 	forestID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 6},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 701, Kind: "Forest"},
+		BuildingBehaviorComp{VisualID: 701, Kind: "Forest"},
 	)
 	waldID := gs.World.Spawn(
 		PositionComp{X: 6, Y: 7},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		OriginalBuildingComp{CODID: 702, Kind: "Wald"},
+		BuildingBehaviorComp{VisualID: 702, Kind: "Wald"},
 	)
 	outsideID := gs.World.Spawn(
 		PositionComp{X: 13, Y: 13},
@@ -965,14 +965,14 @@ func TestFieldTargetIndexRegistersAllTreeKindsInWoodcutterRange(t *testing.T) {
 }
 
 func TestOriginalForrestRawGrowthIsWoodNotFarmField(t *testing.T) {
-	gs := NewGameState(testMap(12, 12, mapgen.TileGrass))
+	gs := newTestGameState(testMap(12, 12, mapgen.TileGrass))
 	woodcutterID := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	forestID := gs.World.Spawn(
 		PositionComp{X: 7, Y: 5},
 		BuildingComp{Type: core.House, Width: 1, Height: 1, Built: true},
-		// Growing wood: its ripe partner (CODID+1) is Tree, so the importer
+		// Growing wood: its ripe partner (VisualID+1) is Tree, so the importer
 		// stamps no crop identity and the tile carries an empty resource.
-		OriginalBuildingComp{CODID: 2821, Kind: "Forrest", BuildSample: "Standard", ProductionKind: "RawGrowth"},
+		BuildingBehaviorComp{VisualID: 2821, Kind: "Forrest", Archetype: "Standard", ProductionKind: "RawGrowth"},
 	)
 	gs.fieldBackedTilesNormalized = false
 	gs.InvalidateFieldTargets()
@@ -988,7 +988,7 @@ func TestOriginalForrestRawGrowthIsWoodNotFarmField(t *testing.T) {
 }
 
 func TestOverlappingWoodcuttersBothRegisterTreeInRange(t *testing.T) {
-	gs := NewGameState(testMap(14, 14, mapgen.TileGrass))
+	gs := newTestGameState(testMap(14, 14, mapgen.TileGrass))
 	woodcutterA := gs.PlaceBuilding(core.Woodcutter, 4, 4)
 	woodcutterB := gs.PlaceBuilding(core.Woodcutter, 6, 4)
 	treeID := gs.World.Spawn(

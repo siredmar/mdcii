@@ -38,6 +38,13 @@ func TestCatalogFromEntriesSkipsDuplicateIDs(t *testing.T) {
 	}
 }
 
+func TestSourceCacheFilenameIncludesParserVersion(t *testing.T) {
+	got := sourceCacheFilename("abc123")
+	if got != "haeuser-v2-abc123.json" {
+		t.Fatalf("source cache filename = %q, want %q", got, "haeuser-v2-abc123.json")
+	}
+}
+
 func TestLoadGeneratesMissingCatalogOnce(t *testing.T) {
 	cachePath := filepath.Join(t.TempDir(), "assets", Filename)
 	generated := 0

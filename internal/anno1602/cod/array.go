@@ -68,11 +68,20 @@ func (c *Cod) handleStandardArray(line string) (bool, error) {
 		if checkType(valueRaw) == KEYVALUE {
 			keyValue = true
 		}
-		if varExists == -1 {
+		if c.Intern.localArrayAssignments == nil {
+			c.Intern.localArrayAssignments = map[*Object]map[string]bool{}
+		}
+		localAssignments := c.Intern.localArrayAssignments[c.Intern.currentObject]
+		if localAssignments == nil {
+			localAssignments = map[string]bool{}
+			c.Intern.localArrayAssignments[c.Intern.currentObject] = localAssignments
+		}
+		if varExists == -1 || !localAssignments[name] {
 			variable.Value = &Variable_ValueArray{}
 			variable.Value.(*Variable_ValueArray).ValueArray = &ArrayValue{}
 			variable.Value.(*Variable_ValueArray).ValueArray.Value = []*Value{}
 		}
+		localAssignments[name] = true
 		arr := variable.Value.(*Variable_ValueArray).ValueArray
 		// Handle KeyValue Pairs
 		// Example: 'Var: foo, bar'

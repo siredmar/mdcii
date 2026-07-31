@@ -59,6 +59,33 @@ EndObj
 	}
 }
 
+func TestParseReplacesInheritedArrayBeforeAppendingLocalValues(t *testing.T) {
+	parsed := parseTestCOD(t, `
+Objekt: HAUS
+  Size: 1, 1
+EndObj
+`)
+
+	root := parsed.Objects.Object[0]
+	parsed.Intern.currentObject = root
+	parsed.Intern.localArrayAssignments = map[*Object]map[string]bool{}
+	if ok, err := parsed.handleStandardArray("Size: 4, 3"); !ok || err != nil {
+		t.Fatalf("first local Size assignment: ok=%v err=%v", ok, err)
+	}
+	if ok, err := parsed.handleStandardArray("Size: 6, 5"); !ok || err != nil {
+		t.Fatalf("second local Size assignment: ok=%v err=%v", ok, err)
+	}
+
+	size := parsed.GetVariableFromObject(root, "Size").GetValueArray().GetValue()
+	if len(size) != 4 {
+		t.Fatalf("Size value count = %d, want 4", len(size))
+	}
+	if size[0].GetValueInt() != 4 || size[1].GetValueInt() != 3 ||
+		size[2].GetValueInt() != 6 || size[3].GetValueInt() != 5 {
+		t.Fatalf("Size values = %#v, want [4 3 6 5]", size)
+	}
+}
+
 func TestSplitArrayValuesKeepsQuotedCommas(t *testing.T) {
 	values := splitArrayValues(`3, "sind rar, und machtlos"`)
 	if len(values) != 2 || values[0] != "3" || values[1] != `"sind rar, und machtlos"` {

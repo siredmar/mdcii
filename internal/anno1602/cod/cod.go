@@ -9,15 +9,16 @@ import (
 )
 
 type CodIntern struct {
-	variableNumbers      map[string]int
-	variableNumbersArray map[string][]int
-	constants            Variables
-	currentObjectIndex   int
-	currentObject        *Object
-	objectStack          *Stack
-	objectMap            map[string]*Object
-	objectIdMap          map[int]*Object
-	objFillRange         *ObjFillRangeType
+	variableNumbers       map[string]int
+	variableNumbersArray  map[string][]int
+	localArrayAssignments map[*Object]map[string]bool
+	constants             Variables
+	currentObjectIndex    int
+	currentObject         *Object
+	objectStack           *Stack
+	objectMap             map[string]*Object
+	objectIdMap           map[int]*Object
+	objFillRange          *ObjFillRangeType
 }
 
 type Cod struct {
@@ -50,8 +51,9 @@ func NewCodWithResolver(resolver *fs.Resolver, file string, decode bool) (*Cod, 
 		Objects:  Objects{},
 		resolver: resolver,
 		Intern: CodIntern{
-			variableNumbers:      map[string]int{},
-			variableNumbersArray: map[string][]int{},
+			variableNumbers:       map[string]int{},
+			variableNumbersArray:  map[string][]int{},
+			localArrayAssignments: map[*Object]map[string]bool{},
 			constants: Variables{
 				Variable: []*Variable{},
 			},

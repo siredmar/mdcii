@@ -15,8 +15,12 @@ import (
 	"github.com/siredmar/mdcii-engine/internal/asset/anno1602/cachepath"
 )
 
-// Filename is the shared parsed haeuser.cod catalog filename.
-const Filename = "haeuser.json"
+const (
+	cacheVersion = 2
+
+	// Filename is the shared parsed haeuser.cod catalog filename.
+	Filename = "haeuser-v2.json"
+)
 
 // Source is one decoded HAEUSER.COD together with fingerprints of the original
 // bytes and the normalized decoded entries. The hashes let importers detect
@@ -64,7 +68,7 @@ func LoadSource(originalGameDir string) (Source, error) {
 	if err != nil {
 		return Source{}, err
 	}
-	catalog, err := load(filepath.Join(cacheDir, "haeuser-"+rawHash+".json"), func() (*buildingscod.Buildings, error) {
+	catalog, err := load(filepath.Join(cacheDir, sourceCacheFilename(rawHash)), func() (*buildingscod.Buildings, error) {
 		return generateWithResolver(resolver, haeuserPath)
 	})
 	if err != nil {
@@ -79,6 +83,10 @@ func LoadSource(originalGameDir string) (Source, error) {
 		SHA256:       rawHash,
 		ParsedSHA256: fmt.Sprintf("%x", sha256.Sum256(parsed)),
 	}, nil
+}
+
+func sourceCacheFilename(rawHash string) string {
+	return fmt.Sprintf("haeuser-v%d-%s.json", cacheVersion, rawHash)
 }
 
 func load(cachePath string, generateCatalog func() (*buildingscod.Buildings, error)) (*buildingscod.Buildings, error) {

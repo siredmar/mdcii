@@ -1,6 +1,7 @@
 package buildings
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,6 +18,15 @@ import (
 // Filename is the shared parsed haeuser.cod catalog filename.
 const Filename = "haeuser.json"
 
+// Source is one decoded HAEUSER.COD together with fingerprints of the original
+// bytes and the normalized decoded entries. The hashes let importers detect
+// changed source data without leaking the COD representation into game state.
+type Source struct {
+	Catalog      *buildingscod.Buildings
+	SHA256       string
+	ParsedSHA256 string
+}
+
 // Load returns the cached haeuser.cod building catalog, generating it when the
 // cache file does not exist.
 func Load(originalGameDir string) (*buildingscod.Buildings, error) {
@@ -27,6 +37,48 @@ func Load(originalGameDir string) (*buildingscod.Buildings, error) {
 	return load(filepath.Join(cacheDir, Filename), func() (*buildingscod.Buildings, error) {
 		return generate(originalGameDir)
 	})
+}
+
+// LoadSource returns the decoded catalog and source fingerprints. Parsed
+// caches are keyed by the original file hash, so two HAEUSER.COD versions can
+// never silently share one cached catalog.
+func LoadSource(originalGameDir string) (Source, error) {
+	if originalGameDir == "" {
+		return Source{}, fmt.Errorf("original game directory is required")
+	}
+	resolver, err := files.New(originalGameDir)
+	if err != nil {
+		return Source{}, err
+	}
+	haeuserPath, err := resolver.FindPathForFile("haeuser.cod")
+	if err != nil {
+		return Source{}, err
+	}
+	raw, err := os.ReadFile(haeuserPath)
+	if err != nil {
+		return Source{}, err
+	}
+	rawHash := fmt.Sprintf("%x", sha256.Sum256(raw))
+
+	cacheDir, err := cachepath.CacheDir()
+	if err != nil {
+		return Source{}, err
+	}
+	catalog, err := load(filepath.Join(cacheDir, "haeuser-"+rawHash+".json"), func() (*buildingscod.Buildings, error) {
+		return generateWithResolver(resolver, haeuserPath)
+	})
+	if err != nil {
+		return Source{}, err
+	}
+	parsed, err := json.Marshal(catalog.BuildingsVector)
+	if err != nil {
+		return Source{}, fmt.Errorf("fingerprint parsed haeuser catalog: %w", err)
+	}
+	return Source{
+		Catalog:      catalog,
+		SHA256:       rawHash,
+		ParsedSHA256: fmt.Sprintf("%x", sha256.Sum256(parsed)),
+	}, nil
 }
 
 func load(cachePath string, generateCatalog func() (*buildingscod.Buildings, error)) (*buildingscod.Buildings, error) {
@@ -136,6 +188,10 @@ func generate(originalGameDir string) (*buildingscod.Buildings, error) {
 	if err != nil {
 		return nil, err
 	}
+	return generateWithResolver(f, haeuserPath)
+}
+
+func generateWithResolver(f *files.Resolver, haeuserPath string) (*buildingscod.Buildings, error) {
 	haeuserCod, err := cod.NewCodWithResolver(f, haeuserPath, true)
 	if err != nil {
 		return nil, err

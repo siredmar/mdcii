@@ -48,6 +48,7 @@ type Options struct {
 	Tileset                assetmodel.Tileset
 	CPUProfile             string
 	CPUProfileDelay        time.Duration
+	ScreenshotPath         string
 	ScreenWidth            int
 	ScreenHeight           int
 	DeviceScale            float64

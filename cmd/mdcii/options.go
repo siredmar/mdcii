@@ -20,6 +20,7 @@ func run(defaultRenderer string, renderers map[string]rendererFunc) error {
 	debugInfiniteResources := flag.Bool("debug-infinite-resources", false, "keep every producer supplied and drained so production animations run without a resource-transport chain")
 	cpuProfile := flag.String("cpuprofile", "", "write a CPU profile while the renderer loop runs")
 	cpuProfileDelay := flag.Duration("cpuprofile-delay", 0, "delay CPU profiling until renderer warmup completes")
+	screenshot := flag.String("screenshot", "", "write the first fully rendered game viewport to this PNG file and exit")
 	renderer := flag.String("renderer", defaultRenderer, "renderer: ebiten or raylib")
 	language := flag.String("language", "en", "display language: en or de")
 	tilesetFlag := flag.String("tileset", "gfx", "tileset / zoom level: gfx (large 64x32), mgfx (medium 32x16), sgfx (small 16x8)")
@@ -41,6 +42,7 @@ func run(defaultRenderer string, renderers map[string]rendererFunc) error {
 		Tileset:                tileset,
 		CPUProfile:             *cpuProfile,
 		CPUProfileDelay:        *cpuProfileDelay,
+		ScreenshotPath:         *screenshot,
 		Language:               *language,
 	})
 }

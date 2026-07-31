@@ -21,6 +21,8 @@ type launcher struct {
 	menuTarget   *ebiten.Image
 	renderErr    error
 	game         *gameViewport
+	screenshot   string
+	captured     bool
 
 	outsideWidth  float64
 	outsideHeight float64
@@ -28,8 +30,8 @@ type launcher struct {
 	screenHeight  int
 }
 
-func newLauncher(runtime *appcore.Runtime) (*launcher, error) {
-	l := &launcher{runtime: runtime}
+func newLauncher(runtime *appcore.Runtime, screenshot string) (*launcher, error) {
+	l := &launcher{runtime: runtime, screenshot: screenshot}
 	if runtime.Mode() == appcore.SessionGame {
 		game, err := newGameViewport(runtime)
 		if err != nil {
@@ -45,6 +47,9 @@ func newLauncher(runtime *appcore.Runtime) (*launcher, error) {
 func (l *launcher) Update() error {
 	if l.renderErr != nil {
 		return l.renderErr
+	}
+	if l.captured {
+		return ebiten.Termination
 	}
 	if l.game != nil {
 		return l.game.Update()
@@ -76,6 +81,7 @@ func (l *launcher) Update() error {
 }
 
 func (l *launcher) Draw(screen *ebiten.Image) {
+	defer l.captureScreenshot()
 	if l.game != nil {
 		l.game.Draw(screen)
 		return
@@ -87,6 +93,22 @@ func (l *launcher) Draw(screen *ebiten.Image) {
 	l.menuTarget = screen
 	l.renderErr = l.menuRenderer.Render(l.menuFrame.Viewport, l.menuFrame.Draw, l.runtime.MenuAssets().Resources)
 	l.menuTarget = nil
+}
+
+func (l *launcher) captureScreenshot() {
+	if l.screenshot == "" || l.captured || l.renderErr != nil || l.game == nil || l.game.image == nil {
+		return
+	}
+	target := l.game.image
+	bounds := target.Bounds()
+	pixels := make([]byte, bounds.Dx()*bounds.Dy()*4)
+	target.ReadPixels(pixels)
+	if err := appcore.WriteScreenshotRGBA(l.screenshot, bounds.Dx(), bounds.Dy(), pixels); err != nil {
+		l.renderErr = err
+		return
+	}
+	l.captured = true
+	log.Printf("screenshot saved: %s", l.screenshot)
 }
 
 func (l *launcher) Layout(outsideWidth, outsideHeight int) (int, int) {

@@ -106,12 +106,17 @@ func (v *gameViewport) Draw(screen *ebiten.Image) {
 }
 
 func Run(opts RunOptions) error {
+	if opts.ScreenshotPath != "" {
+		if err := appcore.PrepareScreenshot(opts.ScreenshotPath); err != nil {
+			return err
+		}
+	}
 	ebiten.SetWindowResizingMode(ebiten.WindowResizingModeEnabled)
 	runtime, err := appcore.NewRuntime(opts)
 	if err != nil {
 		return err
 	}
-	launcher, err := newLauncher(runtime)
+	launcher, err := newLauncher(runtime, opts.ScreenshotPath)
 	if err != nil {
 		return err
 	}

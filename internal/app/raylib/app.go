@@ -45,6 +45,11 @@ type adapter struct {
 // Run owns the native Raylib lifecycle and delegates application behavior to
 // the renderer-neutral runtime.
 func Run(opts Options) error {
+	if opts.ScreenshotPath != "" {
+		if err := appcore.PrepareScreenshot(opts.ScreenshotPath); err != nil {
+			return err
+		}
+	}
 	coreRuntime, err := appcore.NewRuntime(opts)
 	if err != nil {
 		return err
@@ -111,9 +116,34 @@ func Run(opts Options) error {
 				host.renderErr = host.ui.Render(host.menuFrame.Viewport, host.menuFrame.Draw, coreRuntime.MenuAssets().Resources)
 			}
 		}
+		captured := false
+		if opts.ScreenshotPath != "" && host.renderErr == nil && host.core != nil {
+			host.renderErr = captureScreenshot(opts.ScreenshotPath, host.renderTexture)
+			captured = host.renderErr == nil
+		}
 		rl.EndDrawing()
+		if captured {
+			log.Printf("screenshot saved: %s", opts.ScreenshotPath)
+			return nil
+		}
 	}
 	return host.renderErr
+}
+
+func captureScreenshot(path string, target rl.RenderTexture2D) error {
+	if !rl.IsRenderTextureValid(target) {
+		return fmt.Errorf("capture screenshot: invalid game render texture")
+	}
+	image := rl.LoadImageFromTexture(target.Texture)
+	if image == nil || !rl.IsImageValid(image) {
+		return fmt.Errorf("capture screenshot: invalid game image")
+	}
+	defer rl.UnloadImage(image)
+	rl.ImageFlipVertical(image)
+	if !rl.ExportImage(*image, path) {
+		return fmt.Errorf("write screenshot %q", path)
+	}
+	return appcore.VerifyScreenshot(path)
 }
 
 func (a *adapter) startGame() {

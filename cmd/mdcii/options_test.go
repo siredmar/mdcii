@@ -3,6 +3,10 @@
 package main
 
 import (
+	"flag"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -35,5 +39,31 @@ func TestRendererForReportsAvailableRenderers(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "available renderers: ebiten, raylib") {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestRunPassesScreenshotPathToRenderer(t *testing.T) {
+	previousFlags, previousArgs := flag.CommandLine, os.Args
+	t.Cleanup(func() {
+		flag.CommandLine = previousFlags
+		os.Args = previousArgs
+	})
+	flag.CommandLine = flag.NewFlagSet("mdcii-test", flag.ContinueOnError)
+	flag.CommandLine.SetOutput(io.Discard)
+	screenshotPath := filepath.Join(t.TempDir(), "frame.png")
+	os.Args = []string{"mdcii", "-screenshot", screenshotPath}
+
+	var got appcore.Options
+	err := run("ebiten", map[string]rendererFunc{
+		"ebiten": func(opts appcore.Options) error {
+			got = opts
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ScreenshotPath != screenshotPath {
+		t.Fatalf("screenshot path = %q", got.ScreenshotPath)
 	}
 }
